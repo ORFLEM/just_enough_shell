@@ -298,7 +298,7 @@ WlrLayershell {
                     anchors.verticalCenter: parent.verticalCenter
                     width: cameraRow.width + 8
                     height: panel.height - root.margins * 2 - root.wtw
-                    visible: wm_type == "coordinates"
+                    visible: wm_type == "coordinates" && root.show_coordinates
                     
                     Rectangle {
                         anchors.fill: parent
@@ -520,7 +520,7 @@ WlrLayershell {
                     anchors.verticalCenter: parent.verticalCenter
                     width: cavaText.width + 4
                     height: panel.height - root.margins * 2 - root.wtw
-                    visible: panel.width >= 2560 && !disableCava
+                    visible: panel.width >= 1280 && !disableCava
 
                     JsonListen {
                         id: cavaStream

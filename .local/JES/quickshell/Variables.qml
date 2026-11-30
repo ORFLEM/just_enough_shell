@@ -51,8 +51,9 @@ Item {
         command: localPath(Qt.resolvedUrl("scripts/phone.sh"))
         onDataChanged: {
             bat = data
-            bat.name != oldname ? showConnect = true : showConnect = false
-            oldname = bat.name
+            var nm = (bat && bat.name !== undefined && bat.name !== null) ? String(bat.name) : ""
+            nm != oldname ? showConnect = true : showConnect = false
+            oldname = nm
             connectTimer.restart()
         }
     }
