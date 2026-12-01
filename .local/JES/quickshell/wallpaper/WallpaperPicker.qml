@@ -118,8 +118,8 @@ WlrLayershell {
         id: panel
         width: 900
         height: 620
-        anchors.top: barOnTop ? parent.top : false
-        anchors.bottom: !barOnTop ? parent.bottom : false
+        anchors.top: barOnTop ? parent.top : undefined
+        anchors.bottom: !barOnTop ? parent.bottom : undefined
         anchors.left: parent.left
         anchors.topMargin: root.wtw
         anchors.leftMargin: root.wtw

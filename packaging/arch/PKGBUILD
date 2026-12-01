@@ -1,8 +1,8 @@
 # Maintainer: _ORFLEM_ <zenkinzahar@gmail.com>
 
 pkgname=jes-shell-git
-pkgver=02.10.2026.r0.g0000000
-pkgrel=1
+pkgver=02.10.2026.r1.g528f154
+pkgrel=2
 pkgdesc="Fast & minimal desktop shell for Wayland WMs (SwayFX, Hyprland, Niri, DriftWM, ZWWM)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/ORFLEM/just_enough_shell"
@@ -36,7 +36,7 @@ depends=(
     'micro'
     'ttf-mononoki-nerd'
 )
-makedepends=('git' 'go')
+makedepends=('git' 'go' 'qt6-shadertools')
 
 optdepends=(
     'bluez: бэкенд bluetooth для встроенного GUI'
@@ -70,7 +70,7 @@ build() {
     go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/network"        ./cmd/network
     go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/bluetooth"      ./cmd/bluetooth
 
-    cd ../wallpaper
+    cd wallpaper
     go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/wallpaper-picker" .
 
     cd ../coreaura
@@ -78,12 +78,20 @@ build() {
 
     cd ../notifyd
     go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/jes-notifyd" .
+
+    # Живые обои: компиляция QSB-шейдеров (Wallpaper-движок ищет <name>.qsb в ~/.config/JES/wallpapers/shaders)
+    cd "$srcdir/just_enough_shell/for-quickshell/shaders"
+    local shaders_out="$srcdir/dist/shaders"
+    mkdir -p "$shaders_out"
+    /usr/lib/qt6/bin/qsb --qt6 aurora_drift.frag -o "$shaders_out/aurora_drift.qsb"
+    /usr/lib/qt6/bin/qsb --qt6 aurora.frag       -o "$shaders_out/aurora.qsb"
+    /usr/lib/qt6/bin/qsb --qt6 raindrops.frag    -o "$shaders_out/raindrops.qsb"
 }
 
 package() {
     cd "$srcdir/just_enough_shell"
 
-    install -d "$pkgdir/usr/share/jes"
+    install -d "$pkgdir/usr/share/jes/quickshell"
     cp -r .local/JES/quickshell/* "$pkgdir/usr/share/jes/quickshell/"
 
     install -Dm755 "$srcdir/dist/launch"           "$pkgdir/usr/share/jes/quickshell/launcher/launch"
@@ -101,6 +109,10 @@ package() {
 
     install -d "$pkgdir/usr/share/jes/config"
     cp -r .config/JES/* "$pkgdir/usr/share/jes/config/"
+
+    # Живые обои: кладём скомпилированные шейдеры в дефолтный конфиг (tmpfiles → ~/.config/JES)
+    install -d "$pkgdir/usr/share/jes/config/wallpapers/shaders"
+    install -Dm644 "$srcdir/dist/shaders/"*.qsb "$pkgdir/usr/share/jes/config/wallpapers/shaders/"
 
     install -Dm644 /dev/stdin "$pkgdir/usr/share/jes/config/coreaura.toml" <<EOF
 [CoreAura]
@@ -130,11 +142,30 @@ EOF
 [Unit]
 Description=Just Enough Shell
 PartOf=graphical-session.target
+After=graphical-session.target systemd-tmpfiles-setup.service
+Wants=systemd-tmpfiles-setup.service
+Requisite=graphical-session.target
+
+[Service]
+Environment=QML2_IMPORT_PATH=/usr/lib/qt6/qml:/usr/share/jes/quickshell
+ExecStart=/usr/bin/qs -c /usr/share/jes/quickshell
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
+EOF
+
+    # CoreAura — демон мониторинга (владеет org.jes.CoreAura); без него виджет cpu/gpu мёртв
+    cat > "$pkgdir/usr/lib/systemd/user/coreaura.service" <<EOF
+[Unit]
+Description=JES CoreAura monitoring daemon
+PartOf=graphical-session.target
 After=graphical-session.target
 Requisite=graphical-session.target
 
 [Service]
-ExecStart=/usr/bin/qs -c /usr/share/jes/quickshell
+ExecStart=/usr/share/jes/quickshell/CoreAura/CoreAura -config %h/.config/JES/coreaura.toml
 Restart=on-failure
 RestartSec=2
 
@@ -146,7 +177,8 @@ EOF
 SUBSYSTEM=="i2c", KERNEL=="i2c-[0-9]*", TAG+="uaccess"
 EOF
 
-    install -Dm644 /dev/stdin "$pkgdir/usr/lib/tmpfiles.d/jes.conf" <<EOF
+    # user-tmpfiles (не системные!): %h здесь валиден, C копирует дефолтный конфиг в ~/.config/JES
+    install -Dm644 /dev/stdin "$pkgdir/usr/share/user-tmpfiles.d/jes.conf" <<EOF
 d %h/.cache/JES             0755 - - -
 d %h/.cache/JES/walls       0755 - - -
 d %h/.cache/JES/wall_prevs  0755 - - -

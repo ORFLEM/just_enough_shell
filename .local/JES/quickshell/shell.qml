@@ -346,6 +346,7 @@ ShellRoot {
             let s = parsed.settings ?? {}
             root._cfg_wm              = s.wm                      ?? "auto"
             root._cfg_wm_type         = s.wm_type                 ?? "auto"
+            root._cfg_showCoords      = s.show_coordinates        ?? true
             root._cfg_mainRad         = s.mainRad                 ?? 10
             root._cfg_barOnTop        = s.barOnTop                ?? true
             root._cfg_minibar         = s.minibar                 ?? false
@@ -430,6 +431,7 @@ ShellRoot {
     // ── Backing properties ─────────────────────────────────────────────────
     property string _cfg_wm:              "auto"
     property string _cfg_wm_type:         "auto"
+    property bool   _cfg_showCoords:      true
     property int    _cfg_mainRad:         10
     property bool   _cfg_barOnTop:        true
     property bool   _cfg_minibar:         false
@@ -481,6 +483,7 @@ ShellRoot {
     property bool   has_owm_key:     false
     property string wm:              _cfg_wm      == "auto" ? (Quickshell.env("XDG_CURRENT_DESKTOP") ?? "sway") : _cfg_wm
     property string wm_type:         _cfg_wm_type == "auto" ? (wm == "driftwm" ? "coordinates" : "workspaces") : _cfg_wm_type
+    property bool   show_coordinates: _cfg_showCoords
 
     Behavior on mainRad { NumberAnimation { duration: 200 * root.animations } }
     Behavior on margins { NumberAnimation { duration: 200 * root.animations } }

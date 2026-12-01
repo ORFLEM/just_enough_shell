@@ -484,8 +484,46 @@ func cmdFixWalls() {
 	fmt.Println("fix-walls completed")
 }
 
+// ensureCache пересобирает кэш обоев, если для текущего стейта он отсутствует.
+// QML рисует только ~/.cache/JES/walls/*, а строит их исключительно команда
+// set — поэтому на чистой установке (кэш пуст) шелл показывает чёрный экран.
+func ensureCache(cfg Config) {
+	var missing bool
+	switch cfg.State.Mode {
+	case "image", "shader":
+		_, err := os.Stat(staticCache)
+		missing = err != nil
+	case "video":
+		_, err := os.Stat(videoCache)
+		missing = err != nil
+	default:
+		return
+	}
+	if !missing {
+		return
+	}
+	path := expandHome(cfg.State.Wallpaper)
+	if path == "" {
+		return
+	}
+	if _, err := os.Stat(path); err != nil {
+		fmt.Fprintf(os.Stderr, "[wp] ensureCache: source missing: %v\n", err)
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	cmd := exec.Command(self, "set", path, "false")
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "[wp] ensureCache: rebuild failed: %v\n", err)
+	}
+}
+
 func cmdGetState() {
 	cfg := loadConfig()
+	ensureCache(cfg)
 	s := StateJSON{
 		Mode:        cfg.State.Mode,
 		Wallpaper:   cfg.State.Wallpaper,

@@ -26,3 +26,17 @@
 *.test
 *.out
 /coverage.*
+
+# makepkg-артефакты (packaging/arch)
+packaging/arch/pkg/
+packaging/arch/src/
+packaging/arch/just_enough_shell/
+packaging/*/*.pkg.tar.*
+packaging/*/*.src.tar.*
+
+# страховочные бэкапы правок
+*.bak
+*.bak-*
+
+# вложенный клон в корне (артефакт сборки/сравнения)
+/just_enough_shell/

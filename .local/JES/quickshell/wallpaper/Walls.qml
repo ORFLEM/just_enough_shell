@@ -71,15 +71,20 @@ Variants {
             onFileChanged: staticBust = "?" + Date.now()
         }
     
-        FileView {
-            path: Quickshell.env("HOME") + "/.cache/JES/walls/live-bg.mp4"
-            watchChanges: true
-            onFileChanged: {
-                if (type === 3) {
-                    player.stop()
-                    player.source = ""
-                    player.source = videoPath + "?" + Date.now()
-                    player.play()
+        // FileView для live-bg.mp4 грузим только когда реально видео-обои,
+        // иначе Quickshell ругается "File does not exist" на каждом старте
+        Loader {
+            active: type === 3
+            sourceComponent: Component {
+                FileView {
+                    path: Quickshell.env("HOME") + "/.cache/JES/walls/live-bg.mp4"
+                    watchChanges: true
+                    onFileChanged: {
+                        player.stop()
+                        player.source = ""
+                        player.source = videoPath + "?" + Date.now()
+                        player.play()
+                    }
                 }
             }
         }
