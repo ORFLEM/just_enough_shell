@@ -1,0 +1,28 @@
+#version 450
+#define VW_USE_DATA
+#include <vw/shader.glsl>
+
+void main() {
+    ivec2 pixel;
+    vec2 p;
+    if (!vw_begin(pixel, p)) return;
+    p *= vec2(vw_param(1), vw_param(2)) / vw_size();
+    const float height = 216.50635;
+    const float step_y = height + 6.0;
+    int columns = int(vw_param(0));
+    int row = int(floor(p.y / step_y));
+    int first = int(floor(p.x / 131.0));
+    float y = p.y - float(row) * step_y;
+    float alpha = 0.0;
+    for (int col = first - 1; col <= first + 2; ++col) {
+        int index = row * columns + col;
+        if (col < 0 || col >= columns || index >= int(vw_data_length())) continue;
+        float x = p.x - float(col - 1) * 131.0;
+        bool up = ((row + col) % 2) == 0;
+        float tip_y = up ? y : height - y;
+        float distance = max(max(-tip_y, tip_y - height),
+            (abs(x - 125.0) * height - tip_y * 125.0) / 250.0);
+        alpha = max(alpha, vw_data(index) * vw_coverage(distance));
+    }
+    if (alpha > 0.0) vw_blend(pixel, vw_premultiply(vec4(vw.color.rgb, alpha), 1.0));
+}

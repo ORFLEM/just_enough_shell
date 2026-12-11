@@ -1,0 +1,98 @@
+#pragma once
+#include <atomic>
+#include <cstdint>
+#include <string>
+#include <nlohmann/json.hpp>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+namespace JES {
+
+struct VarsData {
+    nlohmann::json wthr, plr, vol, bat, lbat, audio, network, bluetooth;
+
+    std::string safe_str(const nlohmann::json& j, const std::string& key,
+                         const std::string& def = "") const {
+        if (!j.is_object() || !j.contains(key)) return def;
+        if (j[key].is_string()) return j[key].get<std::string>();
+        if (j[key].is_number()) {
+            if (j[key].is_number_integer()) return std::to_string(j[key].get<int>());
+            if (j[key].is_number_float())   return std::to_string(j[key].get<double>());
+        }
+        return def;
+    }
+
+    std::string get_vol_str() const {
+        const auto level = safe_str(vol, "vol", "0");
+        return level == "muted" ? level : level + "%";
+    }
+    std::string get_vol_icon() const { return safe_str(vol, "sign", "󰕾"); }
+
+    // ── Player ──
+    std::string get_plr_title()  const { return safe_str(plr, "title"); }
+    std::string get_plr_artist() const { return safe_str(plr, "artist"); }
+    std::string get_plr_status() const { return safe_str(plr, "status"); }
+    std::string get_plr_art()    const { return safe_str(plr, "art"); }
+
+    // artist обрезан как в QML (15 символов + …)
+    std::string get_plr_artist_short() const {
+        std::string a = get_plr_artist();
+        if (a.size() > 15) return a.substr(0, 12) + "…";
+        return a;
+    }
+
+    bool get_plr_needs_marquee(bool isWide) const {
+        const auto title = get_plr_title();
+    
+        const auto length = std::count_if(
+            title.begin(), title.end(),
+            [](unsigned char c) {
+                return (c & 0xC0) != 0x80;
+            }
+        );
+    
+        return length > (isWide ? 35 : 25);
+    }
+
+    // ── Weather ──
+    std::string get_wthr_str()  const { return safe_str(wthr, "temp", "0") + "°C"; }
+    std::string get_wthr_icon() const { return safe_str(wthr, "icon"); }
+
+    // ── Battery ──
+    std::string get_bat_str(bool isWide) const {
+        if (!bat.is_object()) return "";
+        std::string bat_name   = safe_str(bat, "name", "null");
+        std::string bat_charge = safe_str(bat, "charge", "0");
+        std::string bat_icon   = safe_str(bat, "icon");
+        bool lbat_is_laptop    = lbat.is_object() && lbat.value("its_laptop", false);
+        std::string lbat_cap   = safe_str(lbat, "capacity", "0");
+
+        if (bat_name == "null") {
+            if (lbat_is_laptop) return lbat_cap + "%";
+            return "";
+        }
+        std::string s = isWide
+            ? bat_name + "  " + bat_charge + "% " + bat_icon
+            : bat_charge + "% " + bat_icon;
+        if (lbat_is_laptop) s += "  PC: " + lbat_cap + "%";
+        return s;
+    }
+};
+
+struct VarsRuntime {
+    int update_fd = -1;
+    std::atomic<std::uint64_t> revision{0};
+    std::mutex mtx;
+    std::vector<std::jthread> threads;
+    std::string scripts_path;
+
+    void start(VarsData& data);
+    void stop();                     // <— добавлено
+    ~VarsRuntime() { stop(); }
+
+    nlohmann::json exec_json(const std::string& cmd);
+    std::string exec_string(const std::string& cmd);
+};
+
+} // namespace JES

@@ -1,0 +1,58 @@
+# Native JES VW packages
+
+**One payload:** the root CMake entry point delegates to `src/CMakeLists.txt`, which builds and installs the native shell, standalone locker, CLI, theme indexer,
+IPC client, Go runtime helpers, scripts, compiled shaders, icons and licenses.
+Nix runs its CMake hooks; the Arch, Fedora, ALT and Debian/Ubuntu adapters all
+run `packaging/common/build-vw.sh`. RPM ownership is generated from CMake's
+staged installation rather than copied into each spec. Nix has private wrappers
+for locating its runtime dependencies; those are not a second application
+payload. Version `0.1.0` in package metadata is a packaging revision, not the
+JES rolling-release label, Spectralium release, or plugin API version.
+
+## Build prerequisites
+
+The Nix flake fetches the pinned upstream VW revision and applies
+`packaging/common/vw-jes.patch`. For a non-Nix build, apply the same patch
+to a clean VW checkout at `4263888dbcbd6cca513be9c6957e691f73bda43b`
+before building the Facet SDK:
+
+```sh
+patch -d /absolute/path/to/vw -p1 < packaging/common/vw-jes.patch
+```
+
+Package that SDK as `vw` on Arch, a provider of `cmake(vw)` on Fedora,
+`vw-devel` on ALT, or `libvw-dev` on Debian/Ubuntu, or pass its prefix
+using `CMAKE_PREFIX_PATH` for a manual build. If linking VW shared,
+provide its runtime library and shlibs metadata too. The JES CMake build
+does not fetch an SDK or enable a locker for the user.
+
+All builds need the compiler and libraries required by the VW SDK, CMake 3.25
+or later, Ninja, glslc, and Go 1.25.2 or later for the six vendored runtime helpers
+(the SDK may require newer versions). Go builds from the included vendor tree
+with module and toolchain downloads disabled. No QuickShell, Qt, QML build or
+packed QuickShell config is involved. No package enables a session service,
+changes user files, or overwrites the lock screen configuration.
+
+## Build and stage the same payload locally
+
+```sh
+nix build
+# For offline diagnostics, point the input at the same clean, unpatched upstream source:
+nix build --override-input vw "path:/absolute/path/to/unpatched-pinned-vw"
+
+# With the matching VW SDK installed (or provided via CMAKE_PREFIX_PATH):
+packaging/common/build-vw.sh configure build
+packaging/common/build-vw.sh build build
+packaging/common/build-vw.sh install build /absolute/path/to/stage
+```
+
+For installers using a tarball, run
+`SOURCE_DATE_EPOCH=<release-commit-timestamp> packaging/common/source-archive.sh /absolute/path/jes-shell-0.1.0.tar.xz`.
+Put the same archive beside the Arch PKGBUILD (`makepkg`), or in the RPM
+builder's source directory and use the matching spec with `rpmbuild -ba`.
+Replace the Arch development `SKIP` checksum with the real release checksum
+before public distribution. For Debian/Ubuntu, extract the archive, copy
+`packaging/debian` to the extracted tree's top-level `debian/`, and use
+`dpkg-buildpackage -us -uc -b` in a matching distro build environment. For a
+Debian source package, provide the same archive in the parent directory as
+`jes-shell_0.1.0.orig.tar.xz`. Do not repackage Nix ELF files for other distros.

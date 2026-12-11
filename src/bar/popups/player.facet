@@ -1,0 +1,187 @@
+let [ vw.ui as ui, JES.spectralium as S ] in
+
+let compact_h = 218
+let expanded_h = 518
+let max_art_ratio = 21.0 / 9.0
+
+view Player(state, actions) {
+    let gap = S.wtw()
+    let popup_h = 524 + gap
+    let max_player_w = 1195 + 172 + S.spacing() + S.mar(2.0)
+
+    let art_ratio = S.imageRatio(state.vars.get_plr_art())
+
+    let art_w = S.animate(
+        "player.popup.art_width",
+        (state.player.show_image ? 512 : 212) *
+            (art_ratio > 21.0 / 9.0 ? 21.0 / 9.0 : art_ratio),
+        0.25 * S.animations()
+    )
+    
+    let controls_x = S.mar(1.0) + art_w + S.spacing()
+    let player_w = controls_x + 172 + S.mar(1.0)
+
+    let body_h = S.animate(
+        "player.popup.height",
+        state.player.show_image ? expanded_h : compact_h,
+        0.25 * S.animations()
+    )
+
+    let open_y = S.barOnTop() ? gap : popup_h - body_h - gap
+    let closed_y = S.barOnTop() ? -body_h : popup_h
+    let slide_y = S.animate("player.popup.y", state.player.open ? open_y : closed_y, 0.25 * S.animations())
+    let clearance = S.barOnTop() ? slide_y : popup_h - slide_y - body_h
+    let shellRadius = S.slideRadius(S.rad(0), clearance, gap)
+    let coverRadius = S.slideRadius(S.rad(1), clearance, gap)
+
+    S.Rectangle(color: "transparent", width: player_w, height: body_h, radius: 0, depth: 0,
+        place: { x: max_player_w - player_w, y: slide_y }) {
+        S.Clip(width: player_w, height: body_h, radius: shellRadius, depth: 0) {
+            S.Rectangle(color: "bg1", type: 1, width: player_w, height: body_h, radius: 0, depth: 0)
+            S.Image(path: state.vars.get_plr_art(), width: player_w, height: body_h, fit: "cover", radius: 0, depth: 0)
+            S.Rectangle(color: "bg1", opacity: 0.75, width: player_w, height: body_h, radius: 0, depth: 0)
+        }
+
+        // Обложка слева (плавно меняет размер вместе с art_w и body_h).
+        S.Clip(
+            width: art_w,
+            height: body_h - S.mar(2.0),
+            depth: 1,
+            radius: coverRadius,
+            place: {
+                x: S.mar(1.0),
+                y: S.mar(1.0)
+            }
+        ) {
+            S.Image(
+                path: state.vars.get_plr_art(),
+                width: art_w,
+                height: body_h - S.mar(2.0),
+                fit: "cover",
+                radius: 0,
+                depth: 1
+            )
+            S.Button(
+                id: "player.cover.toggle",
+                radius: coverRadius,
+                variant: "transparent",
+                width: art_w,
+                height: body_h - S.mar(2.0),
+                depth: 1,
+                on_click: () => actions.toggle_player_image()
+            ) {
+                S.Text(text: "", role: "body", color: "font")
+            }
+        }
+
+        // Правая информационная колонка.
+        S.Rectangle(
+            color: "bg2",
+            type: 1,
+            width: 172,
+            radius: coverRadius,
+            height: body_h - 40 - S.mar(3.0),
+            depth: 1,
+            place: {
+                x: controls_x,
+                y: S.mar(1.0)
+            }
+        ) {
+            S.MarqueeText(
+                mid: "popupMarquee",
+                text: state.vars.get_plr_title(),
+                width: 172 - S.mar(2.0),
+                height: S.fontSize() + 4,
+                role: "body",
+                color: "font",
+                place: { x: S.mar(1.0), y: 36 }
+            )
+            S.Text(
+                id: artistText,
+                text: state.vars.get_plr_artist_short(),
+                role: "body",
+                color: "font",
+                place: { x: (172 - artistText.width) / 2 , y: 66 + S.fontSize() }
+            )
+            S.Row(place: { x: 0, y: body_h - 74 }) {
+                S.Button(
+                    id: "player.previous-player",
+                    width: 24,
+                    height: 24,
+                    variant: "transparent",
+                    depth: 1,
+                    on_click: () => actions.run_script("music prev-player")
+                ) {
+                    S.Text(text: "<", role: "body", color: "font")
+                }
+
+                S.MarqueeText(
+                    text: state.vars.safe_str(state.vars.plr, "player", "No Player"),
+                    role: "caption",
+                    height: S.fontSize() + 4,
+                    color: "font",
+                    width: 172 - 24 * 2 - S.spacing() * 2
+                )
+
+                S.Button(
+                    id: "player.next-player",
+                    width: 24,
+                    height: 24,
+                    variant: "transparent",
+                    depth: 1,
+                    on_click: () => actions.run_script("music next-player")
+                ) {
+                    S.Text(text: ">", role: "body", color: "font")
+                }
+            }
+        }
+
+        // Нижняя панель транспортного управления.
+        S.Rectangle(
+            color: "selection",
+            opacity: S.lightMode() ? 0.94 : -1.0,
+            type: 1,
+            width: 172,
+            radius: coverRadius,
+            height: 40,
+            depth: 1,
+            place: {
+                x: controls_x,
+                y: body_h - 40 - S.mar(1.0)
+            }
+        ) {
+            S.Button(
+                id: "player.previous",
+                width: (172 + 4) / 3,
+                height: 40,
+                variant: S.lightMode() ? "selection-accent-hover" : "itransparent",
+                depth: 1,
+                on_click: () => actions.run_script("music previous")
+            ) {
+                S.Text(text: "󰒮", role: "body", color: "selectionInk")
+            }
+            S.Button(
+                id: "player.play-pause",
+                width: (172 + 4) / 3 + 2,
+                height: 40,
+                variant: S.lightMode() ? "selection-accent-hover" : "itransparent",
+                depth: 1,
+                place: { x: (172) / 3 - 1, y: 0 },
+                on_click: () => actions.run_script("music play-pause")
+            ) {
+                S.Text(text: state.vars.get_plr_status(), role: "body", color: "selectionInk")
+            }
+            S.Button(
+                id: "player.next",
+                width: (172 + 4) / 3,
+                height: 40,
+                variant: S.lightMode() ? "selection-accent-hover" : "itransparent",
+                depth: 1,
+                place: { x: (172) * 2 / 3, y: 0 },
+                on_click: () => actions.run_script("music next")
+            ) {
+                S.Text(text: "󰒭", role: "body", color: "selectionInk")
+            }
+        }
+    }
+}

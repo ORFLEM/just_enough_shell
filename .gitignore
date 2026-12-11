@@ -1,42 +1,14 @@
-# Go build outputs — собираются из for-quickshell/go
-.local/JES/quickshell/launcher/launch
-.local/JES/quickshell/wallpaper/wallpaper-picker
-.local/JES/quickshell/scripts/music
-.local/JES/quickshell/scripts/cal
-.local/JES/quickshell/scripts/audio
-.local/JES/quickshell/scripts/network
-.local/JES/quickshell/scripts/bluetooth
-.local/JES/quickshell/scripts/Cava-internal
-.local/JES/quickshell/screenpicker/screenpicker
-.local/JES/quickshell/CoreAura/CoreAura
+/build/
+/result
+/result-*
 
-# страховка от сборки «не туда»
-**/quickshell/launcher/launch
-**/quickshell/wallpaper/wallpaper-picker
-**/quickshell/scripts/music
-**/quickshell/scripts/cal
-**/quickshell/scripts/audio
-**/quickshell/scripts/network
-**/quickshell/scripts/bluetooth
-**/quickshell/scripts/Cava-internal
-**/quickshell/screenpicker/screenpicker
-**/quickshell/CoreAura/CoreAura
+/shaders/bg.vws
 
-# Go-мусор, если появится
-*.test
-*.out
-/coverage.*
-
-# makepkg-артефакты (packaging/arch)
-packaging/arch/pkg/
-packaging/arch/src/
-packaging/arch/just_enough_shell/
-packaging/*/*.pkg.tar.*
-packaging/*/*.src.tar.*
-
-# страховочные бэкапы правок
-*.bak
-*.bak-*
-
-# вложенный клон в корне (артефакт сборки/сравнения)
-/just_enough_shell/
+# Local configuration, generated catalogs, templates and diagnostics are not source.
+/.env
+/.env.*
+/config/JES/
+/programs_template/
+/wallpaper-index*.json
+/wallpaper-catalog*.json
+*.log

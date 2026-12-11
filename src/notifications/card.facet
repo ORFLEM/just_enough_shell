@@ -1,0 +1,31 @@
+let [ JES.spectralium as S ] in
+
+view NotificationCard(card, actions, width, height, layout) {
+    let id = card.notification.id
+    let edge = layout.edge
+    let x = layout.text_x
+    let textWidth = width - x - edge
+    let capsuleX = width - edge - layout.capsule
+    S.Rectangle(width: width, height: height, gradient: "popup", opacity: 0.85, depth: 0) {
+        S.Text(text: card.app_name, size: layout.small, max_width: capsuleX - x - 4, max_lines: 1, place: { x: x, y: edge })
+        S.Rectangle(width: layout.capsule, height: layout.header, radius: 3, color: "bg2", opacity: 0.65, place: { x: capsuleX, y: edge }) {
+            S.Text(text: card.time, role: "caption", place: { x: 4, y: layout.time_y })
+            S.Button(id: card.widget_id + ".close", width: 15, height: layout.header, radius: 3, variant: "transparent", place: { x: layout.capsule - 16, y: 0 },
+                on_click: () => actions.dismiss(id), on_right_click: () => actions.clear()) {
+                S.Text(text: "×", size: layout.close_size)
+            }
+        }
+        if card.summary != "" {
+            S.Text(text: card.summary, max_width: textWidth, max_lines: 1, place: { x: x, y: layout.summary_y })
+        }
+        if card.body != "" {
+            S.Text(text: card.body, size: layout.small, max_width: textWidth, max_lines: 3, place: { x: x, y: layout.body_y })
+        }
+        for button in layout.buttons key button.index {
+            S.Button(id: card.widget_id + ".action." + button.index, width: button.width, height: 28, variant: "basic",
+                place: { x: button.x, y: button.y }, on_click: () => actions.invoke(id, button.action_key), on_right_click: () => actions.clear()) {
+                S.Text(text: button.label, size: layout.small, max_width: button.width - 10, max_lines: 1)
+            }
+        }
+    }
+}

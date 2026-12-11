@@ -1,0 +1,12 @@
+#version 450
+#include <vw/shader.glsl>
+void main() {
+    ivec2 pixel;
+    vec2 p;
+    if (!vw_begin(pixel, p)) return;
+    vec2 half_size = vw_size() * .5;
+    float radius = vw_radius();
+    float outer = vw_coverage(vw_rounded_box(p - half_size, half_size, radius));
+    float inner = vw_coverage(vw_rounded_box(p - half_size, max(half_size - 4.0, vec2(0)), max(radius - 4.0, 0.0)));
+    vw_blend(pixel, vw_premultiply(vw.color, max(0.0, outer - inner)));
+}

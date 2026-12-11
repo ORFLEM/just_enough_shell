@@ -1,84 +1,76 @@
 # *JES* Architecture and Module Structure
 
 ## Architectural principles
-- **Separation of UI and logic**: QML (Quickshell) is only responsible for rendering and input. All data processing, IPC parsing and system calls are moved into separate modules.
+- **Separation of UI and logic**: Facet describes rendering and input; native C++ controllers handle module state, IPC and system integration.
 - **Purpose-based modularity**: Each UI component (bar, launcher, notifications, etc.) is isolated in its own folder with minimal cross-dependencies.
-- **Event-driven model (subscribe)**: Instead of polling in bash loops, long-lived connections are used via Go binaries that subscribe to WM/MPD/system events.
+- **Event-driven model (subscribe)**: Prefer long-lived subscriptions to WM and system events over repeatedly launching processes.
 - **Stable shell layer**: Scripts are written in POSIX sh/bash. No dependency on fish/zsh runtime, plugins or interactive features.
-- **Dynamic theme**: `base16.json` uses the zenburn palette. `colors.json` is responsible for gradient backgrounds, text and accent colors; everything is extracted from the wallpaper thanks to `matugen`.
+- **Dynamic theme**: Spectralium extracts colors from the wallpaper and shares semantic roles across modules. External program themes use [templates and hooks](./spectralium_eng.md#templates).
 
 ## -- Project working tree and module purposes --:
-```
-./quickshell/
-├── shell.qml                 # Quickshell entry point. Registers and positions modules.
-├── bar/                      # Panel.
-│   ├── components/           # Panel popups + workspace buttons.
-│   └── images/               # Static icons, assets.
-├── launcher/                 # Application launcher: search, categories, background shader, Go backend.
-├── wallpaper/                # Wallpaper selection and rendering: previews, applying, TOML config, wallpaper rendering.
-├── notifications/            # Notification daemon.
-├── popSysInf/                # System information popup (Brightness, Volume).
-├── power/                    # Session menu: shutdown, reboot, sleep, logout, lock.
-├── helpers/                  # QML helpers.
-├── screenpicker/             # Screenshot tool.
-├── lockScreen/               # Lock screen.
-├── CoreAura/                 # Peripheral notification system for the user about system errors or its state.
-└── scripts/                  # Logic core: compiled Go binaries + bash scripts.
+```text
+./
+├── src/
+│   ├── main.cpp, vars.*       # JES / VW
+│   ├── jes-cli, jes-ipc.cpp   # CLI / IPC
+│   ├── bar/, launch/          # Bar, WM, Launcher, Clipboard
+│   ├── wallpaper/, shaders/   # Wallpaper picker, video, shaders
+│   ├── notifications/, osd/   # Notifications and on-screen indicators
+│   ├── jwindow/, power/       # Jwindow and session menu
+│   ├── minimap/, btime/       # Workspace map and time widgets
+│   ├── screenpicker/, lock/   # Capture selection and lock UI
+│   ├── roundCorners/, utils/  # Shared UI utilities
+│   ├── jes_lib/, CoreAura/    # Shared widgets, Spectralium, system notices
+│   ├── scripts/               # Service and compositor scripts
+│   └── helpers/go/            # Vendored Go helpers
+├── packaging/                # Nix-independent distro package recipes
+├── documentation/            # User and developer guides
+├── CMakeLists.txt            # Shared configure/build/install entry
+├── flake.nix, flake.lock     # Nix
+├── LICENSE
+└── README.md
 ```
 
 ## -- Data flow and IPC --:
-1. **Initialization**: `shell.qml` starts the module. Each module calls the corresponding script from `scripts/` on startup.
-2. **Data collection**:
-   - Go binaries (`music`, `Cava-internal`, `cal`) handle logic with large data volumes that need processing.
-   - Bash scripts (`brightness.sh`, `vol.sh`, `workspace-*.sh`, ...) are the main logic, made for system portability and readability.
-3. **Delivery to UI**: Data is passed via `stdout` (JSON, or just a plain string for visual programs like cava) → parsed in QML via `JsonListen`/`JsonPoll` → updates widget properties.
-4. **Feedback loop**: User actions (click, hotkey) → script/binary call → command sent to WM/MPD/pipewire → event updates the UI.
+1. **Initialization**: `src/main.cpp` loads the configuration, constructs controllers and connects Facet layouts to native C++ components.
+2. **Data collection**: Controllers read system and compositor data. Where helper processes are used, they relay text or JSON over stdout.
+3. **Delivery to UI**: Native controllers update their state; the affected views are redrawn using VW.
+4. **Feedback loop**: Clicks and commands such as `jes-cli toggleLauncher` reach the controllers, which dispatch the associated action.
 
 ## -- Stack and optimization --:
 | Layer | Technology | Role |
 |------|------------|------|
-| WM | swayfx, DriftWM, Hyprland, Niri | Tiling, effects, IPC |
-| UI | Quickshell (Qt Quick / QML) | Rendering, animations, input |
-| Backend | Go 1.21+ | Logic processing large data volumes |
-| Shell | Bash 5.x / POSIX sh | Main logic |
-| Theme | base16 + matugen | Static palette + dynamic theme |
-| Audio | PipeWire (pamixer & pactl) + JES music service | volume display, audio settings backend, MPRIS |
+| WM | Wayland; adapters for Sway/SwayFX, DriftWM, Hyprland, Niri and ZWWM | Tiling, effects, compositor IPC |
+| UI | VW (Vulkan) + Facet | Rendering, animations, input |
+| Backend | C++ and helper programs | Module state and data processing |
+| Shell | POSIX sh / Bash | Helper scripts and CLI |
+| Theme | Spectralium | Wallpaper-derived semantic colors and external templates |
+| Audio | PipeWire (pamixer & pactl) + JES music service | Volume display, audio settings backend, MPRIS |
 
-**Metrics**: CPU idle ~1-2% & ~450 MB RAM. Binaries are statically linked, logic size ~3.5-4.5 MB.
+The CPU/RAM figures from the Quickshell guide are historical, not VW measurements.
 
 ## -- WM compatibility layer --:
-The tiling abstraction is implemented via three pairs of scripts and one file for connecting to shell.qml:
-- `active_window-{sway,hypr,niri,driftwm,zwwm}.sh`
-- `kb_layout-{sway,hypr,niri,driftwm,zwwm}.sh`
-- `workspace-{sway,hypr,niri,zwwm}.sh`
-- `camera-{driftwm,zwwm}.sh`
-- `{Sway,Hypr,niri,Drift,ZWWM}Bar.qml` in the quickshell/bar/ subdirectory
-
-Quickshell detects the current WM via `$XDG_CURRENT_DESKTOP`, routing calls to the required script. Porting to a new tiling WM only requires implementing output in the same JSON format and adding a mapping.
+JES runs inside an existing Wayland compositor; the profile only connects compositor-specific feeds/actions. `[settings].wm = "auto"` uses the first built-in match in colon-separated `$XDG_CURRENT_DESKTOP` (case-insensitive) or falls back to Sway. Use the exact lower-case stock name or the exact registered external key for an explicit choice; unmatched explicit names start no WM feed. `wm_type` chooses the bar presentation without changing IPC. [The WM adapter guide](./wm_eng.md) lists the stock feeds/actions, the native DriftWM subscription and the separate API v1.0.0 external registry.
 
 ## -- How to extend --:
-1. **New widget**: Create a `widget_name/` folder → QML component + backend (Go/sh) → register in `shell.qml`.
-2. **Theme change**: Edit the `matugen` config (you can also rewrite `base16.json`, but it barely affects the visual part of *JES*) → regenerate the palette.
-3. **Adding a WM**: Implement an IPC parser following the output spec of existing scripts → add to routing.
-4. **Optimization**: Replace a polling script with a Go binary using `subscribe` → update the call in QML.
+1. **New widget**: Add a native state/controller and Facet view in a module directory and wire it into the host. For a Plugin Center tile or Jwindow tab, the runtime plug-in system does not require rebuilding JES.
+2. **Theme change**: Adjust the wallpaper engine/profile; see [Spectralium](./spectralium_eng.md). Keep external program-specific formatting in templates.
+3. **Adding a WM**: Implement a compositor event subscription and a profile; use the adapter guide below.
+4. **Optimization**: Prefer a persistent subscription or state change over polling; redraw only when the view changes.
 
 ## -- Other --:
-- UI layer (QML): **BSD 3-Clause Licence**
-- Scripts and binaries: **BSD 3-Clause Licence**
-- Persistent output from scripts/binaries is preferred to improve performance
-- Assets (shaders, Go sources, empty script stubs and a QML stub file for connecting another tiling WM): see `for-quickshell/`
+- The JES source code and scripts are distributed under the [BSD 3-Clause License](../LICENSE).
+- Persistent output from scripts/binaries is preferred to improve performance.
+- [Full Quickshell architecture reference](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/structure_eng.md): QML, `JsonListen`/`JsonPoll`, old Go backends, Matugen/base16 and old benchmarks.
 
 ## -- Plugins --:
 ### Installation
-```
-1. open ~/.config/JES/
-2. drop the plugin folder in
-3. open config.toml
-4. add these lines:
-   [[plugin]]
-   name = "plugin name" # data in property name from manifest.json
-   uuid = "uuidv4" # data in property uuid from manifest.json
-   active = true
+Put each VW plugin in its own directory under `~/.config/JES/plugins/` (or `[settings].directory`) and register it in `~/.config/JES/config.toml`:
+
+```toml
+[[plugin]]
+name = "about-tile"
+active = true
 ```
 
 ### [Detailed plugin creation guide](./plugins_eng.md)

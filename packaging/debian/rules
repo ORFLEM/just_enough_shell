@@ -1,0 +1,16 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	packaging/common/build-vw.sh configure build-deb
+
+override_dh_auto_build:
+	packaging/common/build-vw.sh build build-deb
+
+override_dh_auto_install:
+	packaging/common/build-vw.sh install build-deb "$(CURDIR)/debian/jes-shell"
+
+override_dh_auto_clean:
+	rm -rf build-deb

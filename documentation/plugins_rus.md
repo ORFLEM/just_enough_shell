@@ -1,343 +1,158 @@
 # Инструкция по созданию плагинов
 
 ## Правило № 1
-- Плагин **всегда** находится в своей отдельной папке
+- Плагин **всегда** должен лежать в отдельной папке.
 
 ## Правило № 2
-- Плагин **не** должен потреблять много ресурсов устройства, для оптимизации разрешается любой язык, но **рекомендован golang**
+- Плагин **не должен** потреблять много ресурсов. Долгоживущая подписка на события лучше частых запусков подпроцессов.
 
 ## Правило № 3
-- название файлов в плагине кратко поясняют зачем он, а подключаемый файл **указывается в инструкции по установки плагина**
-- Если плагин имеет сложный функционал в отдельном окне, то окно должно быть в lazyLoader
+- Имена файлов отражают назначение; в инструкции указывайте, какие файлы нужны. Представление Facet рисует содержимое своего слота, а не создаёт второе окно.
 
 ## Правило № 4
-- В плагине используются **только относительные пути**
+- Внутри плагина используйте относительные пути. Исходники Facet должны быть обычными файлами `.facet` в той же папке, что и манифест, без симлинков.
 
 ## Создание, сборка и разборка плагина
 
-- в консоли вводим команду:
-```bash
-jes-cli initPlugin <PluginName>
-```
+1. Запустите `jes-cli initPlugin about-tile` для нативной заготовки или создайте `~/.config/JES/plugins/about-tile/` и запишите два файла ниже.
+2. Зарегистрируйте папку в `config.toml`, как показано в разделе подключения. Центр открывается командой `jes-cli togglePlugin`.
+3. Упакуйте проверенную папку командой `jes-cli makePlugin about-tile`. В каталоге плагинов появится обычный ZIP `about-tile.jes.pb`, с файлами в корне архива.
+4. Чтобы установить доверенный архив, положите его в каталог плагинов, запустите `jes-cli debuildPlugin about-tile.jes.pb` и активируйте распакованную папку. Если целевая папка уже есть, команда извлечёт файлы отдельно; проверьте результат перед заменой.
 
-Это создаст заготовку для плагина
+Упаковка не компилирует Facet. VW загружает распакованные папки, а не ZIP напрямую. Распаковка старого QML-архива не портирует плагин.
 
-
-- после того, как плагин готов к выпуску, вводим:
-```bash
-jes-cli makePlugin <PluginName>
-```
-
-- если исходники удалились или хочется изменить чужой плагин, вводим:
-```bash
-jes-cli debuildPlugin <PluginName>
-```
-
-- статус плагина можно узнать через команду:
-```bash
-jes-cli getPlugin
-```
-
-- Если плагин сломался в рантайме, он попaдает в blacklist запуска, для изучения подробностей есть:
-  blacklistAdd <name>          - Add plugin to blacklist (status=broken)
-  blacklistRemove <name>       - Remove plugin from blacklist
-  blacklistList                - Show blacklisted plugins
-  blacklistClear               - Wipe the whole blacklist
+Команда `jes-cli getPlugin [--json]` показывает отдельный реестр по `manifest.json`, который, например, создаёт `initPlugin`. Папку только с `center.plugin.json` или `addon.plugin.json` VW читает напрямую; её может не быть в списке. Проверяйте соответствующий слот и журнал JES.
 
 ## Визуальная составляющая
 
-### ВАЖНО: в следующей версии JES api (0.3.0) появится система темизации, и данный блок не изменён в ознакомительных целях.
+Используйте роли JES (`bg1`, `bg2`, `font`, `accent` и т. д.) вместо жёстких цветов Light/Dark. Импорт рантайма предоставляет `Rectangle`, `Text`, `Button` и `Clip`. Для интерактивных элементов задавайте стабильный тег и учитывайте переданные ширину, высоту, отступы, промежутки и шрифт. [Бар](../src/bar/bar.facet) служит визуальным эталоном; свойства компонентов перечислены в [мосте рантайма](../src/jes_lib/runtime_spectralium.hpp).
 
-- В плагине для главного фона испульзуется:
-```qml
-Rectangle {
-    anchors.fill: parent
-    radius: parent.radius
-    opacity: 0.85
-    gradient: Gradient {
-        orientation: Gradient.Horizontal
-        GradientStop { position: 0.0; color: col.background3 }
-        GradientStop { position: 0.05; color: col.background2 }
-        GradientStop { position: 0.3; color: col.background1 }
-        GradientStop { position: 0.7; color: col.background1 }
-        GradientStop { position: 0.95; color: col.background2 }
-        GradientStop { position: 1.0; color: col.background3 }
-    }
-}
-```
-- А для фона кнопки и прочего:
-```qml
-Rectangle {
-    anchors.fill: parent
-    radius: parent.radius
-    opacity: 0.65
-    gradient: Gradient {
-        orientation: Gradient.Horizontal
-        GradientStop { position: 0.0; color: col.backgroundAlt2 }
-        GradientStop { position: 0.275; color: col.backgroundAlt1 }
-        GradientStop { position: 0.725; color: col.backgroundAlt1 }
-        GradientStop { position: 1.0; color: col.backgroundAlt2 }
-    }
-}
-```
-- Для hover эффектов используется:
-```qml
-Rectangle {
-    id: button
-    property bool hovered: false
-    color: "transparent"
-    radius: parent.radius // or mainRad or mainRad - root.margins
-    Rectangle {
-        anchors.fill: parent
-        radius: parent.radius
-        opacity: 0.65
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: col.backgroundAlt2 }
-            GradientStop { position: 0.275; color: col.backgroundAlt1 }
-            GradientStop { position: 0.725; color: col.backgroundAlt1 }
-            GradientStop { position: 1.0; color: col.backgroundAlt2 }
-        }
-    }
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 2
-        radius: parent.radius - 2
-        color: button.hovered ? col.accent : "transparent" 
-        Behavior on color { ColorAnimation { duration: 200 * root.animations } }
-    }
-    // ...
-    // your code
-    // ...
-    MouseArea {
-        anchors.fill: parent
-        hoverEnabled: true
-        onEntered: {
-            button.hovered = true
-        }
-        onExited: {
-            button.hovered = false
-        }
-    }
-}
-```
+Сохраните пример как `entry.facet` в `about-tile/`:
 
-> фон можно использовать другой, в данном примере использовался фон для кнопок
-
-- Для радиусов используется `radius: mainRad`, если делаете margins, то пишете в следующем блоке `radius: parent.radius - root.margins`
-- Все цвета берите из глобального объекта `col` (определён в `colors.json` и доступен через `shell.qml`).
-- Также JES поддерживает base16 темы (`base.base<01-16>`)
-- шрифт устанавливается с помощью **fontFamily** и **fontSize**
-- у JES есть 2 accent цвета - тёмный и светлый
-- все анимации должны умножаться на `root.animations`
-- `root` зарезервирован `shell.qml` в JES, его объявлять в плагине строго запрещено
-
-## Передача данных в интерфейс
-- Использовать для постоянного потока (рекомендуется для производительности этот метод) `JsonListen`, а для разового запроса раз в опр. время `JsonPoll`
-- Данные передаются в json виде, для визуальных программ без функций - просто строка (например, cava в баре)
-- Данные из WM передаются через параметр `wm_connect`, если вам нужны данные о координатах/воркспейсах/активной программе/раскладке - вызываем `wm_connect`, а какие данные можно из него взять - см. `BaseBar.qml`.
-
-## Библиотеки и доступные параметры JES
-- для упрощения создания плагинов, были созданы библиотеки `JES.Helpers` и `JES.Bar` - первый требуется для вызовов `JsonListen`, `JsonPoll` и `MarqueeText`, а второй - для интеграции с `BaseBar.qml`, т.е. для создания плагинов по подключению WMs к JES (см. ниже)
-
-- в проекте можно использовать параметры:
-- `col` - основная тема
-- `base` - дополнительная base16 тема
-- `mainRad` - главный радиус закруглений
-- `barOnTop` - положение бара (true - вверху, false - внизу)
-- `fontSize` - размер шрифта
-- `barHeight` - размер бара
-- `fontFamily` - шрифт
-- `show_wallpaper` - активность обоев
-- `doNotDisturb` - режим покоя
-- `wtw` - расстояние от виджета до виджета
-- `animations` - скорость анимации (от 1.0 до 0.0)
-- `spacing` - расстояние между блоками в виджете (указывается в Row и Column)
-- `margins` - отступы
-- `date_format` - формат даты
-- `pluginRegistry` - подключённые плагины
-- `apiVersion` - какой api сейчас используется
-- `projectId` - какой проект загрузил данный плагин (параметр введён, поскольку автор не против полного копирования API — плагинам может понадобиться различать проекты)
-
-### Если что-то непонятно, то смотрите файл `baseBar.qml` в папке bar, это визуальный эталон для всего ui
-
-## Подключения плагина к JES
-
-- для подключения к JES у плагина должен быть `manifest.json`, ниже приведён максимальный базовый вариант для JES без сторонних расширений:
-```json
-{
-  "api_version": "0.2.1",
-  "plugin_version": "1.0",
-  "name": "plugin name",
-  "uuid": "uuidv4-here",
-  "api_request": [
-    "api_extending",
-    "launcher",
-    "plugin_center",
-    "osd",
-    "Jwindow",
-    "wm_connect"
-  ],
-  "main_source": "Main.qml",
-  "required_settings": [],
-  "json_files": {
-    "launcher": "launch_list.json",
-    "plugin_center": "load_list.json",
-    "osd": "osd_list.json",
-    "Jwindow": "Jwindow.json"
+```facet
+let [ JES.spectralium as S ] in
+view Panel(width,height,pad,gap,font) {
+  S.Rectangle(width: width, height: height, color: "bg2") {
+    S.Button(tag: "about", label: "About System", width: width,
+             height: 24, on_click: openTab("about"))
   }
 }
 ```
 
-- `api_version` - это api, с которым работает плагин, и он должен совпадать с новым api по стандарту semver, при переходе на новый api стоит пересмотреть этот файл.
-- *semver под собой подразумевает major.minor.patch, где major - ломающие обонвления, minor - добавляющие, а patch - багфиксы или очень маленькие обновления*
+## Передача данных в интерфейс
+- Плитка центра получает `system.cpu`, `system.memory` и `system.uptime`. В `palette` у каждой записи есть `role`, `name`, `hex`, `column` и `row`; `copied` ненадолго показывает скопированный цвет.
+- Facet-рантайм не является shell. В представлении нет QML `JsonListen`, `JsonPoll`, произвольного запуска команд или сырого IPC композитора. Для дополнительной логики используйте адаптер оболочки или явно разрешённый нативный модуль.
 
-- Для активации плагина в `config.toml` в `~/.config/JES/` надо указать следующие моменты:
-```toml
-[[plugin]]
-name = "plugin name" # data in property name from manifest.json, also `jes-cli getPlugin` show it
-uuid = "uuidv4-here" # data in property uuid from manifest.json, also `jes-cli getPlugin` show it
-active = true
-```
+## Библиотеки и доступные параметры JES
+- Хост вызывает `view Panel(width,height,pad,gap,font)` с пятью числовыми параметрами (имя представления задаёт манифест).
+- В `settings` попадают только ключи из `required_settings`. Пользовательский TOML имеет приоритет над значениями по умолчанию из `settings` манифеста. Ключи из `secret_settings` и имена, похожие на секреты, не передаются. Ключ с точкой читается целиком, например `settings["nested.display"]`. Используйте несекретные строки, числа, булевы значения и короткие массивы.
+- В центре `openTab()` и `copyColor()` требуют разрешений `jwindow.open` и `clipboard.palette` соответственно и срабатывают только при клике. Примеры: `openTab("about")`, `openTab("lock")` и `openTab("addon:about-tile")` (последний требует соответствующей вкладки). `copyColor("accent")` копирует роль активной палитры, не произвольный текст. Эти функции относятся к плиткам центра.
 
-- также ниже в этом же toml блоке можно указывать свои параметры, указав их названия в json list блоке `required_settings`.
-- для принятия данных используется следующее подключение в qml: 
-```qml
-FileView {
-    id: paramsFile
-    path: Qt.resolvedUrl("./settings.json")
-    watchChanges: true
-    onFileChanged: reload()
-    JsonAdapter {
-        id: params
-        property string text
-        property int    numbers
-        property bool   enabled
-        property real   float
-    }
-}
-```
-- settings.json генерируется при каждом обновлении конфигурации JES и будет лежать в кэше плагина, относительный путь указан, как `./`, ведь данный файл создаётся в той же папке, куда разархивировался плагин (это и есть кэш)
-- Чтобы эти ключи дошли до плагина, автор указывает их в манифесте:
-```json
-"required_settings": ["numbers", "enabled", "float", "text"]
-```
+## Регистрация плагина и манифест плиток
 
-- А пользователь заполняет их в `[[plugin]]` блоке `config.toml`:
-```toml
-[[plugin]]
-name = "myplugin"
-uuid = "uuidv4-from-manifest"
-active = true
-numbers = 5
-enabled = true
-float = 3.14
-text = "hello"
-```
+> **API плагинов v1.0.0 полностью несовместим со всеми предыдущими версиями API.** Портируйте манифест и замените QML-представление на Facet. Одна лишь смена номера или переупаковка старый плагин не запустит.
 
-## Подключение плагина к лаунчеру JES
-- Для подключения к лаунчеру мы используем json файл с такой структурой:
+Сохраните рабочий **`center.plugin.json`** рядом с `entry.facet`:
+
 ```json
 {
-  "name": "tab",
-  "icon": "",
-  "placeholder": "Search in tab...",
-  "info": [
+  "api_version": "1.0.0",
+  "api": 1,
+  "name": "about-tile",
+  "enabled": true,
+  "permissions": [
+    "jwindow.open"
+  ],
+  "tiles": [
     {
-      "id": "app_1",
-      "name": "app 1",
-      "exec": "script launch $id"
-    },
-    {
-      "id": "2",
-      "name": "take screenshot",
-      "exec": "grim ~/screenshots"
+      "id": "about",
+      "title": "About System",
+      "source": "entry.facet",
+      "view": "Panel",
+      "colSpan": 1,
+      "rowSpan": 1
     }
   ]
 }
 ```
 
-- В `info` мы можем передавать любой список, содержащий следующие моменты: `{"id", "name", "icon", "exec"}` - это названия параметров json.
+`api_version` — строка версии API плагинов JES, целое `api` — версия схемы нативного манифеста. В новых манифестах указывайте оба. `enabled` — булево значение, `permissions` — массив строк, `tiles` — массив объектов. Для определения плагина используются имя и/или UUID, а без имени — имя папки. Нужна и явная активация со стороны пользователя:
 
-- В `id` мы передаём нужный параметр для скрипта или порядковый номер, обязательно string версия
-- В `name` текст, что будет отображаться в блоке
-- В `icon` значёк при его наличии
-- В `exec` команда, которая будет выполняться, если используется id, то вызвать его в команде можно, как `$id`, который берётся из id, указанного в json
-
-### `id` не обязателен, если вы указываете полные команды для объекта. Он требуется, если вы создали скрипт, что должен запускать разные объекты.
-
-## Подключение к центру плагинов JES
-- Для подключения к центру плагинов мы используем json файл с такой структурой:
-```json
-[
-    {"source": "Content.qml", "colSpan": 1, "rowSpan": 1}
-]
+```toml
+[[plugin]]
+name = "about-tile"
+active = true
 ```
 
-- максимальные размеры - `colSpan: 3, rowSpan: 7`
-- в source можно передавать любой модуль
+Добавьте блок в `~/.config/JES/config.toml`. Настройка `[settings].directory` меняет каталог, `enableFolders = false` выключает загрузку папок. Не дублируйте идентификаторы. Чтобы отозвать доступ, уберите запись или установите `active = false`. Центр повторно проверяет файлы при открытии; невалидная правка может оставить последнюю рабочую версию. Для чистого перезапуска есть `jes-cli reload-daemon`.
 
-## Подключение к osd JES
-- Для подключения к osd мы используем json файл с следующей структурой:
+## Подключение плагина к JES
+Для лаунчера и других слотов используйте **`addon.plugin.json`**, а не манифест плиток. Секции `launcher`, `osd` и `jwindow` можно комбинировать. В примере есть все три; для вкладки нужен файл `jwindow.facet` ниже.
+
 ```json
-[
-  {
-    "id": "mic_volume",
-    "type": "percent",
-    "command": "./mic.sh"
+{
+  "api_version": "1.0.0",
+  "api": 1,
+  "name": "about-tile",
+  "enabled": true,
+  "launcher": {
+    "title": "JES",
+    "placeholder": "Search GitHub…",
+    "icon": "★",
+    "search_url": "https://github.com/search?q={query}",
+    "rows": [
+      {
+        "label": "JES on GitHub",
+        "url": "https://github.com/ORFLEM/just_enough_shell"
+      }
+    ]
   },
-  {
-    "id": "media_status",
-    "type": "text",
-    "command": "./media.sh"
+  "osd": {
+    "feeds": [
+      {
+        "id": "demo",
+        "type": "text",
+        "interval_seconds": 5,
+        "samples": [
+          {
+            "text": "JES add-on active"
+          }
+        ]
+      }
+    ]
+  },
+  "jwindow": {
+    "title": "Hello",
+    "source": "jwindow.facet",
+    "view": "Panel"
   }
-]
-```
-- type отвечает за формат отображения: `text` - отображение текстовой информации, `percent` - отображение полосы и процентной информации, в начале можно поставить иконку
-- в command мы передаём скрипты, которые выводят для `text` - текстовое сообщение:
-  ```json
-  {
-      "text": "hi"
-  }
-  ```
-  а для `percent` мы передаём:
-  ```json
-  {
-      "value": 55,
-      "sign": "󱄅"
-  }
-  ```
-
-## Подключение к Jwindow JES
-- Для подключения у Jwindow мы также используем Json, с следующей информацией:
-```json
-[
- {
-      "name": "API Test",
-      "source": "JwindowTabTester.qml"
-  }
-]
-```
-- в source, как и в плагин центре, можно указать любой модуль, но максимальные размеры ограничены fhd
-
-## Подключение других WMs в JES
-- В `manifest.json` мы указаваем в `api_request` - `wm_connect`, чтобы система подняла не только сам плагин, но и данные из панели, чтобы можно было обращаться к WM данным.
-- Для подключения WMs в JES автор в `for-quickshell` оставил плагин-заготовку под названием `CustomBar`, в котором находится шаблон для подключения других wm, достаточно дописать пару команд в скрипты и всё.
-- `wm_connect` также позволяет загружать свои модифицированные версии Bar, достаточно повторить все доступные property из `BaseBar.qml`
-
-## Расширение API JES
-- для расширения API, ваш плагин должен подписаться на главный кэш всей плагин системы:
-```qml
-FileView {
-    id: pluginView
-    path: Quickshell.env("HOME") + "/.cache/JES/JES_plugin_list.json"
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: {
-        yourFunction(text())
-    }
 }
 ```
-- в `manifest.json` в `api_request` указываем `api_extending`
 
-### если вы интегрируете новый функционал для api, то ваш плагин должен вызывать notify-send с предупреждением или warning плашку показать, что API был расширен таким-то плагином при первом подключении
+В `rows` передаются `label` и `url`; `icon` — необязательный символ. В `search_url` допустима одна подстановка `{query}` вне имени хоста; JES кодирует запрос. Разрешены URL HTTPS, они открываются только по действию пользователя. Старый интерфейс команд `exec` / `$id` здесь не работает.
+
+## Подключение к центру плагинов JES
+Сетка **3 столбца × 7 строк**. У плитки уникальный строковый `id`, `title`, относительное имя файла `source` и имя представления `view`. `colSpan` и `rowSpan` — целые числа в границах сетки, необязательный целый `order` задаёт сортировку. Отрисовка и ввод ограничены границами плитки; плитка не может настроить поверхность хоста.
+
+## Подключение к OSD JES
+Пример `osd.feeds` выше показывает заранее заданные данные, а не поток из команды. Для включения добавьте `osd = true` в тот же блок `[[plugin]]`. `id` уникален внутри дополнения; `type` — `text` или `percent`. Для `text` нужен `text`, для `percent` — `value` (целое 0–100) и `sign`. `interval_seconds` — целое от 2 до 300. Поле `command` не исполняется.
+
+## Подключение к Jwindow JES
+Сохраните этот код как `jwindow.facet` рядом с `addon.plugin.json`:
+
+```facet
+let [ JES.spectralium as S ] in
+view Panel(width,height,pad,gap,font) {
+  S.Rectangle(width: width, height: height, color: "bg2") {
+    S.Text(text: "Hello from Facet", size: font, color: "font")
+  }
+}
+```
+
+Для нативного расширения Jwindow вместо Facet укажите `jwindow.native_library` и `jwindow.tabs` (у каждой вкладки `id`, `title`, необязательные `width`/`height`; `jwindow.group` группирует вкладки). Пользователь отдельно разрешает библиотеку через `native = "about-tile/module.so"`, точно по имени папки и файла. Этот код работает в процессе JES: подключайте только доверенные библиотеки, собранные с теми же ревизиями JES и VW. ABI в [native_addon.hpp](../src/jes_lib/native_addon.hpp) не является версией API плагинов v1.0.0.
+
+## Подключение других WM в JES
+Используйте [профиль адаптера WM](./wm_rus.md): `wm_connect` подключается отдельным манифестом через реестр, а не заменяет Facet-бар.
+
+## Расширение API JES
+Подключайте поддерживаемые слоты и действия из этой инструкции или предлагайте новую интеграцию в ядро. Общего `api_extending` и API QML-кеша в Facet нет. При переносе оставьте переносимые ресурсы, перепишите представления и сопоставьте действия с доступными слотами. Назначение старых частей описано в [полной инструкции Quickshell](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/plugins_rus.md).

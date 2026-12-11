@@ -1,342 +1,158 @@
 # Anleitung zur Plugin-Erstellung
 
 ## Regel Nr. 1
-- Ein Plugin befindet sich **immer** in einem eigenen, separaten Ordner
+- Ein Plugin **muss immer** in einem eigenen Ordner liegen.
 
 ## Regel Nr. 2
-- Ein Plugin **darf nicht** viele Ressourcen des Geräts verbrauchen; zur Optimierung ist jede Sprache erlaubt, aber **Go wird empfohlen**
+- Ein Plugin **darf nicht** viele Ressourcen verbrauchen. Langlebige Ereignisabonnements sind wiederholten Prozessstarts vorzuziehen.
 
 ## Regel Nr. 3
-- Dateinamen im Plugin erklären kurz, wozu sie dienen, und die einzubindende Datei **wird in der Installationsanleitung des Plugins angegeben**
-- Wenn das Plugin komplexe Funktionalität in einem separaten Fenster hat, muss das Fenster in einem lazyLoader sein
+- Dateinamen sollen ihre Aufgabe beschreiben; die Installationsanleitung nennt die benötigten Dateien. Eine Facet-Ansicht befüllt nur ihren Slot und erstellt kein zweites Fenster.
 
 ## Regel Nr. 4
-- Im Plugin werden **ausschließlich relative Pfade** verwendet
+- Verwende innerhalb des Plugins relative Pfade. Facet-Quellen sind reguläre `.facet`-Dateien im selben Ordner wie das Manifest, keine symbolischen Links.
 
-## Erstellen, Bauen und Dekompilieren eines Plugins
+## Ein Plugin erstellen, packen und entpacken
 
-- In der Konsole folgenden Befehl eingeben:
-```bash
-jes-cli initPlugin <PluginName>
-```
+1. Starte `jes-cli initPlugin about-tile` für eine native Vorlage oder erstelle `~/.config/JES/plugins/about-tile/` mit den zwei Dateien unten.
+2. Registriere den Ordner in `config.toml` wie im Abschnitt zur Anbindung gezeigt. `jes-cli togglePlugin` öffnet das Plugin-Center.
+3. `jes-cli makePlugin about-tile` packt den Ordner als normales ZIP-Archiv `about-tile.jes.pb` im Plugin-Verzeichnis. Die Dateien stehen an der Wurzel des Archivs.
+4. Lege ein vertrauenswürdiges Archiv ins Plugin-Verzeichnis, führe `jes-cli debuildPlugin about-tile.jes.pb` aus und aktiviere den entpackten Ordner. Existiert das Ziel schon, entpackt der Befehl getrennt; prüfe das Ergebnis vor dem Ersetzen.
 
-Dies erstellt eine Plugin-Vorlage.
+Das Packen kompiliert Facet nicht. Die VW-Laufzeit lädt entpackte Ordner, nicht das ZIP direkt. Ein altes QML-Archiv wird durch Entpacken nicht portiert.
 
-- Nachdem das Plugin zur Veröffentlichung bereit ist, eingeben:
-```bash
-jes-cli makePlugin <PluginName>
-```
-
-- Wenn die Quellen gelöscht wurden oder ein fremdes Plugin geändert werden soll, eingeben:
-```bash
-jes-cli debuildPlugin <PluginName>
-```
-
-- Der Plugin-Status kann mit folgendem Befehl abgefragt werden:
-```bash
-jes-cli getPlugin
-```
-
-- Wenn ein Plugin zur Laufzeit kaputt geht, landet es auf der Start-Blacklist; zum Prüfen der Details gibt es:
-  blacklistAdd <name>          - Plugin zur Blacklist hinzufügen (status=broken)
-  blacklistRemove <name>       - Plugin von der Blacklist entfernen
-  blacklistList                - Blacklist anzeigen
-  blacklistClear               - Gesamte Blacklist löschen
+`jes-cli getPlugin [--json]` zeigt das separate Register für `manifest.json`, das beispielsweise `initPlugin` erzeugt. VW liest Ordner mit nur `center.plugin.json` oder `addon.plugin.json` direkt; sie müssen in dieser Liste nicht vorkommen. Prüfe ihren Slot und das JES-Protokoll.
 
 ## Visueller Teil
 
-### WICHTIG: In der nächsten JES-API-Version (0.3.0) erscheint ein Theme-System, und dieser Block bleibt zu Referenzzwecken unverändert.
+Nutze die semantischen JES-Farben (`bg1`, `bg2`, `font`, `accent` usw.) statt fester Light/Dark-Farben. Der Laufzeitimport enthält `Rectangle`, `Text`, `Button` und `Clip`. Vergib stabile Tags, nutze Breite, Höhe, Innenabstand, Zwischenraum und Schriftgröße des Hosts. [Die Bar](../src/bar/bar.facet) ist die visuelle Referenz; [die Laufzeitbrücke](../src/jes_lib/runtime_spectralium.hpp) definiert die verfügbaren Eigenschaften.
 
-- Für den Haupt-Hintergrund im Plugin verwendet man:
-```qml
-Rectangle {
-    anchors.fill: parent
-    radius: parent.radius
-    opacity: 0.85
-    gradient: Gradient {
-        orientation: Gradient.Horizontal
-        GradientStop { position: 0.0; color: col.background3 }
-        GradientStop { position: 0.05; color: col.background2 }
-        GradientStop { position: 0.3; color: col.background1 }
-        GradientStop { position: 0.7; color: col.background1 }
-        GradientStop { position: 0.95; color: col.background2 }
-        GradientStop { position: 1.0; color: col.background3 }
-    }
-}
-```
-- Und für Schaltflächen-Hintergründe und Ähnliches:
-```qml
-Rectangle {
-    anchors.fill: parent
-    radius: parent.radius
-    opacity: 0.65
-    gradient: Gradient {
-        orientation: Gradient.Horizontal
-        GradientStop { position: 0.0; color: col.backgroundAlt2 }
-        GradientStop { position: 0.275; color: col.backgroundAlt1 }
-        GradientStop { position: 0.725; color: col.backgroundAlt1 }
-        GradientStop { position: 1.0; color: col.backgroundAlt2 }
-    }
-}
-```
-- Für Hover-Effekte verwendet man:
-```qml
-Rectangle {
-    id: button
-    property bool hovered: false
-    color: "transparent"
-    radius: parent.radius // or mainRad or mainRad - root.margins
-    Rectangle {
-        anchors.fill: parent
-        radius: parent.radius
-        opacity: 0.65
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: col.backgroundAlt2 }
-            GradientStop { position: 0.275; color: col.backgroundAlt1 }
-            GradientStop { position: 0.725; color: col.backgroundAlt1 }
-            GradientStop { position: 1.0; color: col.backgroundAlt2 }
-        }
-    }
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 2
-        radius: parent.radius - 2
-        color: button.hovered ? col.accent : "transparent"
-        Behavior on color { ColorAnimation { duration: 200 * root.animations } }
-    }
-    // ...
-    // your code
-    // ...
-    MouseArea {
-        anchors.fill: parent
-        hoverEnabled: true
-        onEntered: {
-            button.hovered = true
-        }
-        onExited: {
-            button.hovered = false
-        }
-    }
-}
-```
+Speichere das Beispiel als `entry.facet` in `about-tile/`:
 
-> Der Hintergrund kann anders sein; im Beispiel wurde der Schaltflächen-Hintergrund verwendet
-
-- Für Radien verwendet man `radius: mainRad`; wenn man margins macht, schreibt man im nächsten Block `radius: parent.radius - root.margins`
-- Alle Farben werden aus dem globalen Objekt `col` genommen (definiert in `colors.json` und verfügbar über `shell.qml`).
-- JES unterstützt auch base16-Themen (`base.base<01-16>`)
-- Die Schriftart wird mit **fontFamily** und **fontSize** gesetzt
-- JES hat 2 Akzentfarben — dunkel und hell
-- Alle Animationen müssen mit `root.animations` multipliziert werden
-- `root` ist in JES durch `shell.qml` reserviert; seine Deklaration im Plugin ist strengstens untersagt
-
-## Datenübertragung an die UI
-- Für einen permanenten Stream (empfohlen für Performance) verwendet man `JsonListen`, für eine einmalige Anfrage in einem bestimmten Intervall `JsonPoll`
-- Daten werden im JSON-Format übertragen; für visuelle Programme ohne Funktionen — einfach eine Zeichenkette (zum Beispiel cava in der Bar)
-- WM-Daten werden über den Parameter `wm_connect` übertragen; wenn Koordinaten/Workspaces/aktives Programm/Layout benötigt werden — ruft man `wm_connect` auf; welche Daten daraus entnommen werden können, siehe `BaseBar.qml`.
-
-## JES-Bibliotheken und verfügbare Parameter
-- Zur Vereinfachung der Plugin-Erstellung wurden die Bibliotheken `JES.Helpers` und `JES.Bar` erstellt — die erste wird für Aufrufe von `JsonListen`, `JsonPoll` und `MarqueeText` benötigt, die zweite — für die Integration mit `BaseBar.qml`, d. h. zum Erstellen von Plugins zum Anbinden von WMs an JES (siehe unten)
-
-- Im Projekt können folgende Parameter verwendet werden:
-- `col` - Haupt-Theme
-- `base` - zusätzliches base16-Theme
-- `mainRad` - Haupt-Eckenradius
-- `barOnTop` - Position der Bar (true - oben, false - unten)
-- `fontSize` - Schriftgröße
-- `barHeight` - Größe der Bar
-- `fontFamily` - Schriftart
-- `show_wallpaper` - Aktivität der Hintergrundbilder
-- `doNotDisturb` - Ruhemodus
-- `wtw` - Abstand von Widget zu Widget
-- `animations` - Animationsgeschwindigkeit (von 1.0 bis 0.0)
-- `spacing` - Abstand zwischen Blöcken im Widget (wird in Row und Column angegeben)
-- `margins` - Ränder
-- `date_format` - Datumsformat
-- `pluginRegistry` - verbundene Plugins
-- `apiVersion` - welche API derzeit verwendet wird
-- `projectId` - welches Projekt dieses Plugin geladen hat (der Parameter existiert, weil der Autor ein vollständiges Kopieren der API nicht verwehrt — Plugins könnten Projekte unterscheiden müssen)
-
-### Wenn etwas unklar ist, schaue in die Datei `baseBar.qml` im Ordner bar; sie ist der visuelle Maßstab für die gesamte UI
-
-## Anbindung eines Plugins an JES
-
-- Für die Anbindung an JES muss das Plugin eine `manifest.json` haben; unten ist die maximale Basisvariante für JES ohne Drittanbieter-Erweiterungen:
-```json
-{
-  "api_version": "0.2.1",
-  "plugin_version": "1.0",
-  "name": "plugin name",
-  "uuid": "uuidv4-here",
-  "api_request": [
-    "api_extending",
-    "launcher",
-    "plugin_center",
-    "osd",
-    "Jwindow",
-    "wm_connect"
-  ],
-  "main_source": "Main.qml",
-  "required_settings": [],
-  "json_files": {
-    "launcher": "launch_list.json",
-    "plugin_center": "load_list.json",
-    "osd": "osd_list.json",
-    "Jwindow": "Jwindow.json"
+```facet
+let [ JES.spectralium as S ] in
+view Panel(width,height,pad,gap,font) {
+  S.Rectangle(width: width, height: height, color: "bg2") {
+    S.Button(tag: "about", label: "About System", width: width,
+             height: 24, on_click: openTab("about"))
   }
 }
 ```
 
-- `api_version` ist die API, mit der das Plugin arbeitet; sie muss nach semver mit der aktuellen API übereinstimmen; beim Wechsel auf eine neue API sollte diese Datei überprüft werden.
-- *Semver bedeutet major.minor.patch, wobei major = inkompatible Änderungen, minor = Ergänzungen und patch = Bugfixes oder sehr kleine Updates*
+## Datenübertragung an die UI
+- Kacheln erhalten `system.cpu`, `system.memory` und `system.uptime`. Jeder Eintrag in `palette` enthält `role`, `name`, `hex`, `column` und `row`; `copied` zeigt kurz eine kopierte Farbe.
+- Facet ist keine Shell: Ansichten haben weder QML-`JsonListen`/`JsonPoll` noch beliebige Prozessaufrufe oder rohes Compositor-IPC. Verwende bei zusätzlichem Bedarf einen Host-Adapter oder ein ausdrücklich freigegebenes natives Modul.
 
-- Zur Aktivierung des Plugins in `config.toml` in `~/.config/JES/` Folgendes angeben:
-```toml
-[[plugin]]
-name = "plugin name" # data in property name from manifest.json, also `jes-cli getPlugin` show it
-uuid = "uuidv4-here" # data in property uuid from manifest.json, also `jes-cli getPlugin` show it
-active = true
-```
+## JES-Bibliotheken und verfügbare Parameter
+- Der Host ruft `view Panel(width,height,pad,gap,font)` mit fünf Zahlen auf. Das Manifest wählt den Namen der Ansicht.
+- `settings` enthält nur in `required_settings` genannte Werte. Nutzerwerte aus TOML schlagen Vorgaben unter `settings` im Manifest. `secret_settings` und geheimnisartige Schlüsselnamen werden nicht übergeben. Ein Schlüssel mit Punkt wird vollständig gelesen, etwa `settings["nested.display"]`. Nutze harmlose Zeichenketten, Zahlen, Boolesche Werte oder kurze Arrays.
+- Im Center benötigen `openTab()` und `copyColor()` die Berechtigungen `jwindow.open` bzw. `clipboard.palette` und wirken nur beim Klick. Beispiele sind `openTab("about")`, `openTab("lock")` und `openTab("addon:about-tile")` (mit passendem Jwindow-Add-on). `copyColor("accent")` kopiert eine Palettenrolle, keinen beliebigen Text. Diese Funktionen gehören zu Center-Kacheln.
 
-- Darüber hinaus können im selben toml-Block eigene Parameter angegeben werden, indem deren Namen in der JSON-Liste `required_settings` aufgeführt werden.
-- Zur Übernahme der Daten wird folgende QML-Verbindung verwendet:
-```qml
-FileView {
-    id: paramsFile
-    path: Qt.resolvedUrl("./settings.json")
-    watchChanges: true
-    onFileChanged: reload()
-    JsonAdapter {
-        id: params
-        property string text
-        property int    numbers
-        property bool   enabled
-        property real   float
-    }
-}
-```
-- settings.json wird bei jedem Update der JES-Konfiguration generiert und liegt im Plugin-Cache; der relative Pfad ist `./`, da diese Datei in demselben Ordner erstellt wird, in den das Plugin entpackt wurde (das ist der Cache)
-- Damit diese Schlüssel das Plugin erreichen, listet der Autor sie im Manifest auf:
-```json
-"required_settings": ["numbers", "enabled", "float", "text"]
-```
+## Plugin-Registrierung und Kachelmanifest
 
-- Und der Benutzer füllt sie im `[[plugin]]`-Block von `config.toml` aus:
-```toml
-[[plugin]]
-name = "myplugin"
-uuid = "uuidv4-from-manifest"
-active = true
-numbers = 5
-enabled = true
-float = 3.14
-text = "hello"
-```
+> **Plugin-API v1.0.0 ist mit allen früheren Plugin-API-Versionen vollständig inkompatibel.** Portiere das Manifest und ersetze QML durch Facet. Eine geänderte Versionsnummer oder ein neu gepacktes Archiv genügt nicht.
 
-## Anbindung an den JES-Launcher
-- Für die Anbindung an den Launcher verwenden wir eine JSON-Datei mit folgender Struktur:
+Speichere dieses funktionsfähige **`center.plugin.json`** neben `entry.facet`:
+
 ```json
 {
-  "name": "tab",
-  "icon": "",
-  "placeholder": "Search in tab...",
-  "info": [
+  "api_version": "1.0.0",
+  "api": 1,
+  "name": "about-tile",
+  "enabled": true,
+  "permissions": [
+    "jwindow.open"
+  ],
+  "tiles": [
     {
-      "id": "app_1",
-      "name": "app 1",
-      "exec": "script launch $id"
-    },
-    {
-      "id": "2",
-      "name": "take screenshot",
-      "exec": "grim ~/screenshots"
+      "id": "about",
+      "title": "About System",
+      "source": "entry.facet",
+      "view": "Panel",
+      "colSpan": 1,
+      "rowSpan": 1
     }
   ]
 }
 ```
 
-- In `info` können wir eine beliebige Liste übergeben, die folgende Felder enthält: `{"id", "name", "icon", "exec"}` — das sind die Namen der JSON-Parameter.
+`api_version` ist die Versionszeichenkette der JES-Plugin-API; die Ganzzahl `api` kennzeichnet das Schema des nativen Manifests. Gib in neuen Manifesten beides an. `enabled` ist boolesch, `permissions` ein Array aus Zeichenketten und `tiles` ein Array aus Objekten. Name und/oder UUID identifizieren das Plugin; ohne Namen gilt der Ordnername. Zusätzlich muss der Nutzer den Ordner aktivieren:
 
-- In `id` übergeben wir den benötigten Parameter für das Skript oder eine fortlaufende Nummer; zwingend als String
-- In `name` den Text, der im Block angezeigt wird
-- In `icon` das Icon, falls vorhanden
-- In `exec` den Befehl, der ausgeführt wird; wenn `id` verwendet wird, kann sie im Befehl als `$id` referenziert werden, die aus der in JSON angegebenen `id` entnommen wird
-
-### `id` ist nicht erforderlich, wenn du für das Objekt vollständige Befehle angibst. Es wird benötigt, wenn du ein Skript erstellt hast, das verschiedene Objekte starten soll.
-
-## Anbindung an das JES-Plugin-Center
-- Für die Anbindung an das Plugin-Center verwenden wir eine JSON-Datei mit folgender Struktur:
-```json
-[
-    {"source": "Content.qml", "colSpan": 1, "rowSpan": 1}
-]
+```toml
+[[plugin]]
+name = "about-tile"
+active = true
 ```
 
-- Maximale Größen sind `colSpan: 3, rowSpan: 7`
-- In `source` kann ein beliebiges Modul übergeben werden
+Der Block gehört in `~/.config/JES/config.toml`. `[settings].directory` legt bei Bedarf einen anderen Ordner fest; `enableFolders = false` deaktiviert Ordner-Add-ons. Vermeide doppelte IDs. Zum Abschalten entferne den Eintrag oder setze `active = false`. Beim Öffnen prüft das Center die Dateien erneut; ein fehlerhafter Edit kann die letzte gültige Ansicht stehen lassen. Für einen sauberen Neustart gibt es `jes-cli reload-daemon`.
 
-## Anbindung an JES OSD
-- Für die Anbindung an OSD verwenden wir eine JSON-Datei mit folgender Struktur:
+## Anbindung eines Plugins an JES
+Für Launcher und weitere Slots nutze **`addon.plugin.json`** statt des Center-Manifests. `launcher`, `osd` und `jwindow` lassen sich in einer Datei kombinieren. Das folgende Beispiel enthält alle drei; für den Tab wird zusätzlich `jwindow.facet` unten benötigt.
+
 ```json
-[
-  {
-    "id": "mic_volume",
-    "type": "percent",
-    "command": "./mic.sh"
+{
+  "api_version": "1.0.0",
+  "api": 1,
+  "name": "about-tile",
+  "enabled": true,
+  "launcher": {
+    "title": "JES",
+    "placeholder": "Search GitHub…",
+    "icon": "★",
+    "search_url": "https://github.com/search?q={query}",
+    "rows": [
+      {
+        "label": "JES on GitHub",
+        "url": "https://github.com/ORFLEM/just_enough_shell"
+      }
+    ]
   },
-  {
-    "id": "media_status",
-    "type": "text",
-    "command": "./media.sh"
+  "osd": {
+    "feeds": [
+      {
+        "id": "demo",
+        "type": "text",
+        "interval_seconds": 5,
+        "samples": [
+          {
+            "text": "JES add-on active"
+          }
+        ]
+      }
+    ]
+  },
+  "jwindow": {
+    "title": "Hello",
+    "source": "jwindow.facet",
+    "view": "Panel"
   }
-]
-```
-- `type` steuert das Anzeigeformat: `text` — Anzeige von Textinformationen, `percent` — Anzeige eines Balkens und Prozentwerts; am Anfang kann ein Icon platziert werden
-- In `command` übergeben wir Skripte, die für `text` — eine Textnachricht ausgeben:
-  ```json
-  {
-      "text": "hi"
-  }
-  ```
-  und für `percent` übergeben wir:
-  ```json
-  {
-      "value": 55,
-      "sign": "󱄅"
-  }
-  ```
-
-## Anbindung an JES Jwindow
-- Für die Anbindung an Jwindow verwenden wir ebenfalls JSON mit folgenden Informationen:
-```json
-[
- {
-      "name": "API Test",
-      "source": "JwindowTabTester.qml"
-  }
-]
-```
-- In `source`, wie im Plugin-Center, kann ein beliebiges Modul angegeben werden, aber maximale Größen sind auf FHD begrenzt
-
-## Anbindung anderer WMs an JES
-- In `manifest.json` geben wir in `api_request` `wm_connect` an, damit das System nicht nur das Plugin selbst lädt, sondern auch die Panel-Daten, damit auf WM-Daten zugegriffen werden kann.
-- Für die Anbindung von WMs an JES hat der Autor in `for-quickshell` eine Plugin-Vorlage namens `CustomBar` hinterlassen, die eine Vorlage zum Anbinden anderer WMs enthält; es genügt, ein paar Befehle in die Skripte einzufügen, und das war's.
-- `wm_connect` erlaubt auch das Laden eigener modifizierter Bar-Versionen; es genügt, alle verfügbaren Properties aus `BaseBar.qml` zu wiederholen
-
-## Erweiterung der JES-API
-- Um die API zu erweitern, muss dein Plugin auf den Haupt-Cache des gesamten Plugin-Systems subscriben:
-```qml
-FileView {
-    id: pluginView
-    path: Quickshell.env("HOME") + "/.cache/JES/JES_plugin_list.json"
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: {
-        yourFunction(text())
-    }
 }
 ```
-- In `manifest.json` geben wir in `api_request` `api_extending` an
 
-### Wenn du neue Funktionalität für die API integrierst, muss dein Plugin notify-send mit einer Warnung aufrufen oder ein Warnbanner anzeigen, dass die API durch das und das Plugin bei der ersten Verbindung erweitert wurde
+`rows` verwendet `label` und `url`, `icon` ist ein optionales Glyphenzeichen. `search_url` erlaubt genau ein `{query}` außerhalb des Hostnamens; JES kodiert die Suche. HTTPS-Links öffnen sich nur bei einer Nutzeraktion. Das frühere `exec`/`$id` führt hier keine Befehle aus.
+
+## Anbindung an das JES-Plugin-Center
+Das Raster hat **3 Spalten × 7 Zeilen**. Eine Kachel braucht eine eindeutige String-`id`, `title`, einen relativen `source`-Dateinamen und den `view`-Namen. `colSpan`/`rowSpan` sind ganze Zahlen innerhalb des Rasters; optional sortiert `order`. Darstellung und Eingabe bleiben in der Kachel; sie kann die Host-Oberfläche nicht konfigurieren.
+
+## Anbindung an JES OSD
+`osd.feeds` ist ein deklaratives Beispiel, kein Prozessstrom. Setze zur Freigabe `osd = true` im selben `[[plugin]]`-Block. `id` ist je Add-on eindeutig, `type` ist `text` oder `percent`. Ein Textbeispiel nutzt `text`, ein Prozentbeispiel `value` (Ganzzahl 0–100) und `sign`. `interval_seconds` liegt ganzzahlig zwischen 2 und 300. Ein `command` wird nicht ausgeführt.
+
+## Anbindung an JES Jwindow
+Speichere dies als `jwindow.facet` neben `addon.plugin.json`:
+
+```facet
+let [ JES.spectralium as S ] in
+view Panel(width,height,pad,gap,font) {
+  S.Rectangle(width: width, height: height, color: "bg2") {
+    S.Text(text: "Hello from Facet", size: font, color: "font")
+  }
+}
+```
+
+Für eine kompilierte Jwindow-Erweiterung deklariert das Manifest stattdessen `jwindow.native_library` und `jwindow.tabs` (jeweils `id`, `title`, optional `width`/`height`; optional fasst `jwindow.group` Tabs zusammen). Der Nutzer muss mit `native = "about-tile/module.so"` ausdrücklich den passenden Ordner und Bibliotheksnamen freigeben. Nativer Code läuft im JES-Prozess: verwende vertrauenswürdige Module, gebaut gegen dieselben JES- und VW-Revisionen. Die ABI in [native_addon.hpp](../src/jes_lib/native_addon.hpp) ist von Plugin-API v1.0.0 getrennt.
+
+## Anbindung anderer WMs an JES
+Verwende ein [WM-Adapterprofil](./wm_deu.md). `wm_connect` verwendet den separaten Manifest-/Registerweg und ersetzt keine Facet-Bar.
+
+## Erweiterung der JES-API
+Nutze die beschriebenen Slots und Aktionen oder schlage eine neue Integration für JES vor. Facet stellt kein allgemeines `api_extending` und keinen QML-Cache-Einstieg bereit. Bei einer Portierung bleiben portable Dateien erhalten; Ansichten und Aktionen werden den unterstützten Slots zugeordnet. Siehe auch die [vollständige Quickshell-Anleitung](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/plugins_deu.md).

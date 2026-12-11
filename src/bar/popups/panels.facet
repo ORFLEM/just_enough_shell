@@ -1,0 +1,43 @@
+let [ JES.spectralium as S, vw.layout as layout ] in
+
+view BarPanel(state, actions, width, height) {
+    let pad = 8.0
+    let inner = width - 2 * pad
+    let listY = state.password ? 122.0 : 80.0
+    let listHeight = height - listY - pad
+    S.Rectangle(width: width, height: height, depth: 0, type: 1) {
+        S.Text(text: state.title, role: "heading", place: { x: pad + 4, y: 8 })
+        S.Button(id: "panel.close", width: 32, height: 28, place: { x: width - 40, y: 5 }, on_click: () => actions.close_panel()) { S.Text(text: "×", role: "caption") }
+        S.Row(spacing: 4, place: { x: pad, y: 40 }) {
+            S.Button(id: "panel.audio", width: 74, height: 30, on_click: () => actions.show_panel("audio")) { S.Text(text: "Audio", role: "caption") }
+            S.Button(id: "panel.network", width: 86, height: 30, on_click: () => actions.show_panel("network")) { S.Text(text: "Network", role: "caption") }
+            S.Button(id: "panel.bluetooth", width: 98, height: 30, on_click: () => actions.show_panel("bluetooth")) { S.Text(text: "Bluetooth", role: "caption") }
+            S.Button(id: "panel.plugin", width: 82, height: 30, on_click: () => actions.show_panel("plugin")) { S.Text(text: "Plugins", role: "caption") }
+        }
+        if state.password {
+            S.Input(id: "jes.panel.wifi.password", width: inner, height: 36, password: true, autofocus: true, placeholder: "Wi-Fi password", place: { x: pad, y: 77 }, on_text_changed: actions.update_wifi_password)
+        }
+        S.Clip(width: inner, height: listHeight, radius: 3, place: { x: pad, y: listY }) {
+            layout.ListView(id: "jes.panel." + state.id, width: inner, height: listHeight, item_height: 34, gap: 2, count: state.rows.length) {
+                (index) => {
+                    let row = state.rows[index]
+                    let cellCount = row.cells.length
+                    let labelWidth = if row.label == "" then 0.0 else (cellCount > 0 ? inner * 0.68 : inner)
+                    let cellWidth = if cellCount > 0 then (inner - labelWidth) / cellCount else 0.0
+                    S.Clip(width: labelWidth, height: 34, place: { x: 0, y: 0 }) {
+                        S.Text(text: row.label, color: row.color, role: "body", place: { x: 3, y: 6 })
+                    }
+                    S.Row(spacing: 0, place: { x: labelWidth, y: 0 }) {
+                        for i in [0, 1, 2, 3, 4, 5, 6] key i {
+                            if i < cellCount {
+                                S.Button(id: "panel.cell." + index + "." + i, width: cellWidth - 2, height: 34, on_click: () => actions.panel_action(index, i)) {
+                                    S.Text(text: row.cells[i], color: row.cell_colors[i], role: "caption")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

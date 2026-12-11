@@ -1,191 +1,26 @@
-# Maintainer: _ORFLEM_ <zenkinzahar@gmail.com>
-
-pkgname=jes-shell-git
-pkgver=02.10.2026.r1.g528f154
-pkgrel=2
-pkgdesc="Fast & minimal desktop shell for Wayland WMs (SwayFX, Hyprland, Niri, DriftWM, ZWWM)"
-arch=('x86_64' 'aarch64')
-url="https://github.com/ORFLEM/just_enough_shell"
-license=('BSD-3-Clause')
-
-depends=(
-    'quickshell'
-    'pipewire'
-    'wireplumber'
-    'upower'
-    'kdeconnect'
-    'ddcutil'
-    'i2c-tools'
-    'brightnessctl'
-    'pamixer'
-    'wl-clipboard'
-    'cliphist'
-    'grim'
-    'cava'
-    'libnotify'
-    'dbus'
-    'pciutils'
-    'ffmpeg'
-    'python3'
-    'zip'
-    'unzip'
-    'matugen'
-    'taplo-cli'
-    'jq'
-    'inotify-tools'
-    'micro'
-    'ttf-mononoki-nerd'
-)
-makedepends=('git' 'go' 'qt6-shadertools')
-
-optdepends=(
-    'bluez: бэкенд bluetooth для встроенного GUI'
-)
-
-provides=('jes-shell')
-conflicts=('jes-shell')
-source=("git+https://github.com/ORFLEM/just_enough_shell.git")
+pkgname=jes-shell
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Just Enough Shell for Wayland (native VW/Facet)'
+arch=('x86_64')
+url='https://github.com/ORFLEM/just_enough_shell'
+license=('BSD-3-Clause' 'BSD-2-Clause' 'ISC' 'MIT')
+depends=('bash' 'cava' 'dbus' 'ffmpeg' 'gcc-libs' 'glib2' 'jq' 'libpipewire' 'pulseaudio' 'python' 'shaderc' 'unzip' 'wl-clipboard' 'zip' 'vw')
+makedepends=('cmake' 'gcc' 'go>=1.25.2' 'ninja' 'nlohmann-json' 'pkgconf' 'tomlplusplus')
+optdepends=('bluez: Bluetooth panels' 'brightnessctl: monitor brightness' 'ddcutil: DDC/CI' 'grim: screenshots' 'matugen: optional legacy palette engine' 'networkmanager: Wi-Fi panel')
+conflicts=('jes-shell-git')
+source=("jes-shell-${pkgver}.tar.xz")
+# The local pre-release tarball is supplied by the builder. Replace SKIP with
+# the published tarball checksum when the release source is immutable.
 sha256sums=('SKIP')
 
-pkgver() {
-    cd "$srcdir/just_enough_shell"
-    git describe --long --tags --always 2>/dev/null | sed 's/^v//; s/-\([^-]*\)-g/.r\1.g/' ||
-    printf '0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
-}
-
 build() {
-    cd "$srcdir/just_enough_shell/for-quickshell/go"
-
-    export CGO_ENABLED=0
-    local ldflags="-s -w -buildid="
-    local out="$srcdir/dist"
-    mkdir -p "$out"
-
-    go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/launch"         ./cmd/launch
-    go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/music"          ./cmd/music
-    go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/cal"            ./cmd/cal
-    go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/cava-internal"  ./cmd/cava-internal
-    go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/screenpicker"   ./cmd/screenpicker
-    go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/audio"          ./cmd/audio
-    go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/network"        ./cmd/network
-    go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/bluetooth"      ./cmd/bluetooth
-
-    cd wallpaper
-    go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/wallpaper-picker" .
-
-    cd ../coreaura
-    go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/CoreAura" .
-
-    cd ../notifyd
-    go build -trimpath -mod=vendor -ldflags="$ldflags" -o "$out/jes-notifyd" .
-
-    # Живые обои: компиляция QSB-шейдеров (Wallpaper-движок ищет <name>.qsb в ~/.config/JES/wallpapers/shaders)
-    cd "$srcdir/just_enough_shell/for-quickshell/shaders"
-    local shaders_out="$srcdir/dist/shaders"
-    mkdir -p "$shaders_out"
-    /usr/lib/qt6/bin/qsb --qt6 aurora_drift.frag -o "$shaders_out/aurora_drift.qsb"
-    /usr/lib/qt6/bin/qsb --qt6 aurora.frag       -o "$shaders_out/aurora.qsb"
-    /usr/lib/qt6/bin/qsb --qt6 raindrops.frag    -o "$shaders_out/raindrops.qsb"
+    cd "$srcdir/jes-shell-$pkgver"
+    packaging/common/build-vw.sh configure build
+    packaging/common/build-vw.sh build build
 }
 
 package() {
-    cd "$srcdir/just_enough_shell"
-
-    install -d "$pkgdir/usr/share/jes/quickshell"
-    cp -r .local/JES/quickshell/* "$pkgdir/usr/share/jes/quickshell/"
-
-    install -Dm755 "$srcdir/dist/launch"           "$pkgdir/usr/share/jes/quickshell/launcher/launch"
-    install -Dm755 "$srcdir/dist/wallpaper-picker" "$pkgdir/usr/share/jes/quickshell/wallpaper/wallpaper-picker"
-    install -Dm755 "$srcdir/dist/music"            "$pkgdir/usr/share/jes/quickshell/scripts/music"
-    install -Dm755 "$srcdir/dist/cal"              "$pkgdir/usr/share/jes/quickshell/scripts/cal"
-    install -Dm755 "$srcdir/dist/cava-internal"    "$pkgdir/usr/share/jes/quickshell/scripts/Cava-internal"
-    install -Dm755 "$srcdir/dist/screenpicker"     "$pkgdir/usr/share/jes/quickshell/screenpicker/screenpicker"
-    install -Dm755 "$srcdir/dist/audio"            "$pkgdir/usr/share/jes/quickshell/scripts/audio"
-    install -Dm755 "$srcdir/dist/network"          "$pkgdir/usr/share/jes/quickshell/scripts/network"
-    install -Dm755 "$srcdir/dist/bluetooth"        "$pkgdir/usr/share/jes/quickshell/scripts/bluetooth"
-
-    install -Dm755 "$srcdir/dist/CoreAura" "$pkgdir/usr/share/jes/quickshell/CoreAura/CoreAura"
-    install -Dm755 "$srcdir/dist/jes-notifyd" "$pkgdir/usr/share/jes/quickshell/notifications/jes-notifyd"
-
-    install -d "$pkgdir/usr/share/jes/config"
-    cp -r .config/JES/* "$pkgdir/usr/share/jes/config/"
-
-    # Живые обои: кладём скомпилированные шейдеры в дефолтный конфиг (tmpfiles → ~/.config/JES)
-    install -d "$pkgdir/usr/share/jes/config/wallpapers/shaders"
-    install -Dm644 "$srcdir/dist/shaders/"*.qsb "$pkgdir/usr/share/jes/config/wallpapers/shaders/"
-
-    install -Dm644 /dev/stdin "$pkgdir/usr/share/jes/config/coreaura.toml" <<EOF
-[CoreAura]
-enabled = true
-kernel_priority_max = 3
-services = []
-log_tail_lines = 300
-resource_poll_interval_sec = 5
-cpu_threshold_percent = 85
-gpu_threshold_percent = 85
-dedup_window_sec = 30
-EOF
-
-    install -d "$pkgdir/usr/share/jes/matugen"
-    cp -r .local/JES/matugen/* "$pkgdir/usr/share/jes/matugen/"
-
-    install -Dm755 .local/bin/jes-cli "$pkgdir/usr/bin/jes-cli"
-
-    install -Dm644 completions/jes-cli.bash "$pkgdir/usr/share/bash-completion/completions/jes-cli"
-    install -Dm644 completions/_jes-cli     "$pkgdir/usr/share/zsh/site-functions/_jes-cli"
-    install -Dm644 completions/jes-cli.fish "$pkgdir/usr/share/fish/vendor_completions.d/jes-cli.fish"
-
-    install -Dm644 .local/share/fonts/ttf/FauxHanamin.ttf "$pkgdir/usr/share/fonts/TTF/FauxHanamin.ttf"
-
-    install -d "$pkgdir/usr/lib/systemd/user"
-    cat > "$pkgdir/usr/lib/systemd/user/jes.service" <<EOF
-[Unit]
-Description=Just Enough Shell
-PartOf=graphical-session.target
-After=graphical-session.target systemd-tmpfiles-setup.service
-Wants=systemd-tmpfiles-setup.service
-Requisite=graphical-session.target
-
-[Service]
-Environment=QML2_IMPORT_PATH=/usr/lib/qt6/qml:/usr/share/jes/quickshell
-ExecStart=/usr/bin/qs -c /usr/share/jes/quickshell
-Restart=on-failure
-RestartSec=2
-
-[Install]
-WantedBy=graphical-session.target
-EOF
-
-    # CoreAura — демон мониторинга (владеет org.jes.CoreAura); без него виджет cpu/gpu мёртв
-    cat > "$pkgdir/usr/lib/systemd/user/coreaura.service" <<EOF
-[Unit]
-Description=JES CoreAura monitoring daemon
-PartOf=graphical-session.target
-After=graphical-session.target
-Requisite=graphical-session.target
-
-[Service]
-ExecStart=/usr/share/jes/quickshell/CoreAura/CoreAura -config %h/.config/JES/coreaura.toml
-Restart=on-failure
-RestartSec=2
-
-[Install]
-WantedBy=graphical-session.target
-EOF
-
-    install -Dm644 /dev/stdin "$pkgdir/usr/lib/udev/rules.d/99-jes-i2c.rules" <<EOF
-SUBSYSTEM=="i2c", KERNEL=="i2c-[0-9]*", TAG+="uaccess"
-EOF
-
-    # user-tmpfiles (не системные!): %h здесь валиден, C копирует дефолтный конфиг в ~/.config/JES
-    install -Dm644 /dev/stdin "$pkgdir/usr/share/user-tmpfiles.d/jes.conf" <<EOF
-d %h/.cache/JES             0755 - - -
-d %h/.cache/JES/walls       0755 - - -
-d %h/.cache/JES/wall_prevs  0755 - - -
-d %h/.cache/JES/jes_music_art 0755 - - -
-d %h/.local/state           0755 - - -
-C %h/.config/JES            0755 - - - /usr/share/jes/config
-EOF
-
-    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    cd "$srcdir/jes-shell-$pkgver"
+    packaging/common/build-vw.sh install build "$pkgdir"
 }

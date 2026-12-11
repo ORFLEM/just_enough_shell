@@ -1,0 +1,55 @@
+let [ JES.spectralium as S ] in
+
+view CalendarPopup(state, actions, width, bodyHeight, surfaceHeight, offset, background) {
+    let pad = S.margins()
+    let gap = S.spacing()
+    let contentWidth = width - 2 * pad
+    let weekWidth = contentWidth / 7.0
+    let bandWidth = contentWidth - (S.mainRad() - pad > 15 ? S.mainRad() - pad - 15 : 0)
+    let bandX = (width - bandWidth) / 2
+    let bandHeight = 36.0 - 2 * pad
+    let dayWidth = (contentWidth - 6 * gap) / 7.0
+    let dayHeight = (bodyHeight - 60.0 - 5 * gap - 2 * pad) / 6.0
+    let weekdays = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+    S.Clip(width: width, height: surfaceHeight, radius: 0, depth: 0) {
+        S.Rectangle(width: width, height: bodyHeight, gradient: background ? "popup" : "", opacity: background ? 0.85 : 0, depth: 0, place: { x: 0, y: offset }) {
+            S.Rectangle(width: bandWidth, height: bandHeight, gradient: "well", opacity: 0.65, depth: 1, place: { x: bandX, y: pad }) {
+                for c in [0, 1, 2, 3, 4, 5, 6] key c {
+                    S.Button(id: "cal.week." + c, variant: "transparent", hover_style: false, width: bandWidth / 7, height: 28, place: { x: c * bandWidth / 7, y: 0 }) {
+                        S.Text(text: weekdays[c])
+                    }
+                }
+            }
+            for r in [0, 1, 2, 3, 4, 5] key r {
+                for c in [0, 1, 2, 3, 4, 5, 6] key c {
+                    let i = r * 7 + c
+                    let cell = state.cells[i]
+                    S.Rectangle(width: dayWidth, height: dayHeight, color: cell.background == "" ? "transparent" : cell.background, depth: 1, type: 1, opacity: cell.background == "" ? 0 : 1, place: { x: pad + c * (dayWidth + gap), y: pad + bandHeight + gap + r * (dayHeight + gap) }) {
+                        S.Button(id: "cal.day." + i, variant: "transparent", hover_style: false, width: dayWidth, height: dayHeight, on_hover: (inside) => actions.calendar_hover(i, inside)) {
+                            S.Text(text: cell.label, color: cell.color)
+                        }
+                        if cell.mark {
+                            S.Rectangle(width: 6, height: 6, radius: 3, color: "base12", opacity: 1, place: { x: dayWidth - 8, y: 2 })
+                        }
+                    }
+                }
+            }
+            S.Rectangle(width: bandWidth, height: bandHeight, gradient: "well", opacity: 0.65, depth: 1, place: { x: bandX, y: bodyHeight - bandHeight - pad }) {
+                S.Row(spacing: gap, place: { x: (bandWidth - footer.width) / 2, y: 0 }) {
+                    S.Row(id: footer, spacing: gap) {
+                        S.Button(id: "cal.prev.year", variant: "transparent", hover_style: false, width: S.fontSize() * 2.4, height: bandHeight, on_click: () => actions.calendar_year(-1)) { S.Text(text: "<<") }
+                        S.Button(id: "cal.prev", variant: "transparent", hover_style: false, width: S.fontSize() * 1.8, height: bandHeight, on_click: () => actions.calendar_move(-1)) { S.Text(text: "<") }
+                        S.Button(id: "cal.title", variant: "transparent", hover_style: false, width: S.fontSize() * 8.6, height: bandHeight, on_click: () => actions.calendar_today()) { S.Text(text: state.title) }
+                        S.Button(id: "cal.next", variant: "transparent", hover_style: false, width: S.fontSize() * 1.8, height: bandHeight, on_click: () => actions.calendar_move(1)) { S.Text(text: ">") }
+                        S.Button(id: "cal.next.year", variant: "transparent", hover_style: false, width: S.fontSize() * 2.4, height: bandHeight, on_click: () => actions.calendar_year(1)) { S.Text(text: ">>") }
+                    }
+                }
+            }
+            if state.tooltip != "" {
+                S.Rectangle(width: contentWidth, height: 27, gradient: "well", opacity: 0.95, depth: 1, place: { x: pad, y: bodyHeight - bandHeight - 32 }) {
+                    S.Text(text: state.tooltip, role: "caption", place: { x: 8, y: 5 })
+                }
+            }
+        }
+    }
+}

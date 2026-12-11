@@ -1,0 +1,48 @@
+#version 450
+// @vw name: JES popup bridge
+// @vw params: join, radius, opacity
+#define VW_USE_DATA
+#include <vw/shader.glsl>
+
+vec4 datum(int i) {
+    return vec4(vw_data(i), vw_data(i + 1), vw_data(i + 2), vw_data(i + 3));
+}
+
+float rect_field(vec2 p, vec4 box, float radius) {
+    if (box.z <= 0.0 || box.w <= 0.0) return 1e5;
+    return vw_rounded_box(p - box.xy - box.zw * 0.5, box.zw * 0.5, radius);
+}
+
+void main() {
+    ivec2 pixel; vec2 p;
+    if (!vw_begin(pixel, p) || vw_data_length() < 8) return;
+    vec4 a = datum(0), b = datum(4);
+    float t = clamp(vw_param(0), 0.0, 1.0);
+    float radius = vw_param(1);
+    bool both = a.w > 0.0 && b.w > 0.0;
+    float left = rect_field(p, a, both && p.x >= a.x + a.z / 2.0 ? radius * (1.0 - t) : radius);
+    float right = rect_field(p, b, both && p.x <= b.x + b.z / 2.0 ? radius * (1.0 - t) : radius);
+    float d = min(left, right);
+    float seam = (a.x + a.z + b.x) * 0.5;
+    float overlap_top = max(a.y, b.y);
+    float overlap_bottom = min(a.y + a.w, b.y + b.w);
+    if (both && t > 0.0) {
+        float k = max(0.001, sin(3.14159265 * t) * 47.0);
+        float h = max(0.0, k - abs(left - right));
+        float smooth_field = d - h * h / (4.0 * k);
+        float seam_bounds = max(max(a.x + a.z - radius - p.x, p.x - b.x - radius),
+                                max(overlap_top - p.y, p.y - overlap_bottom));
+        d = min(d, max(smooth_field, seam_bounds));
+    }
+    float coverage = vw_coverage(d);
+    if (coverage <= 0.0) return;
+    vec3 fill = vw.color.rgb;
+    if (both) {
+        float line_height = max(0.0, overlap_bottom - overlap_top - 20.0)
+            * (1.0 - pow(1.0 - clamp(2.0 * t - 1.0, 0.0, 1.0), 3.0));
+        if (line_height > 0.0 && abs(p.x - seam) < 1.0 &&
+            abs(p.y - (overlap_top + overlap_bottom) / 2.0) <= line_height / 2.0)
+            fill = vw.border_color.rgb;
+    }
+    vw_blend(pixel, vw_premultiply(vec4(fill, vw_param(2)), coverage));
+}

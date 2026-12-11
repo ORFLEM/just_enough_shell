@@ -1,0 +1,10 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Just Enough Shell
+Source: https://github.com/ORFLEM/just_enough_shell
+
+Files: *
+Copyright: Just Enough Shell contributors
+License: BSD-3-Clause
+ The upstream LICENSE is installed in /usr/share/licenses/jes-shell/.
+ The Go dependencies' and icon assets' licenses are installed alongside
+ the upstream license and the assets, respectively.

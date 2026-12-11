@@ -1,5 +1,9 @@
 # -- Plugin repository -- :
 
+> **Quickshell archive:** the original community plugins below target the old QML API. JES VW plugin API v1.0.0 is incompatible with earlier APIs; verify a native Facet port before installing.
+
+For VW plugins: [English](./plugins_eng.md) · [Русский](./plugins_rus.md) · [Deutsch](./plugins_deu.md).
+
 | Plugin repo | about plugin | author |
 | :--- | :---: | :---: |
 | https://github.com/f026/activate-linux-plugin | Activate Linux meme | f026 |

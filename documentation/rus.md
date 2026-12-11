@@ -2,9 +2,9 @@
 	<img src="https://img.shields.io/github/last-commit/ORFLEM/just_enough_shell?&style=for-the-badge&color=bbbbbb&label=Последний%20коммит&logo=git&logoColor=D9E0EE&labelColor=1E202B" alt="GitHub last commit">
   <img src="https://img.shields.io/github/repo-size/ORFLEM/just_enough_shell?color=bbbbbb&label=Размер%20проекта&logo=protondrive&style=for-the-badge&logoColor=D9E0EE&labelColor=1E202B" alt="Repository size">
   <img src="https://img.shields.io/github/stars/ORFLEM/just_enough_shell?color=bbbbbb&label=Звёзды%20проекта&logo=andela&style=for-the-badge&logoColor=D9E0EE&labelColor=1E202B" alt="Repository size">
-	<img src="https://github.com/ORFLEM/dots/blob/main/images/7.webp?raw=true" width="900px">
-	<h1>> Just Enough Shell _</h1>
+	<h1>&gt; Just Enough Shell _</h1>
 	<p>Создан для повседневности, не для картинок.</p>
+    <a href="./rus.md">rus</a> &nbsp;|&nbsp; <a href="./eng.md">eng</a> &nbsp;|&nbsp; <a href="./deu.md">deu</a>
 </div>
 
 ***
@@ -12,23 +12,10 @@
 <div align="left">
 	<h3>-- О проекте -- :</h3>
 	<p>
-	<i>JES</i> - WM-agnostic rolling release desktop shell, поддерживающий подключение любого wm нативно, даже самописных.<br>
-  <br>
-	<i>JES</i> поддерживает из коробки:
-	<ul>
-  	<li><a href="https://github.com/wlrfx/swayfx">SwayFX</a></li>
-  	<li><a href="https://hypr.land/">Hyprland</a></li>
-  	<li><a href="https://github.com/niri-wm/niri">Niri</a></li>
-		<li><a href="https://github.com/malbiruk/driftwm">DriftWM</a></li>
-		<li><a href="https://github.com/binarylinuxx/zwwm">ZWWM</a></li>
-		<li>Любой другой через плагин систему (см. <a href="./wm_rus.md">wm_rus.md</a> и <a href="./wm_repo.md">wm_repo.md</a>)</li>
-	</ul>
-	<br>
-	В проекте есть оптимизация, но он не тестировался на <b>очень</b> слабых пк.<br>
-	Go бинарники используются для скриптов, где важна быстрая скорость считывания большого потока данных, за счёт этого нагрузка на ЦП в простое у <i>JES</i> - 1-2% ЦП и ~450мб ОЗУ.<br>
-  <br>
-	Проект имеет простую систему плагинов, что делает его расширяемым.<br>
-	<br>
+	<i>JES</i> — rolling release desktop shell для Wayland. Текущая оболочка использует <a href="https://github.com/binarylinuxx/vw">VW</a> (C++/Vulkan) и Facet. DriftWM — основная среда разработки; полнота интеграции зависит от композитора, его протоколов и адаптеров.<br>
+	JES обновляется по rolling release. <b>v1.0 beta</b> — версия движка Spectralium, а не оболочки. Рабочая ветка VW не использует Quickshell для основного процесса. Старый проект сохранён на <a href="https://github.com/ORFLEM/just_enough_shell/tree/old-quickshell-jes">old-quickshell-jes</a>.<br>
+	<b>История Quickshell.</b> Автор замерял 1–2% ЦП в простое на Ryzen 7 5700X и Ryzen 5 3600 и ~450 МБ ОЗУ. Это старые наблюдения, не показатели VW; прежние предупреждения о NVIDIA также не заменяют тесты VW на конкретном драйвере.<br>
+
 	<b>Модули JES:</b>
 	<ul>
 	<li>Панель управления (bar) с компонентной системой виджетов</li>
@@ -39,22 +26,17 @@
 	<li>Меню питания</li>
 	<li>Мини-карта (map)</li>
 	<li>Jwindow — адаптивное окно под контент</li>
-	<li>Блокировка экрана</li>
+	<li>Превью и редактор локскрина (не блокирует сеанс)</li>
 	<li>Popup громкости и яркости</li>
 	<li>Screen picker — утилита скриншотов</li>
 	<li>Виджет погоды</li>
-	<li>Система плагинов (формат .jes.pb) с API plugin center</li>
+	<li>Плагины VW/Facet и Plugin Center; прежние QML-плагины несовместимы</li>
 	<li>jes-cli — управление шеллом из терминала</li>
-	<li>CoreAura — демон мониторинга (ошибки ядра, падения сервисов, нагрузка)</li>
+	<li>CoreAura — оверлей и опциональный внешний источник событий</li>
 	</ul>
 	<br>
-	<i>JES</i> проектировался под стационарные пк, из-за чего бывают проблемы с ноутбуками (полурабочая индикация), т.к. автор не имеет ноутбука.<br>
-	Проверенные разрешения: FHD (1920x1080) и выше.<br>
-	На них панель не имеет проблем с расположением модулей.<br>
-	Нативно поддерживается несколько мониторов.<br>
-	<br>
-	Проект переживал смену с eww на qs и не будет заброшен, ведь неразрывно связан с поседневом автора и запросами комьюнити, он будет эволюционировать и дальше улучшаться.<br>
-	<br>
+	Интерфейс рассчитан прежде всего на рабочий стол. FHD и выше были ориентиром оригинала; поведение VW при таком разрешении, на ноутбуках и нескольких экранах зависит от окружения и не проверено для всех конфигураций.<br>
+	Проект перешёл с Eww на Quickshell и теперь на VW. Он связан с повседневной работой автора и продолжает развиваться с учётом обратной связи.<br>
   <i>JES ориентирован не на тренды, а на практичность в повседневности и удобство.</i><br>
 	</p>
 	<h3>-- Поддержка проекта --:</h3>
@@ -62,7 +44,7 @@
 	Вторичная поддержки нету, ибо автор пока не видит смысла в монетизационной поддержке, она появится только если будут запросы на эту поддержку, и не парочку.
 	<h3>-- благодарности --:</h3>
 	<p>
-	Спасибо <b><a href="https://github.com/binarylinuxx/dots">Blxshell</a> и его автору</b> за помощь с изучиением Quickshell.<br>
+	Спасибо <b><a href="https://github.com/binarylinuxx/dots">Blxshell</a> и его автору</b> за создание движка <b><a href="https://github.com/binarylinuxx/vw">VW</a></b> и помощь в его освоении.<br>
 	Спасибо <b><a href="https://github.com/f026/">f026</a></b> за <a href="https://github.com/f026/activate-linux-plugin">первый плагин</a> для JES.<br>
 	Спасибо <b><a href="https://github.com/malbiruk/driftwm">автору DriftWM (malbiruk)</a></b> за помощь с IPC DriftWM, добавлением новых функций в WM для JES и в принципе лояльности к проекту.<br>
   Спасибо <b><a href="https://github.com/frosti-4">frosti-4</a></b> за скрипт для Arch linux.<br>
@@ -77,9 +59,10 @@
 
 Посмотреть прошлые задачи, выполненные - [completed.md (eng only)](./completed.md)
 
+
 > **Для кого *JES*?** 
 > - Стационарные ПК с разрешением FHD+ (автор использует UWQHD - 3440x1440 и считает его эталоном для проекта)
-> - Пользователи SwayFX / Hyprland / Niri / DriftWM / ZWWM или энтузиасты с временем на первичную настройку (сам shell работает на любом wm, но бинды и настройки тайлинга будут тогда отсутствовать)
+> - Пользователи DriftWM или другого Wayland-композитора, готовые проверить доступность нужных Wayland-протоколов и настроить WM-адаптер для тайлинга, рабочих пространств и раскладки.
 > - Разработчик WM, которому нужно базовое окружение под wm без месячно работы с waybar, rofi и прочими программами
 > - Те, кто ценит производительность и архитектуру выше трендов
 > - Нужен приятный и легковесный для цп/озу интерфейс
@@ -88,49 +71,36 @@
 > Если нет — возможно, проект не для вас, и это нормально.
 
 ## -- ВАЖНО -- :
-- Все тесты производительности производились на **r7 5700x и r5 3600**, на обоих ЦП процент был одинаков: 1-2%, но лучше уточнать через ии или сайты сравнения мощность своего цп для понимания приблизительной нагрузки
-- Nvidia видеокарты работают УЖАСНО, **всё моментально может завсинусть из-за ничего**, автор не собирается этот вопрос решать, так как это **пробелмы на стороне драйверов**!
-- Поддержка Arch Linux осуществляется через PKGBUILD (см. раздел установки); при проблемах с пакетом опишите их в [Issue](https://github.com/ORFLEM/just_enough_shell/issues/new), а по возможности предложите фикс — pull request'ы с поддержкой дистрибутивов приветствуются
-- Установка находится в самом низу
-- Автор открыт к предложениям и помогает с освоением проекта, в случае проблем, писать в [Issue](https://github.com/ORFLEM/just_enough_shell/issues/new)
-- Автор будет благодарен за помощь с поддержкой других дистрибутивов и сразу примет новые pull requests с указанием автора, сделавший поддержку, востребованны такие, как void linux, alt linux и debian.
+- Для VW нужен Wayland-композитор и работающий Vulkan. Поведение NVIDIA и других конфигураций не стоит выводить из старых тестов Quickshell.
+- Не переносите старые QML-плагины, хоткеи блокировки и автозапуск на VW без проверки. Превью локскрина не блокирует компьютер.
+- При проблемах и предложениях открывайте [Issue](https://github.com/ORFLEM/just_enough_shell/issues/new). Помощь с адаптерами и пакетированием приветствуется. Установка находится внизу.
 
 ## [структура *JES*](./structure_rus.md)
 
 ## -- Что меняется в *JES* --:
-- `wm` -                      auto, но для подключения WM не из списка доступных надо прописывать название с большой буквы
-- `wm_type` -                 auto, но для WM не из списка доступных на выбор workspaces или coordinates
-- `mainRad` -                 скругления, изначально - 10, работает идеально с параметрами 0-25
-- `barOnTop` -                панель управления вверху, а также прилежащие к ней виджеты, изначально включено
-- `minibar` -                 делает панель шириной 1920px, изначально выключен
-- `barHeight` -               высота панели, изначально 30
-- `fontSize` -                размер шрифта, изначально 17
-- `fontFamily` -              шрифт, изначально Mononoki Nerd Font Propo
-- `custom_wallpaper_engine` - выключить встроенные обои, изначально false
-- `disableGenerate` -         переключение JES matugen темы на base16, изначально false
-- `doNotDisturb` -            тихий режим, изначально false
-- `timezone` -                город виджета погоды, изначально не присутствует, берётся данные из `user-config.toml` конфигурации NixOS
-- `animation` -               скорость анимаций, float число, изначально 1.0
-- `wtw` -                     расстояние от виджета до виджета, изначально 6
-- `spacing` -                 расстояние между блоками внутри виджета, изначально 3
-- `margins` -                 отступы в виджетах, изначально 3
-- `disableCorners` -          отключение скруглений монитора, изначально отключено
-- `openweather_key` -         ключ для openweather api, без изначальных данных
-- `do_not_sync_rad` -         не синхронизировать радиусы wm с радиусом jes, изначально false
-- `changeShader` -            заменить дефолтный шейдер на другой, изначально пустой, но туда нужно вводить путь до **qsb** файла
-- `nanoPlayer` -              компактный режим плеера в bar, изначально false
-- `nanoPlrSize` -             размер компактного плеера, изначально 200
-- `disableCava` -             отключить эквалайзер в bar, изначально false
-- `enableFolders` -           включить запуск плагинов в формате папки, изначально false
 
-```
-Важно, config.toml лежит в папке JES (~/.config/JES/)
-также его можно изменять, вызвав:
-	jes-cli editConf
-в jes-cli для редакции конфига используется micro, для выхода используйте Ctrl+Q, а для сохранения - Ctrl+S
-```
+Файл: `~/.config/JES/config.toml` ([settings]).
+
+- `wm / wm_type` — `auto / auto`: адаптер WM; тип auto, workspaces или coordinates.
+- `mainRad / barHeight / barOnTop` — `10 / 30 / true`: радиус, высота и положение бара.
+- `fontSize / fontFamily / iconFamily` — `17 / Mononoki Nerd Font Propo / fontFamily`: текст и иконки.
+- `wtw / spacing / margins` — `6 / 3 / 3`: разделение виджетов, расстояние между блоками и вложенные отступы.
+- `animation / disableCorners / doNotDisturb` — `1.0 / false / false`: скорость анимаций, скругления экрана, тихий режим.
+- `custom_wallpaper_engine / enable_base16` — `false / false`: отключение встроенных обоев; приоритет ручной палитры Base16.
+- `theme_mode / remember_ui` — `dark / true`: режим light, dark или auto; запоминание UI.
+- `nanoPlayer / nanoPlrSize` — `false / 200`: компактный плеер и его размер.
+- `disableCava / cava_type` — `false / stereospec`: эквалайзер; альтернатива widespect.
+- `user_matugen` — `false`: отдельный запуск Matugen для приложений.
+
+В `wallpaper.toml` задаются корневые `image_dirs` и `video_dirs` в `[dirs]` и `[state].theme_engine` (`matugen` по умолчанию, `spectralium` — штатная альтернатива). `templates.toml` включает [внешние шаблоны](./spectralium_rus.md#templates). `jes-cli editConf` открывает `config.toml` через установленный micro.
 
 ## -- Как выглядит *JES* --:
+
+Spectralium — дизайн-система JES и его собственный генератор палитры. Общая геометрия, ритм отступов и состояния остаются прежними, а обои задают цвет. [Концепция, дизайн и движок](./spectralium_rus.md).
+
+<details>
+<summary>Исторические скриншоты Quickshell (не текущий VW)</summary>
+
 ### Панель управления
 ![alt_image](https://github.com/ORFLEM/dots/blob/main/images/1.webp?raw=true)
 
@@ -158,33 +128,79 @@
 
 \* Скриншоты сделаны на [дотфайлах автора](https://github.com/ORFLEM/dots), базовый вариант может отличаться от скриншотов в обоях и шейдере в launcher
 
+</details>
+
 ## -- Плагины --:
 ### Установка
-```
-1. откройте ~/.config/JES/
-2. закиньте папку с плагином
-3. откройте config.toml
-4. впишите данные строки:
-   [[plugin]]
-   name = "plugin name" # data in property name from manifest.json
-   uuid = "uuidv4" # data in property uuid from manifest.json
-   active = true
-```
+
+Распакуйте совместимый VW/Facet-плагин в каталог плагинов (по умолчанию `~/.config/JES/plugins/`, настраивается через `[settings].directory`) и явно включите его:
+
+> **Важно:** JES Plugin API `v1.0.0` полностью несовместим со всеми предыдущими версиями API. `.jes.pb` остаётся форматом архива; распаковка не переносит QML-плагин на Facet.
+
+~~~toml
+[[plugin]]
+name = "plugin name"
+# uuid = "UUID from manifest"
+active = true
+~~~
+
+Используйте идентификатор из манифеста. Старые QML-плагины не исполняются VW. В Plugin Center нет плагинов, пока вы их не зарегистрируете.
 
 ### [Подробная инструкция создания плагинов](./plugins_rus.md)
 ### [Инструкция создания адаптеров wm](./wm_rus.md)
 
-### [Репозиторий плагинов](./plugin_repo.md)
-### [поддерживаемые wm](./wm_repo.md)
-### Важно: репозиторий плагинов и поддерживаемые wm расписаны только на английском, ввиду того, что на эту часть сильно влияет комьюнити проекта, и переводить все краткие описания на разные языки - невыносимо трудно
+- [Исторический репозиторий плагинов Quickshell](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/plugin_repo.md)
+- [Интеграции VW и адаптеры](./wm_rus.md)
 
 ## -- Установка JES --:
+
+### NixOS и Nix · VW
+
+Текущий flake собирает `x86_64-linux`, прежний NixOS-модуль не экспортируется. Нужен Wayland-композитор и Vulkan. До публикации точной ревизии VW для тестовой сборки укажите локальный совместимый checkout. Проверяйте вручную перед настройкой автозапуска: старый и новый JES не должны занимать один IPC-сокет.
+
+Из целевой Wayland-сессии остановите предыдущий JES его штатным способом. Для отката остановите тестовую сборку и верните прежний способ запуска. Локскрин оставьте прежним.
+
+```sh
+nix build --override-input vw "path:/absolute/path/to/vw" --no-write-lock-file
+./result/bin/jes-cli --help
+./result/bin/jes-cli start-daemon --log
+./result/bin/jes-cli ping
+./result/bin/jes-cli toggleWallPicker
+# Stop the test:
+./result/bin/jes-cli stop-daemon
+```
+
+<a id="build-dependencies"></a>
+
+**Зависимости:** C++23, CMake 3.25+, Go 1.25.2+, Ninja, VW/Facet, nlohmann/json, toml++, shaderc, pkg-config и makeWrapper. В flake также указаны Cava и sdbus-cpp. Для обоев нужен FFmpeg, для шейдеров — `glslc`. Matugen, Cava, звуковые инструменты, программы захвата и яркости нужны соответствующим интеграциям, а не для расчёта нативной палитры.
+
+**Один список сборки.** Правила CMake используются Nix и рецептами Arch, Fedora, ALT и Debian/Ubuntu. Все устанавливают один набор файлов; обвязка зависимостей различается. См. [упаковку](../packaging/README.md).
+
+> Историческая установка: Arch, Fedora, ALT, Debian/Ubuntu и прежний модуль NixOS относятся к Quickshell. Не применяйте их к VW. Оригинальные команды, ручная установка и ссылки на пакеты сохранены в [архивной инструкции](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/rus.md).
+
+### Архив установки Quickshell
+
+> Не применяйте эти инструкции к VW.
+
+- [NixOS](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/rus.md#nixos)
+- [Fedora](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/rus.md#fedora)
+- [ALT Linux](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/rus.md#alt-linux)
+- [Debian / Ubuntu](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/rus.md#debian--ubuntu)
+- [Arch Linux](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/rus.md#arch-linux)
+- [Ручная установка на Arch](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/rus.md#ручная-установка-на-arch-резервный-вариант)
+- [После установки (кроме NixOS)](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/rus.md#после-установки-все-дистрибутивы-кроме-nixos)
+
+<details>
+<summary>Архив установки Quickshell: исходные команды и пакеты</summary>
+
+> Только для `old-quickshell-jes`. Для VW используйте секцию выше.
+
 ### NixOS
 - в `flake` укажите следующее:
 ```nix
 {
 	inputs = {
-    jes.url = "github:ORFLEM/just_enough_shell";
+    jes.url = "github:ORFLEM/just_enough_shell/old-quickshell-jes";
 	}
 	outputs = { your inputs, jes, ... }@inputs:
   let
@@ -230,7 +246,7 @@ programs.jes = {
 
 ### Arch Linux
 ```bash
-git clone https://github.com/ORFLEM/just_enough_shell.git
+git clone --branch old-quickshell-jes https://github.com/ORFLEM/just_enough_shell.git
 cd just_enough_shell/packaging/arch
 makepkg -si
 ```
@@ -245,19 +261,13 @@ makepkg -si
 6. из for-quickshell собирите весь go софт, посмотреть что куда можно в flake.nix
 ```
 
+</details>
+
 ## -- Соседние проекты --:
 - [blxshell](https://github.com/binarylinuxx/dots/tree/main) - dots like desktop shell от автора ZWWM
 
 ## -- Лицензия --:
-Эти конфигурации распространяются под лицензией **BSD 3-Clause License**.
 
-Простыми словами это значит:
-- Вы можете что угодно делать с кодом, но автор держит на проект авторские права.
-- Вы обязаны указать исходный проект и автора в форке, даже если он закрыт по коду.
-- Вы не можете использовать для продвижения своей версии проекта лицо (никнейм, прочие упоминания) автора без его разрешения.
-
-Это гарантирует, что имя автора и проект всегда будут указаны, а имя автора не станет инструментом продвижения чужих форков.
-
-Полный текст лицензии см. в файле [LICENSE](./LICENSE).
+Конфигурации и код JES распространяются по лицензии [BSD 3-Clause](../LICENSE). Сохраняйте требуемые уведомления при распространении; не используйте имя автора или участников для продвижения производных продуктов без разрешения.
 
 ##### Created by [\_ORFLEM\_](https://github.com/ORFLEM)

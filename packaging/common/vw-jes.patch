@@ -1,0 +1,725 @@
+--- a/include/vw/image.hpp
++++ b/include/vw/image.hpp
+@@ -60,4 +60,9 @@
+ int image_event_fd();
+ bool drain_image_events();
+ 
++// JES owns these prepared rasters; do not retain their decoded sources globally.
++Bitmap load_preview_bitmap(const std::filesystem::path&, float, float);
++Bitmap load_backdrop_bitmap(const std::filesystem::path&, float, float);
++std::pair<float,float> add_prepared_image(Scene&, const Bitmap&, float, float, const Rectangle&);
++
+ }  // namespace vw
+--- a/include/vw/scene.hpp
++++ b/include/vw/scene.hpp
+@@ -270,6 +270,7 @@
+   ScrollHandler on_scroll_x;
+   TouchHandler on_touch;
+   HoverHandler on_hover;
++  std::string hover_key;
+   MotionHandler on_motion;
+   // Whether the pointer is within the rectangle, for on_hover.
+   bool pointer_inside = false;
+@@ -298,6 +299,11 @@
+   std::optional<std::size_t> anchor;
+   // Horizontal scroll that keeps the caret visible, in pixels.
+   float scroll = 0.0F;
++  float scroll_y = 0.0F;
++  bool reveal_caret = true;
++  std::optional<std::size_t> visual_line;
++  std::optional<float> vertical_x;
++
+   // Text an input method is still composing (text-input-v3 preedit), kept in
+   // value at [preedit_start, preedit_start + preedit_length) until committed.
+   std::size_t preedit_start = 0;
+@@ -311,6 +317,26 @@
+ // Where a text field's characters are, so clicks can place the caret.
+ struct TextFieldLayout {
+   float padding = 0.0F;
++  struct Line {
++    std::size_t start, end;
++    std::vector<std::pair<std::size_t,float>> stops;
++    float x(std::size_t offset) const {
++      for (const auto& [stop,pos]:stops) if (stop==offset) return pos;
++      return stops.empty()?0.f:stops.back().second;
++    }
++  };
++  std::vector<Line> lines;
++  float line_height = 0.f;
++  float top = 0.f;
++  std::size_t line_at(std::size_t offset,std::optional<std::size_t> affinity={}) const {
++    if (lines.empty()) return 0;
++    if (affinity && *affinity<lines.size() && lines[*affinity].start<=offset && offset<=lines[*affinity].end)
++      return *affinity;
++    auto it=std::upper_bound(lines.begin(),lines.end(),offset,
++        [](auto value,const auto& line){return value<line.start;});
++    return it==lines.begin()?0:static_cast<std::size_t>(it-lines.begin()-1);
++  }
++
+   // Caret x for each character boundary, relative to the unscrolled text
+   // origin; offsets index the value (password fields map bullets back).
+   std::vector<std::pair<std::size_t, float>> stops;
+@@ -328,6 +354,7 @@
+   AuthenticationHandler on_authenticated;
+   bool password = false;
+   bool authenticate = false;
++  bool multiline = false;
+ };
+ 
+ struct ScrollState {
+@@ -395,6 +422,7 @@
+   double refresh_interval = 1.0;
+   bool session_lock = false;
+   bool lock_surface = false;
++  bool lock_hide_cursor = false;
+   std::string pam_service;
+   std::string pam_conf;
+   std::string lock_output;
+--- a/include/vw/text.hpp
++++ b/include/vw/text.hpp
+@@ -34,6 +34,10 @@
+ // cluster) of UTF-8 text starts, then text.size().
+ std::vector<std::size_t> grapheme_offsets(std::string_view text);
+ 
++// The byte ranges of the visual lines, wrapping at word/grapheme boundaries.
++std::vector<std::pair<std::size_t,std::size_t>> wrapped_text_lines(
++    std::string_view text, std::string_view font, float size, int weight, float width);
++
+ std::pair<float, float> add_text(Scene& scene, std::string_view text,
+                                  std::string_view font, float size, int weight,
+                                  const Rectangle& style,
+--- a/include/vw/ui.hpp
++++ b/include/vw/ui.hpp
+@@ -119,6 +119,7 @@
+   // top of it (like QML's HoverHandler). The scene rebuilds afterwards, so
+   // handlers can open and close hover popouts by changing state.
+   HoverHandler on_hover;
++  std::string hover_key;
+   // The pointer moved over the widget, the topmost one under it with
+   // on_motion (loupes, crosshairs). Rebuilds at most once a frame.
+   MotionHandler on_motion;
+@@ -225,6 +226,7 @@
+   // curves first; rounded polygons need a few points per corner. It applies
+   // on top of `radius`.
+   std::vector<float> mask;
++  bool prepared_bitmap = false;
+   Placement place;
+   Input input;
+ };
+@@ -270,6 +272,9 @@
+   // Lock screens only: Enter checks the value with PAM.
+   bool authenticate = false;
+   bool autofocus = false;
++  // Optional wrapped editor. Enter submits, Shift+Enter inserts a newline.
++  // Never enabled for password or authentication fields.
++  bool multiline = false;
+   std::size_t max_length = 4096;
+   TextHandler on_change;
+   TextHandler on_submit;
+@@ -455,6 +460,8 @@
+   std::optional<float> height;
+   // Bits a channel in the lock surfaces' buffers; see ColorDepth.
+   ColorDepth color_depth = ColorDepth::bits8;
++  // Hide the Wayland pointer while it is over this lock surface.
++  bool hide_cursor = false;
+ };
+ 
+ // Forgets a text field's retained value and focus, e.g. when a popup closes;
+--- a/include/vw/wayland.hpp
++++ b/include/vw/wayland.hpp
+@@ -111,7 +111,7 @@
+   void forget_control_offer(zwayland::client::Proxy*& offer);
+   // Text field under the pointer: focuses it and returns the caret offset
+   // nearest x.
+-  std::size_t caret_at(const TextField& field, const Interaction& interaction, double x) const;
++  std::size_t caret_at(const TextField& field, const Interaction& interaction, double x, double y) const;
+   void text_pointer_press(std::size_t interaction_index);
+   void create_buffer(const Frame& frame);
+   void create_buffer_for(const Frame& frame, zwayland::client::Proxy*& target);
+--- a/src/image.cpp
++++ b/src/image.cpp
+@@ -946,6 +946,23 @@
+ }
+ 
+ }  // namespace
++
++Bitmap load_backdrop_bitmap(const std::filesystem::path& path, float w, float h) {
++  const auto f = fit_image(*decode_image(path, w, h, 0, 0, false), w, h, ImageFit::cover);
++  return {f.pixel_width, f.pixel_height, f.pixels, f.deep};
++}
++Bitmap load_preview_bitmap(const std::filesystem::path& path, float w, float h) {
++  const auto f = fit_image(*decode_image(path, w, h, 0, 0, false), w, h, ImageFit::cover);
++  return {f.pixel_width, f.pixel_height, f.pixels, f.deep};
++}
++std::pair<float,float> add_prepared_image(Scene& scene, const Bitmap& bitmap, float width, float height, const Rectangle& style) {
++  const auto count = static_cast<std::size_t>(bitmap.width) * bitmap.height;
++  if (bitmap.empty() || (bitmap.rgba16 ? bitmap.rgba16->size() : bitmap.rgba->size()) != count ||
++      !(width > 0) || !(height > 0))
++    throw std::invalid_argument("invalid prepared bitmap or bounds");
++  push_fitted(scene, {bitmap.rgba, bitmap.rgba16, {0,0,1,1}, bitmap.width, bitmap.height, width, height}, style);
++  return {width, height};
++}
+ 
+ std::optional<std::pair<float, float>> image_size(const std::filesystem::path& path) {
+   if (path.empty()) return std::nullopt;
+--- a/src/text.cpp
++++ b/src/text.cpp
+@@ -172,6 +172,20 @@
+     for (const auto& [offset, x] : detail::caret_positions(layout, key.text))
+       stops.push_back({offset, x / text_scale});
+     return stops;
++  }
++
++  std::vector<std::pair<std::size_t,std::size_t>> wrapped_lines(const TextKey& key,float size,float width) {
++    auto uncut = key;
++    uncut.max_lines = 0;
++    uncut.ellipsize = TextEllipsize::none;
++    const auto layout = build_layout(uncut, size, width);
++    std::vector<std::pair<std::size_t,std::size_t>> out;
++    out.reserve(layout.lines.size());
++    for (const auto& line : layout.lines)
++      if (line.source != std::string::npos)
++        out.emplace_back(line.source, line.source + line.text.size());
++    if (out.empty()) out.emplace_back(0,0);
++    return out;
+   }
+ 
+  private:
+@@ -314,6 +328,19 @@
+   key.weight = weight;
+   key.direction = parse_direction(direction);
+   return text_renderer().caret_stops(key, size);
++}
++
++std::vector<std::pair<std::size_t,std::size_t>> wrapped_text_lines(
++    std::string_view text,std::string_view font,float size,int weight,float width) {
++  if (!std::isfinite(size) || size<=0 || !std::isfinite(width) || width<=0)
++    throw std::invalid_argument("text size and wrap width must be positive and finite");
++  if (text.empty()) return {{0,0}};
++  TextKey key;
++  key.text.assign(text);
++  key.family.assign(font.empty()?"sans-serif":font);
++  key.size_bits=std::bit_cast<std::uint32_t>(size);
++  key.weight=weight;
++  return text_renderer().wrapped_lines(key,size,width);
+ }
+ 
+ std::pair<float, float> add_text(Scene& scene, std::string_view text,
+--- a/src/ui.cpp
++++ b/src/ui.cpp
+@@ -298,6 +298,7 @@
+   interaction.on_scroll_x = input.on_scroll_x;
+   interaction.on_touch = input.on_touch;
+   interaction.on_hover = input.on_hover;
++  interaction.hover_key = input.hover_key;
+   interaction.on_motion = input.on_motion;
+   interaction.drag_button = input.drag_button;
+   if (input.hover) {
+@@ -417,7 +418,8 @@
+   const std::size_t begin = scene_.rectangles.size();
+   std::pair<float, float> size;
+   if (props.path.empty() && props.icon.empty()) {
+-    size = add_image(scene_, props.bitmap, props.width, props.height, style, props.fit);
++    size = props.prepared_bitmap ? add_prepared_image(scene_, props.bitmap, props.width, props.height, style)
++                                 : add_image(scene_, props.bitmap, props.width, props.height, style, props.fit);
+   } else {
+     const auto source = props.path.empty()
+         ? resolve_icon(props.icon, static_cast<int>(std::max({48.0F, props.width, props.height})))
+@@ -496,6 +498,78 @@
+   const std::size_t begin = scene_.rectangles.size();
+   scene_.add(style);
+ 
++  TextFieldLayout layout;
++  layout.padding = props.padding;
++  const bool multiline = props.multiline && !props.password && !props.authenticate;
++  float multiline_scroll_max = 0.f;
++  if (multiline) {
++    const float inner_x=style.x+props.padding;
++    const float width=std::max(1.f,style.width-2.f*props.padding);
++    // Keep the text, selection, and caret in the same bounded viewport.
++    layout.line_height=std::ceil(props.size*1.35f);
++    const auto ranges=wrapped_text_lines(value,props.font,props.size,props.weight,width);
++    for (const auto& [start,end] : ranges) {
++      auto& line=layout.lines.emplace_back(start,end,std::vector<std::pair<std::size_t,float>>{});
++      for (const auto& stop : caret_stops(std::string_view(value).substr(start,end-start),props.font,props.size,props.weight))
++        line.stops.emplace_back(start+stop.offset, stop.x);
++    }
++    const float total=static_cast<float>(layout.lines.size())*layout.line_height;
++    layout.top=total<=layout.line_height?std::max(0.f,(style.height-layout.line_height)*.5f):
++               std::min(props.padding, std::max(0.f,(style.height-layout.line_height)*.5f));
++    const float viewport=std::max(1.f,style.height-2.f*layout.top);
++    multiline_scroll_max=std::max(0.f,total-viewport);
++    const auto caret_row=layout.line_at(state->caret,state->visual_line);
++    const float caret_y=static_cast<float>(caret_row)*layout.line_height;
++    if (state->focused && state->reveal_caret) {
++      if (caret_y < state->scroll_y) state->scroll_y=caret_y;
++      if (caret_y+layout.line_height>state->scroll_y+viewport) state->scroll_y=caret_y+layout.line_height-viewport;
++    }
++    state->scroll_y=std::clamp(state->scroll_y,0.f,multiline_scroll_max);
++    Rectangle content=style;
++    content.radius=0; content.border_width=0; content.clip_radius=0;
++    content.corner_radii={-1.f,-1.f,-1.f,-1.f};
++    content.clip=intersect_clip(style.clip,{inner_x-1.f,style.y+layout.top,width+2.f,viewport});
++    const auto y_for=[&](std::size_t line){return style.y+layout.top+static_cast<float>(line)*layout.line_height-state->scroll_y;};
++    const std::size_t lo=state->selection_start(), hi=state->selection_end();
++    for (std::size_t n=0;n<layout.lines.size();++n) {
++      const auto& line=layout.lines[n]; const float y=y_for(n);
++      if (y+layout.line_height<=content.clip[1] || y>=content.clip[1]+content.clip[3]) continue;
++      if (state->focused && lo<hi && hi>line.start && (lo<line.end ||
++          (lo==line.end && line.end<value.size() && value[line.end]=='\n'))) {
++        const auto from=std::clamp(lo,line.start,line.end), to=std::clamp(hi,line.start,line.end);
++        float start_x=line.x(from), end_x=line.x(to);
++        if (hi>line.end && line.end<value.size() && value[line.end]=='\n') end_x+=props.size*.35f;
++        Rectangle selection=content;
++        selection.x=inner_x+std::min(start_x,end_x);
++        selection.y=y;
++        selection.width=std::max(1.f,std::abs(end_x-start_x));
++        selection.height=layout.line_height;
++        selection.color=clamped(props.selection_color.value_or(Color{focus[0],focus[1],focus[2],focus[3]*.35f}));
++        selection.color2=selection.color;
++        scene_.add(selection);
++      }
++      const auto shown=value.empty()?std::string_view(props.placeholder):
++          std::string_view(value).substr(line.start,line.end-line.start);
++      if (!shown.empty()) {
++        Rectangle ink=content;
++        ink.x=inner_x; ink.y=y;
++        ink.color=clamped(value.empty()?props.placeholder_color.value_or(Color{.45f,.5f,.6f,1.f}):
++            props.text_color.value_or(Color{.92f,.95f,1.f,1.f}));
++        const std::size_t first=scene_.rectangles.size();
++        const auto [ignored,h]=add_text(scene_,shown,props.font,props.size,props.weight,
++            ink,TextOptions{0.f,1,"start","none"});
++        for (auto k=first;k<scene_.rectangles.size();++k) scene_.rectangles[k].y+=(layout.line_height-h)*.5f;
++      }
++    }
++    if (state->focused) {
++      Rectangle caret=content;
++      caret.x=inner_x+layout.lines[caret_row].x(state->caret)-.5f;
++      caret.y=y_for(caret_row);
++      caret.width=1.5f; caret.height=layout.line_height; caret.radius=1.f;
++      caret.color=clamped(props.caret_color.value_or(focus)); caret.color2=caret.color;
++      scene_.add(caret);
++    }
++  } else {
+   // What is drawn: the value, one bullet per character for passwords.
+   std::vector<std::size_t> boundaries;  // value offsets of character boundaries
+   std::string shown;
+@@ -508,8 +582,6 @@
+   } else {
+     shown = value;
+   }
+-  TextFieldLayout layout;
+-  layout.padding = props.padding;
+   if (!shown.empty()) {
+     const auto stops = caret_stops(shown, props.font, props.size, props.weight);
+     for (std::size_t index = 0; index < stops.size() && index < boundaries.size(); ++index)
+@@ -592,11 +664,14 @@
+     scene_.add(caret);
+   }
+ 
++  }
++
+   TextField field;
+   field.id = props.id;
+   field.state = state;
+   field.password = props.password;
+   field.authenticate = props.authenticate;
++  field.multiline = multiline;
+   field.max_length = props.max_length;
+   field.layout = std::move(layout);
+   field.on_change = props.on_change;
+@@ -612,6 +687,11 @@
+   interaction.height = style.height;
+   interaction.enabled = style.visible;
+   interaction.text_field = static_cast<int>(scene_.text_fields.size());
++  if (multiline && multiline_scroll_max>0.f)
++    interaction.on_scroll=[state,multiline_scroll_max](const ScrollEvent& e) {
++      state->reveal_caret=false;
++      state->scroll_y=std::clamp(state->scroll_y+static_cast<float>(e.delta),0.f,multiline_scroll_max);
++    };
+   interaction.clip = style.clip;
+   field.interaction = scene_.interactions.size();
+   scene_.interactions.push_back(std::move(interaction));
+@@ -1115,6 +1195,7 @@
+   const std::uint32_t height = surface_dimension(
+       props.height.value_or(static_cast<float>(context.height)), "lock surface");
+   scene_.lock_surface = true;
++  scene_.lock_hide_cursor = props.hide_cursor;
+   scene_.color_depth = props.color_depth;
+   scene_.toplevel_width = context.output.empty() ? width : context.width;
+   scene_.toplevel_height = context.output.empty() ? height : context.height;
+--- a/src/wayland.cpp
++++ b/src/wayland.cpp
+@@ -22,6 +22,7 @@
+ #include <cstring>
+ #include <iostream>
+ #include <limits>
++#include <linux/input-event-codes.h>
+ #include <chrono>
+ #include <cmath>
+ #include <poll.h>
+@@ -168,6 +169,46 @@
+     return false;
+   return x >= interaction.x && x < interaction.x + interaction.width &&
+          y >= interaction.y && y < interaction.y + interaction.height;
++}
++
++// The compositor may not have sent wl_pointer.leave yet when a scene
++// withdraws its input region during a closing animation.
++bool scene_accepts_pointer(const Scene& scene, double x, double y) {
++  if (!scene.accepts_input) return false;
++  if (!scene.selective_input) return true;
++  return std::ranges::any_of(scene.input_regions, [x, y](const auto& region) {
++    return x >= region[0] && y >= region[1] &&
++           x < double(region[0]) + region[2] && y < double(region[1]) + region[3];
++  });
++}
++
++// Keep an existing hover only while the same control is still under the
++// pointer. No synthetic enters: newly exposed controls wait for input.
++// A null survivor scene means that the entire surface is being retired.
++bool reconcile_hover(const Scene& previous, Scene* next, bool inside_surface, double x, double y) {
++  const bool active = next && inside_surface && scene_accepts_pointer(*next, x, y);
++  bool changed = false;
++  for (std::size_t index = 0; index < previous.interactions.size(); ++index) {
++    const auto& old = previous.interactions[index];
++    if (!old.pointer_inside || !old.on_hover) continue;
++    Interaction* survivor = nullptr;
++    if (active && !old.hover_key.empty()) {
++      const auto match = std::ranges::find_if(next->interactions, [&](const Interaction& item) {
++        return item.on_hover && item.hover_key == old.hover_key;
++      });
++      if (match != next->interactions.end()) survivor = &*match;
++    } else if (active && index < next->interactions.size()) {
++      auto& candidate = next->interactions[index];
++      if (candidate.on_hover && candidate.hover_key.empty()) survivor = &candidate;
++    }
++    if (survivor && survivor->enabled && interaction_contains(*survivor, x, y)) {
++      survivor->pointer_inside = true;
++    } else {
++      invoke(old.on_hover, "hover", false);
++      changed = true;
++    }
++  }
++  return changed;
+ }
+ 
+ }  // namespace
+@@ -593,7 +634,7 @@
+     bool finger = false;
+     void enter(client::Proxy&, std::uint32_t serial, client::Proxy* surface, double x, double y) {
+       if (surface != nullptr) widget->role_->pointer_enter(surface->id);
+-      // Every surface of ours shows a cursor, lock surfaces included.
++      // Each enter supplies the serial for this surface’s cursor requests.
+       widget->pointer_serial_ = serial;
+       widget->cursor_shape_ = 0;
+       if (surface != widget->surface_) {
+@@ -776,7 +817,7 @@
+     for (const TextField& field : scene_.text_fields) {
+       if (field.id != text_drag_id_) continue;
+       const std::size_t caret =
+-          caret_at(field, scene_.interactions[field.interaction], x);
++          caret_at(field, scene_.interactions[field.interaction], x, y);
+       if (caret != field.state->caret) {
+         field.state->caret = caret;
+         drag_refresh_pending_ = true;
+@@ -784,9 +825,10 @@
+       break;
+     }
+   }
++  const bool active = pointer_inside_ && scene_accepts_pointer(scene_, x, y);
+   int next = -1;
+   for (std::size_t interaction_index = scene_.interactions.size();
+-       pointer_inside_ && interaction_index > 0; --interaction_index) {
++       active && interaction_index > 0; --interaction_index) {
+     const Interaction& interaction = scene_.interactions[interaction_index - 1];
+     if (!interaction.enabled) continue;
+     if (interaction_contains(interaction, x, y)) {
+@@ -823,7 +865,7 @@
+   std::vector<std::pair<HoverHandler, bool>> crossings;
+   for (Interaction& interaction : scene_.interactions) {
+     if (!interaction.on_hover) continue;
+-    const bool inside = pointer_inside_ && interaction_contains(interaction, x, y);
++    const bool inside = active && interaction.enabled && interaction_contains(interaction, x, y);
+     if (inside == interaction.pointer_inside) continue;
+     interaction.pointer_inside = inside;
+     crossings.emplace_back(interaction.on_hover, inside);
+@@ -850,7 +892,18 @@
+ }
+ 
+ void WaylandWidget::set_cursor(std::uint32_t shape) {
+-  if (cursor_device_ == nullptr || pointer_serial_ == 0 || shape == cursor_shape_) return;
++  if (pointer_ == nullptr || pointer_serial_ == 0) return;
++  if (scene_.session_lock && scene_.lock_hide_cursor) {
++    // Core Wayland: a null surface hides the pointer. This works even
++    // without wp_cursor_shape_manager and never changes other clients.
++    constexpr auto hidden = ~std::uint32_t{0};
++    if (cursor_shape_ != hidden) {
++      generated::wl_pointer_set_cursor(*display_, pointer_->id, pointer_serial_, nullptr, 0, 0);
++      cursor_shape_ = hidden;
++    }
++    return;
++  }
++  if (cursor_device_ == nullptr || shape == cursor_shape_) return;
+   cursor_shape_ = shape;
+   generated::wp_cursor_shape_device_v1_set_shape(*display_, cursor_device_->id, pointer_serial_, shape);
+ }
+@@ -1117,11 +1170,17 @@
+     return text.size();
+   };
+   if (pending.commit && !pending.commit->empty()) {
+-    // One line, as typing and pasting give.
+     std::string line;
+-    for (const char character : *pending.commit)
+-      if (character == '\n' || character == '\r' || character == '\t') line += ' ';
+-      else if (static_cast<unsigned char>(character) >= 0x20U && character != 0x7f) line += character;
++    const auto& input=*pending.commit;
++    for (std::size_t i=0;i<input.size();++i) {
++      const auto c=static_cast<unsigned char>(input[i]);
++      if (c=='\r' && field->multiline) {
++        if (i+1<input.size() && input[i+1]=='\n') ++i;
++        line+='\n';
++      } else if (c=='\n' || c=='\r' || c=='\t') {
++        line+=field->multiline?static_cast<char>(c):' ';
++      } else if (c>=0x20U && c!=0x7f) line+=static_cast<char>(c);
++    }
+     insert(line);
+     changed = true;
+   }
+@@ -1133,6 +1192,9 @@
+     if (pending.preedit_cursor >= 0)
+       state.caret = start + std::min<std::size_t>(static_cast<std::size_t>(pending.preedit_cursor), length);
+     changed = true;
++  }
++  if (changed && field->multiline) {
++    state.visual_line.reset(); state.vertical_x.reset(); state.reveal_caret=true;
+   }
+   if (!changed) return;
+   text_input_changed_ = true;
+@@ -1188,9 +1250,17 @@
+   for (const auto& [offset, x] : field->layout.stops)
+     if (offset == state.caret) caret_x = x;
+   const Interaction& box = scene_.interactions[field->interaction];
+-  const auto x = static_cast<std::int32_t>(box.x + field->layout.padding + caret_x - state.scroll);
+-  const auto y = static_cast<std::int32_t>(box.y);
+-  const auto height = static_cast<std::int32_t>(box.height);
++  float caret_y=box.y, caret_h=box.height;
++  if (field->multiline && !field->layout.lines.empty()) {
++    const auto row=field->layout.line_at(state.caret,state.visual_line);
++    caret_x=field->layout.lines[row].x(state.caret);
++    caret_h=field->layout.line_height;
++    caret_y=std::clamp(box.y+field->layout.top+row*caret_h-state.scroll_y,
++                       box.y,std::max(box.y,box.y+box.height-caret_h));
++  }
++  const auto x = static_cast<std::int32_t>(box.x + field->layout.padding + caret_x - (field->multiline?0.f:state.scroll));
++  const auto y = static_cast<std::int32_t>(caret_y);
++  const auto height = static_cast<std::int32_t>(caret_h);
+   const std::string sent = std::format("{}|{}|{}|{}|{}|{}|{}", surrounding, cursor, anchor, hidden, x, y, height);
+   if (text_input_enabled_ && sent == text_input_sent_) return;
+   if (!text_input_enabled_) {
+@@ -1276,7 +1346,24 @@
+ }
+ 
+ std::size_t WaylandWidget::caret_at(const TextField& field, const Interaction& interaction,
+-                                    double x) const {
++                                    double x, double y) const {
++  if (field.multiline && !field.layout.lines.empty()) {
++    const auto& layout=field.layout;
++    const auto row=static_cast<std::size_t>(std::clamp(
++        std::floor((y-interaction.y-layout.top+field.state->scroll_y)/layout.line_height),
++        0.0,static_cast<double>(layout.lines.size()-1)));
++    field.state->visual_line=row;
++    field.state->vertical_x.reset();
++    field.state->reveal_caret=true;
++    const auto& line=layout.lines[row];
++    const double local=x-interaction.x-layout.padding;
++    auto nearest=line.start;
++    double best=std::numeric_limits<double>::infinity();
++    for (const auto& [offset,pos]:line.stops) {
++      if (std::abs(pos-local)<best) { best=std::abs(pos-local); nearest=offset; }
++    }
++    return nearest;
++  }
+   const double local = x - (interaction.x + field.layout.padding) + field.state->scroll;
+   std::size_t nearest = field.state->caret;
+   double best = std::numeric_limits<double>::infinity();
+@@ -1303,7 +1390,7 @@
+   }
+   TextFieldState& state = *field.state;
+   state.focused = true;
+-  const std::size_t offset = caret_at(field, interaction, pointer_x_);
++  const std::size_t offset = caret_at(field, interaction, pointer_x_, pointer_y_);
+   // One click places the caret and starts a drag selection, two select a
+   // word, three select everything.
+   const auto now = std::chrono::steady_clock::now();
+@@ -1395,9 +1482,27 @@
+     set_surface_size({configured_width_, configured_height_});
+     Scene next = source_->build();
+     // A layer surface stays on its output; another output is a new surface.
+-    if (!next.mapped || roles::kind(next) != roles::kind(scene_) || next.output != scene_.output) {
++    const auto can_reload = [&](const Scene& candidate) {
++      return candidate.mapped && roles::kind(candidate) == roles::kind(scene_) &&
++             candidate.output == scene_.output;
++    };
++    if (!can_reload(next)) {
++      (void)reconcile_hover(scene_, nullptr, false, 0, 0);
+       retired_ = true;
+       return;
++    }
++    if (reconcile_hover(scene_, &next, pointer_inside_, pointer_x_, pointer_y_)) {
++      // Hover effects are drawn by application code. Paint from the state
++      // after leave, not the pre-callback copy that started this rebuild.
++      Scene after_leave = source_->build();
++      if (!can_reload(after_leave)) {
++        (void)reconcile_hover(next, nullptr, false, 0, 0);
++        retired_ = true;
++        return;
++      }
++      if (reconcile_hover(next, &after_leave, pointer_inside_, pointer_x_, pointer_y_))
++        after_leave.animating = true;
++      next = std::move(after_leave);
+     }
+     // Rebuilds often change nothing visible (a service event, a clock that
+     // has not ticked over): adopt the scene for its handlers, skip the frame.
+@@ -1460,6 +1565,31 @@
+   const bool ctrl = active(XKB_MOD_NAME_CTRL);
+   const bool alt = active(XKB_MOD_NAME_ALT);
+   const bool shift = active(XKB_MOD_NAME_SHIFT);
++  // Text keeps the active layout. For Ctrl+letter editing commands, use the
++  // same key in the configured Latin layout, or its evdev position when
++  // the keymap only contains a non-Latin layout.
++  auto shortcut = xkb_keysym_to_lower(symbol);
++  const auto latin = [](xkb_keysym_t sym) { return sym >= XKB_KEY_a && sym <= XKB_KEY_z; };
++  if (ctrl && !latin(shortcut)) {
++    auto* keymap = keyboard_state_->keymap;
++    if (keymap != nullptr) {
++      const auto count = xkb_keymap_num_layouts_for_key(keymap, key + 8U);
++      for (xkb_layout_index_t group = 0; group < count; ++group) {
++        const xkb_keysym_t* syms = nullptr;
++        if (xkb_keymap_key_get_syms_by_level(keymap, key + 8U, group, 0, &syms) == 1) {
++          const auto candidate = xkb_keysym_to_lower(syms[0]);
++          if (latin(candidate)) { shortcut = candidate; break; }
++        }
++      }
++    }
++    if (!latin(shortcut)) switch (key) {
++      case KEY_A: shortcut = XKB_KEY_a; break;
++      case KEY_C: shortcut = XKB_KEY_c; break;
++      case KEY_V: shortcut = XKB_KEY_v; break;
++      case KEY_X: shortcut = XKB_KEY_x; break;
++      default: break;
++    }
++  }
+   const auto continuation = [&value](std::size_t offset) {
+     return offset < value.size() && (static_cast<unsigned char>(value[offset]) & 0xC0U) == 0x80U;
+   };
+@@ -1476,7 +1606,7 @@
+     return offset;
+   };
+   const auto space = [&value](std::size_t offset) {
+-    return value[offset] == ' ' || value[offset] == '\t';
++    return value[offset] == ' ' || value[offset] == '\t' || value[offset] == '\n';
+   };
+   // Word motion skips the spaces next to the caret, then the word itself.
+   const auto word_left = [&](std::size_t offset) {
+@@ -1530,6 +1660,8 @@
+     }
+     state.caret = to;
+   };
++  bool vertical_move=false;
++  bool keep_affinity=false;
+   const bool selecting = state.has_selection();
+ 
+   bool changed = false;
+@@ -1557,32 +1689,52 @@
+     move(!shift && selecting ? state.selection_end()
+          : ctrl ? word_right(state.caret) : next(state.caret));
+     moved = true;
+-  } else if (symbol == XKB_KEY_Home || symbol == XKB_KEY_KP_Home) {
+-    move(0);
++  } else if (field->multiline && !field->layout.lines.empty() &&
++             (symbol==XKB_KEY_Up || symbol==XKB_KEY_Down || symbol==XKB_KEY_KP_Up || symbol==XKB_KEY_KP_Down)) {
++    const auto& layout=field->layout;
++    const auto row=layout.line_at(state.caret,state.visual_line);
++    const bool up=symbol==XKB_KEY_Up || symbol==XKB_KEY_KP_Up;
++    const auto target=up?(row?row-1:0):std::min(row+1,layout.lines.size()-1);
++    const auto desired=state.vertical_x.value_or(layout.lines[row].x(state.caret));
++    const auto& line=layout.lines[target];
++    auto best=line.start; float distance=std::numeric_limits<float>::infinity();
++    for (const auto& [index,x]:line.stops) {
++      if (std::abs(x-desired)<distance) {distance=std::abs(x-desired);best=index;}
++    }
++    move(best); state.visual_line=target; state.vertical_x=desired;
++    moved=true; vertical_move=true; keep_affinity=true;
++  } else if (symbol == XKB_KEY_Home || symbol == XKB_KEY_KP_Home ||
++             symbol == XKB_KEY_End || symbol == XKB_KEY_KP_End) {
++    const bool home=symbol==XKB_KEY_Home || symbol==XKB_KEY_KP_Home;
++    if (field->multiline && !ctrl && !field->layout.lines.empty()) {
++      const auto row=field->layout.line_at(state.caret,state.visual_line);
++      const auto& line=field->layout.lines[row];
++      move(home?line.start:line.end); state.visual_line=row; keep_affinity=true;
++    } else move(home?0:value.size());
+     moved = true;
+-  } else if (symbol == XKB_KEY_End || symbol == XKB_KEY_KP_End) {
+-    move(value.size());
+-    moved = true;
+-  } else if (ctrl && (symbol == XKB_KEY_a || symbol == XKB_KEY_A)) {
++  } else if (ctrl && shortcut == XKB_KEY_a) {
+     state.anchor = 0;
+     state.caret = value.size();
+     moved = true;
+-  } else if (ctrl && (symbol == XKB_KEY_c || symbol == XKB_KEY_C ||
+-                      symbol == XKB_KEY_x || symbol == XKB_KEY_X)) {
++  } else if (ctrl && (shortcut == XKB_KEY_c || shortcut == XKB_KEY_x)) {
+     // Passwords never reach the clipboard.
+-    if (selecting && !field->password && !repeat) {
++    if (selecting && !field->password && !field->authenticate && !repeat) {
+       copy_to_clipboard(value.substr(state.selection_start(),
+                                      state.selection_end() - state.selection_start()));
+-      if (symbol == XKB_KEY_x || symbol == XKB_KEY_X) changed = erase_selection();
+-    }
+-  } else if ((ctrl && (symbol == XKB_KEY_v || symbol == XKB_KEY_V)) ||
++      if (shortcut == XKB_KEY_x) changed = erase_selection();
++    }
++  } else if ((ctrl && shortcut == XKB_KEY_v) ||
+              (shift && symbol == XKB_KEY_Insert)) {
+     if (const auto pasted = paste_from_clipboard()) {
+-      // One line: line breaks become spaces, other control characters go.
+       std::string line;
+-      for (const char character : *pasted) {
+-        if (character == '\n' || character == '\r' || character == '\t') line += ' ';
+-        else if (static_cast<unsigned char>(character) >= 0x20U && character != 0x7f) line += character;
++      for (std::size_t i=0;i<pasted->size();++i) {
++        const auto c=static_cast<unsigned char>((*pasted)[i]);
++        if (c=='\r' && field->multiline) {
++          if (i+1<pasted->size() && (*pasted)[i+1]=='\n') ++i;
++          line+='\n';
++        } else if (c=='\n' || c=='\r' || c=='\t') {
++          line+=field->multiline?static_cast<char>(c):' ';
++        } else if (c>=0x20U && c!=0x7f) line+=static_cast<char>(c);
+       }
+       changed = insert(line);
+     }
+@@ -1610,7 +1762,9 @@
+     }
+   } else if (symbol == XKB_KEY_Return || symbol == XKB_KEY_KP_Enter) {
+     if (repeat) return;
+-    if (field->authenticate) {
++    if (field->multiline && shift) {
++      changed=insert("\n");
++    } else if (field->authenticate) {
+       const bool authenticated = session_authenticate(value);
+       wipe();
+       changed = true;
+@@ -1632,6 +1786,11 @@
+     const int length = xkb_state_key_get_utf8(xkb, key + 8U, text.data(), text.size());
+     if (length > 0 && static_cast<unsigned char>(text[0]) >= 0x20U && text[0] != 0x7f)
+       changed = insert(std::string_view(text.data(), static_cast<std::size_t>(length)));
++  }
++  if (field->multiline && (changed || moved)) {
++    if (!keep_affinity || changed) state.visual_line.reset();
++    if (!vertical_move) state.vertical_x.reset();
++    state.reveal_caret=true;
+   }
+   if (changed && !field->authenticate) invoke(field->on_change, "change", field->state->value);
+   if (changed || moved) refresh_scene();

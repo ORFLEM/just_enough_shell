@@ -1,0 +1,43 @@
+let [ JES.spectralium as S ] in
+
+view SessionLockScreen(model, width, height, flash, failure) {
+    let bw = model.box_w(0, width, height)
+    let bh = model.box_h(0, width, height)
+    let x = model.box_x(0, width, height)
+    let y = model.box_y(0, width, height)
+    let font = model.text_size(0, width, height)
+    let reserved = model.aod ? 0.0 : model.feedback_height()
+    let bar_y = y + bh - reserved + 3
+    S.Rectangle(width: width, height: height, color: "transparent", opacity: 0.0, radius: 0) {
+        S.Text(text: model.clock, size: font, align: "center", width: bw, max_lines: 1,
+            color: model.aod ? "lockQuiet" : "lockWhite", place: { x: x, y: y + (bh - reserved - font) / 2 })
+        for item in [1, 2, 3] key item {
+            if model.enabled(item) && (item != 3 || model.track != "") {
+                let dw = model.box_w(item, width, height)
+                let dh = model.box_h(item, width, height)
+                let ds = model.text_size(item, width, height)
+                let dx = model.box_x(item, width, height)
+                let dy = model.box_y(item, width, height)
+                let secondary = item == 3 && model.artist != ""
+                S.Text(text: item == 1 ? model.date : item == 2 ? model.weather : model.track,
+                    size: ds, align: "center", width: dw, max_lines: 1,
+                    color: model.aod ? "lockQuiet" : "lockWhite",
+                    place: { x: dx, y: dy + (secondary ? dh * 0.10 : (dh - ds) / 2) })
+                if secondary {
+                    S.Text(text: model.artist, size: ds * 0.73, width: dw, max_lines: 1,
+                        align: "center", color: "lockQuiet", place: { x: dx, y: dy + dh * 0.58 })
+                }
+            }
+        }
+        if failure > 0 {
+            let strip = bw * (0.36 + 0.054 * failure)
+            S.Rectangle(width: strip, height: 6, color: "dangerBg", opacity: failure,
+                radius: 3, place: { x: x + (bw - strip) / 2, y: bar_y })
+            S.Text(text: "Неверный пароль", align: "center", width: bw, size: 12,
+                color: "lockWhite", place: { x: x, y: bar_y + 10 })
+        } else if flash > 0 {
+            S.Rectangle(width: bw * 0.36, height: 6, color: "lockWhite", opacity: flash,
+                radius: 3, place: { x: x + bw * 0.32, y: bar_y })
+        }
+    }
+}

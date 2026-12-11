@@ -1,0 +1,591 @@
+#!/usr/bin/env bash
+
+# --- резолвим реальный путь скрипта (через симлинки) ---
+SOURCE="${BASH_SOURCE[0]}"
+while [ -h "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+
+# --- ищем корень JES: dev-репо (.local/JES), store (../JES), FHS (share/jes) ---
+JES_ROOT=""
+for cand in \
+  "$SCRIPT_DIR/../JES" \
+  "$SCRIPT_DIR/../share/jes" \
+  "$SCRIPT_DIR/../../JES" \
+  "$SCRIPT_DIR/../../share/jes"; do
+  if [ -f "$cand/quickshell/shell.qml" ]; then
+    JES_ROOT="$(cd "$cand" && pwd)"
+    break
+  fi
+done
+[ -z "$JES_ROOT" ] && JES_ROOT="$SCRIPT_DIR/../JES"
+
+helper_script() {
+    local name="$1" dir
+    for dir in "$SCRIPT_DIR/scripts" "$SCRIPT_DIR/../share/my-widget/scripts" \
+               "$SCRIPT_DIR/../build/share/my-widget/scripts" "$SCRIPT_DIR/../result/share/my-widget/scripts"; do
+        if [[ -f "$dir/$name" && -x "$dir/$name" ]]; then
+            printf '%s\n' "$dir/$name"
+            return
+        fi
+    done
+    printf '%s\n' "$JES_ROOT/quickshell/scripts/$name"
+}
+
+BRIGHTNESS_SCRIPT="$(helper_script brightness.sh)"
+MUSIC_SCRIPT="$(helper_script music)"
+WALLS_SCRIPT="$JES_ROOT/quickshell/wallpaper/wallpaper-picker"
+PLUGIN_LIST_SCRIPT="$(helper_script plugin_list.sh)"
+CRASH_WATCH="$(helper_script jes-crash-watch.sh)"
+
+BLACKLIST_FILE="$HOME/.cache/JES/blacklist"
+
+# CoreAura: живёт в общем конфиге JES, секция [CoreAura]
+CORE_CONFIG="$HOME/.config/JES/config.toml"
+
+# Бинарь: приоритет — env override, потом store-раскладка flake,
+# потом ручная сборка в /etc/nixos. Пустая строка = нет бинаря,
+# start_coreaura это переварит и мягко скипнет.
+if [[ -z "${CORE_BIN:-}" ]]; then
+    if   [[ -x "$HOME/.local/JES/quickshell/CoreAura/CoreAura" ]]; then
+        CORE_BIN="$HOME/.local/JES/quickshell/CoreAura/CoreAura"
+    elif [[ -x "$JES_ROOT/quickshell/CoreAura/CoreAura" ]]; then
+        CORE_BIN="$JES_ROOT/quickshell/CoreAura/CoreAura"
+    elif [[ -x /etc/nixos/CoreAura ]]; then
+        CORE_BIN="/etc/nixos/CoreAura"
+    else
+        CORE_BIN=""
+    fi
+fi
+
+CORE_PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/coreaura.pid"
+
+source "$(helper_script plugin_api.sh)" || exit 1
+SHELL_PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/jes-shell.pid"
+
+find_binary() {
+    local override="$1" name="$2" candidate
+    if [[ -n "$override" ]]; then
+        type -P -- "$override"
+        return
+    fi
+    for candidate in "$SCRIPT_DIR/$name" "$SCRIPT_DIR/../result/bin/$name" \
+                     "$SCRIPT_DIR/../build/$name" "$SCRIPT_DIR/build/$name"; do
+        if [[ -f "$candidate" && -x "$candidate" ]]; then
+            printf '%s\n' "$candidate"
+            return
+        fi
+    done
+    type -P -- "$name"
+}
+
+find_shell_binary() { find_binary "${JES_BIN:-}" my-widget; }
+
+call_method() {
+    local ipc
+    ipc=$(find_binary "${JES_IPC_BIN:-}" jes-ipc) || {
+        echo "jes-ipc not found. Build or install my-widget, or set JES_IPC_BIN." >&2
+        return 1
+    }
+    "$ipc" "$@"
+}
+call_method_str() { call_method "$@"; }
+call_method_int() { call_method "$@"; }
+
+wallShader()       { call_method_str "wallShader" "$1"; }
+toggleWallPicker() { call_method "toggleWallPicker"; }
+cycleThemeEngine() { call_method "cycleThemeEngine"; }
+wallType()         { call_method_int "wallType" "$1"; }
+togglePlayer()     { call_method "togglePlayer"; }
+toggleNetwork()    { call_method "toggleNetwork"; }
+toggleBluetooth()  { call_method "toggleBluetooth"; }
+togglePlugin()     { call_method "togglePlugin"; }
+toggleAudio()      { call_method "toggleAudio"; }
+toggleWeather()    { call_method "toggleWeather"; }
+toggleCal()        { call_method "toggleCal"; }
+togglePower()      { call_method "togglePower"; }
+toggleLaunch()     { call_method "toggleLaunch"; }
+toggleJwindow()    { call_method "toggleJwindow" "$@"; }
+toggleMap()        { call_method "toggleMap"; }
+screenpicker()     { call_method "screenpicker"; }
+lockScreen() {
+    local locker
+    locker=$(find_binary "${JES_LOCK_BIN:-}" jes-lock) || {
+        echo "jes-lock not installed; use your existing locker." >&2
+        return 1
+    }
+    exec "$locker"
+}
+
+ping()             { call_method "ping"; }
+
+# ---------- helpers ----------
+
+find_shell_pids() {
+    local pid bin exe wrapped
+    [[ -f "$SHELL_PID_FILE" ]] || return 0
+    read -r pid < "$SHELL_PID_FILE"
+    [[ "$pid" =~ ^[0-9]+$ ]] || return 0
+    bin=$(find_shell_binary) || return 0
+    bin=$(readlink -f -- "$bin") || return 0
+    exe=$(readlink -- "/proc/$pid/exe") || return 0
+    exe=${exe% (deleted)}
+    wrapped="$(dirname -- "$bin")/.$(basename -- "$bin")-wrapped"
+    if [[ "$exe" == "$bin" || "$exe" == "$wrapped" ]]; then
+        printf '%s\n' "$pid"
+    fi
+}
+
+get_plugin_dir() {
+    local cfg_json="$HOME/.cache/JES/JES_config.json"
+    local dir=""
+    if [[ -f "$cfg_json" ]]; then
+        dir=$(jq -r '.directory // empty' "$cfg_json" 2>/dev/null)
+    fi
+    if [[ -z "$dir" ]]; then
+        dir=$(awk -F '=' '
+            /^[[:space:]]*directory[[:space:]]*=/ {
+                v = $2
+                sub(/^[[:space:]]*/, "", v); sub(/[[:space:]]*$/, "", v)
+                gsub(/^"|"$/, "", v)
+                print v; exit
+            }' "$HOME/.config/JES/config.toml" 2>/dev/null)
+    fi
+    [[ "$dir" == "~"* ]] && dir="${HOME}${dir:1}"
+    [[ -z "$dir" ]] && dir="$HOME/.config/JES/plugins"
+    echo "$dir"
+}
+
+# ---------- plugin CLI ----------
+
+getPlugin() {
+    if [[ "${1:-}" == "--json" ]]; then
+        exec "$PLUGIN_LIST_SCRIPT" "$JES_PLUGIN_API_VERSION" list-json
+    else
+        exec "$PLUGIN_LIST_SCRIPT" "$JES_PLUGIN_API_VERSION" list
+    fi
+}
+
+getLog() { cat "$HOME/.cache/JES/jes.log"; }
+
+# ---------- coreaura (user process) ----------
+
+coreaura_alive() {
+    [[ -f "$CORE_PID_FILE" ]] || return 1
+    local pid; pid=$(cat "$CORE_PID_FILE" 2>/dev/null)
+    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
+}
+
+start_coreaura() {
+    local log_mode="${1:-}"
+    if coreaura_alive; then
+        echo "CoreAura already running (pid $(cat "$CORE_PID_FILE"))"
+        return 0
+    fi
+    if [[ -z "$CORE_BIN" || ! -x "$CORE_BIN" ]]; then
+        echo "CoreAura: binary not found (looked in $JES_ROOT/quickshell/CoreAura/ and /etc/nixos/), skipping"
+        return 0
+    fi
+    if [[ ! -r "$CORE_CONFIG" ]]; then
+        echo "CoreAura: config not readable at $CORE_CONFIG, skipping" >&2
+        return 0
+    fi
+
+    # Без setsid: он может форкнуть и $! укажет на родителя.
+    # disown отвязывает от job control шелла — этого достаточно.
+    if [[ "$log_mode" == "-l" || "$log_mode" == "--log" ]]; then
+        "$CORE_BIN" -config "$CORE_CONFIG" < /dev/null &
+    else
+        "$CORE_BIN" -config "$CORE_CONFIG" >/dev/null 2>&1 < /dev/null &
+    fi
+    local pid=$!
+    disown "$pid" 2>/dev/null || disown
+    echo "$pid" > "$CORE_PID_FILE"
+
+    sleep 0.3
+    if ! kill -0 "$pid" 2>/dev/null; then
+        echo "CoreAura: failed to start (check $CORE_CONFIG)" >&2
+        rm -f "$CORE_PID_FILE"
+        return 1
+    fi
+    echo "CoreAura started (pid $pid)"
+}
+
+stop_coreaura() {
+    if ! coreaura_alive; then
+        rm -f "$CORE_PID_FILE"
+        return 0
+    fi
+    local pid; pid=$(cat "$CORE_PID_FILE")
+    kill -TERM "$pid" 2>/dev/null
+    for _ in {1..10}; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null
+    rm -f "$CORE_PID_FILE"
+    echo "CoreAura stopped (pid $pid)"
+}
+
+# ---------- daemon control ----------
+
+start_daemon() {
+    local log_mode="${1:-}" pid bin
+    if ping >/dev/null 2>&1 || [[ -n $(find_shell_pids) ]]; then
+        echo "JES daemon is already running."
+        return 0
+    fi
+    bin=$(find_shell_binary) || {
+        echo "my-widget not found. Run nix build, build into ./build, or set JES_BIN." >&2
+        return 1
+    }
+    find_binary "${JES_IPC_BIN:-}" jes-ipc >/dev/null || {
+        echo "jes-ipc not found. Build or install my-widget, or set JES_IPC_BIN." >&2
+        return 1
+    }
+    mkdir -p "$HOME/.cache/JES"
+    start_coreaura "$log_mode"
+    if [[ "$log_mode" == -l || "$log_mode" == --log ]]; then
+        "$bin" </dev/null &
+    else
+        "$bin" </dev/null >"$HOME/.cache/JES/jes.log" 2>&1 &
+    fi
+    pid=$!
+    echo "$pid" > "$SHELL_PID_FILE"
+    disown "$pid" 2>/dev/null
+    for _ in {1..30}; do
+        ping >/dev/null 2>&1 && return 0
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    if ! kill -0 "$pid" 2>/dev/null; then
+        rm -f -- "$SHELL_PID_FILE"
+    fi
+    echo "JES did not become ready; see $HOME/.cache/JES/jes.log or use start-daemon --log." >&2
+    return 1
+}
+
+reload_daemon() { stop_shell && start_daemon "${1:-}"; }
+
+stop_shell() {
+    local pid
+    pid=$(find_shell_pids)
+    if [[ -n "$pid" ]]; then
+        kill -TERM "$pid" || return 1
+        for _ in {1..30}; do
+            [[ -z $(find_shell_pids) ]] && break
+            sleep 0.1
+        done
+        [[ -z $(find_shell_pids) ]] || { echo "JES shutdown timeout" >&2; return 1; }
+    elif ping >/dev/null 2>&1; then
+        echo "JES was started outside jes-cli; stop it manually" >&2
+        return 1
+    fi
+    rm -f "$SHELL_PID_FILE"
+}
+
+stop_daemon() { stop_shell && stop_coreaura; }
+
+edit_config() {
+    micro ~/.config/JES/config.toml
+}
+
+# ---------- plugin build ----------
+
+init_plugin() {
+    local name="$1" pdir uuid
+    if [[ ! "$name" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}$ ]]; then
+        echo "Usage: jes-cli initPlugin <name> (letters, digits, _, -, .)" >&2
+        return 1
+    fi
+
+    pdir="$(get_plugin_dir)/$name"
+    mkdir -p -- "$(dirname "$pdir")" && mkdir -- "$pdir" || return 1
+    uuid=$(cat /proc/sys/kernel/random/uuid) || return 1
+
+    cat > "$pdir/manifest.json" << EOF_INIT
+{
+    "api_version": "$JES_PLUGIN_API_VERSION",
+    "plugin_version": "1.0",
+    "name": "$name",
+    "uuid": "$uuid",
+    "api_request": [],
+    "main_source": "Main.facet"
+}
+EOF_INIT
+    cat > "$pdir/center.plugin.json" << EOF_CENTER
+{
+    "api": 1,
+    "api_version": "$JES_PLUGIN_API_VERSION",
+    "name": "$name",
+    "uuid": "$uuid",
+    "enabled": true,
+    "tiles": [{"id": "main", "title": "$name", "source": "Main.facet", "view": "Panel"}]
+}
+EOF_CENTER
+    cat > "$pdir/Main.facet" << 'EOF_FACET'
+let [ JES.spectralium as S ] in
+view Panel(width,height,pad,gap,font) {
+  S.Rectangle(width: width, height: height, color: "bg2") {
+    S.Text(text: "Hello from JES", place: { x: pad, y: pad })
+  }
+}
+EOF_FACET
+}
+
+make_plugin() {
+    local name="$1"
+    local level="${2:-6}"
+
+    [ -z "$name" ] && { echo "Usage: jes-cli makePlugin <name> [0-9]" >&2; return 1; }
+
+    case "$level" in
+        [0-9]) ;;
+        *) echo "Compression level must be 0-9 (got: '$level')" >&2; return 1 ;;
+    esac
+
+    local plugins_dir
+    plugins_dir="$(get_plugin_dir)"
+    [ -d "$plugins_dir/$name" ] || { echo "Plugin '$name' not found in $plugins_dir" >&2; return 1; }
+
+    (
+        cd "$plugins_dir/$name" || exit 1
+        rm -f "../$name.jes.pb"
+        zip "-$level" -D -r -q "../$name.jes.pb" .
+    )
+    echo "Packed: $plugins_dir/$name.jes.pb (level $level)"
+}
+
+debuild_plugin() {
+    local name="$1"
+    [ -z "$name" ] && { echo "Usage: jes-cli debuildPlugin <name>" >&2; return 1; }
+    name="${name%.jes.pb}"
+
+    local plugins_dir
+    plugins_dir="$(get_plugin_dir)"
+    local archive="$plugins_dir/$name.jes.pb"
+    [ -f "$archive" ] || { echo "Archive '$archive' not found" >&2; return 1; }
+
+    local out_dir="$plugins_dir/$name"
+    [ -e "$out_dir" ] && out_dir="$plugins_dir/$name.unpacked.$(date +%s)" \
+                      && echo "Existing '$plugins_dir/$name' found, extracting to '$out_dir'" >&2
+
+    mkdir -p "$out_dir" || return 1
+    unzip -q "$archive" -d "$out_dir"
+    echo "Extracted to: $out_dir"
+}
+
+# ---------- blacklist ----------
+
+blacklist_add() {
+    local name="$1"
+    [[ -z "$name" ]] && { echo "Usage: jes-cli blacklistAdd <name>" >&2; return 1; }
+
+    mkdir -p "$(dirname "$BLACKLIST_FILE")"
+    touch "$BLACKLIST_FILE"
+
+    if grep -qxF "$name" "$BLACKLIST_FILE"; then
+        echo "Already blacklisted: $name"
+        return 0
+    fi
+
+    echo "$name" >> "$BLACKLIST_FILE"
+    echo "Blacklisted: $name"
+
+    "$PLUGIN_LIST_SCRIPT" "$JES_PLUGIN_API_VERSION" list-json >/dev/null 2>&1 &
+}
+
+blacklist_remove() {
+    local name="$1"
+    [[ -z "$name" ]] && { echo "Usage: jes-cli blacklistRemove <name>" >&2; return 1; }
+    [[ ! -f "$BLACKLIST_FILE" ]] && { echo "Blacklist is empty"; return 0; }
+
+    local tmp
+    tmp=$(mktemp)
+    grep -vxF "$name" "$BLACKLIST_FILE" > "$tmp" || true
+    mv "$tmp" "$BLACKLIST_FILE"
+    echo "Removed from blacklist: $name"
+
+    "$PLUGIN_LIST_SCRIPT" "$JES_PLUGIN_API_VERSION" list-json >/dev/null 2>&1 &
+}
+
+blacklist_list() {
+    if [[ ! -s "$BLACKLIST_FILE" ]]; then
+        echo "Blacklist is empty"
+        return 0
+    fi
+    echo "Blacklisted plugins:"
+    sed 's/^/  - /' "$BLACKLIST_FILE"
+}
+
+blacklist_clear() {
+    : > "$BLACKLIST_FILE"
+    echo "Blacklist cleared"
+    "$PLUGIN_LIST_SCRIPT" "$JES_PLUGIN_API_VERSION" list-json >/dev/null 2>&1 &
+}
+
+# ---------- help ----------
+
+show_help() {
+    cat << 'EOF'
+Usage: jes-cli <command> [attributes]
+
+Available commands:
+  start-daemon [-l|--log]      - Start the background Just Enough Shell daemon (show startup logs)
+  reload-daemon                - Restart the daemon (apply UI code changes)
+  stop-daemon                  - Fully stop the shell execution
+  ping                         - test runtime qs
+
+  wallShader <name>            - Set the specified shader for live wallpapers
+  toggleWallPicker             - Open/close the wallpaper picker menu
+  cycleThemeEngine             - Switch between Matugen and Spectralium
+  wallType <number>            - Switch the wallpaper type (static, live, etc.)
+  fixWalls                     - Legacy Quickshell helper (requires the old installation)
+
+  togglePlayer                 - Toggle the rmpc media player widget visibility
+  toggleCal                    - Toggle the calendar widget visibility
+  togglePower                  - Toggle the power menu overlay visibility
+  toggleLaunch                 - Toggle the application launcher menu visibility
+  toggleMap                    - Toggle the mini-map overlay visibility
+  toggleJwindow [tab]          - Toggle the adaptive for content JES window visibility
+  lockPreview [aod|edit]       - Open the non-locking Facet preview
+
+  lockScreen                   - Lock the Wayland session (requires jes-lock)
+  screenpicker                 - Trigger the screenshot utility tool
+
+  getLog                       - Print the JES logs
+
+  editConf                     - Edit Config JES
+
+  brightness-up [monitor]      - Increase brightness by 5% (default: all)
+  brightness-down [monitor]    - Decrease brightness by 5% (default: all)
+  brightness-set <v> [monitor] - Set brightness 0-100 (default: all)
+  brightness-get [monitor]     - Get current brightness values
+
+  play-pause                   - play-pause current player
+  next                         - take next music in current player
+  prev                         - take prev music in current player
+  next-player                  - take next player
+  prev-player                  - take prev player
+
+  getPlugin [--json]           - List plugins (name, status, warning). --json for machine output
+  initPlugin [name]            - Create base for plugin (uses directory from config.toml)
+  makePlugin <name> [0-9]      - Pack a plugin into .jes.pb (default compression: 6)
+  debuildPlugin <name>         - Unpack a .jes.pb back into a plugin directory
+  pluginBuild [--force]        - Rebuild plugin list JSON + refresh cache
+  pluginCache                  - Force rebuild plugin cache
+  pluginClearCache             - Wipe plugin cache
+
+  blacklistAdd <name>          - Add plugin to blacklist (status=broken)
+  blacklistRemove <name>       - Remove plugin from blacklist
+  blacklistList                - Show blacklisted plugins
+  blacklistClear               - Wipe the whole blacklist
+
+  coreaura-start [-l|--log]    - Manually start CoreAura listen daemon
+  coreaura-stop                - Stop CoreAura listen daemon
+  coreaura-status              - Show CoreAura process + D-Bus service info
+
+  -h, --help                   - Show this help manual
+EOF
+}
+
+if [ $# -gt 0 ]; then
+    cmd="$1"
+    shift
+    case "$cmd" in
+        start-daemon)
+            case "${1:-}" in
+                -l|--log) start_daemon -l ;;
+                *)        start_daemon ;;
+            esac
+            ;;
+        reload-daemon)    reload_daemon "${1:-}" ;;
+        stop-daemon)      stop_daemon ;;
+        wallShader)       wallShader "$1" ;;
+        toggleWallPicker) toggleWallPicker ;;
+        cycleThemeEngine) cycleThemeEngine ;;
+        wallType)         wallType "$1" ;;
+        fixWalls)
+            if [[ ! -x "$WALLS_SCRIPT" ]]; then
+                echo "fixWalls requires the Quickshell wallpaper helper; use the VW picker for wallpapers." >&2
+                exit 1
+            fi
+            exec "$WALLS_SCRIPT" fix-walls ;;
+
+        togglePlayer)     togglePlayer ;;
+        toggleNetwork) toggleNetwork ;;
+        toggleBluetooth) toggleBluetooth ;;
+        togglePlugin) togglePlugin ;;
+        toggleAudio) toggleAudio ;;
+        toggleWeather) toggleWeather ;;
+        toggleCal)        toggleCal ;;
+        togglePower)      togglePower ;;
+        toggleLaunch|toggleLauncher) toggleLaunch ;;
+        toggleJwindow)    toggleJwindow "$@" ;;
+        toggleMap)        toggleMap ;;
+        lockPreview)      if [[ $# -gt 0 ]]; then call_method lockPreview "$1"; else call_method lockPreview; fi ;;
+        lockScreen)       lockScreen ;;
+        screenpicker)     screenpicker ;;
+        testCoreAura)     call_method "testCoreAura" ;;
+        getLog)           getLog ;;
+        editConf)         edit_config ;;
+        ping)             ping ;;
+
+        play-pause)       exec "$MUSIC_SCRIPT" play-pause ;;
+        next)             exec "$MUSIC_SCRIPT" next ;;
+        prev)             exec "$MUSIC_SCRIPT" previous ;;
+        next-player)      exec "$MUSIC_SCRIPT" next-player ;;
+        prev-player)      exec "$MUSIC_SCRIPT" prev-player ;;
+
+        brightness-up)    exec "$BRIGHTNESS_SCRIPT" brightness-up "${1:-}" ;;
+        brightness-down)  exec "$BRIGHTNESS_SCRIPT" brightness-down "${1:-}" ;;
+        brightness-set)
+            if [[ -z "${1:-}" ]]; then
+                echo "Использование: jes-cli brightness-set <0-100> [monitor]" >&2
+                exit 1
+            fi
+            exec "$BRIGHTNESS_SCRIPT" brightness-set "$1" "${2:-}"
+            ;;
+        brightness-get)   exec "$BRIGHTNESS_SCRIPT" brightness-get "${1:-}" ;;
+
+        getPlugin)        getPlugin "$1" ;;
+        initPlugin)       init_plugin "$1" ;;
+        makePlugin)       make_plugin "$1" "$2" ;;
+        debuildPlugin)    debuild_plugin "$1" ;;
+
+        pluginBuild)      exec "$PLUGIN_LIST_SCRIPT" "$JES_PLUGIN_API_VERSION" build "${1:-}" ;;
+        pluginCache)      exec "$PLUGIN_LIST_SCRIPT" "$JES_PLUGIN_API_VERSION" cache ;;
+        pluginClearCache) exec "$PLUGIN_LIST_SCRIPT" "$JES_PLUGIN_API_VERSION" clear ;;
+
+        blacklistAdd)     blacklist_add "$1" ;;
+        blacklistRemove)  blacklist_remove "$1" ;;
+        blacklistList)    blacklist_list ;;
+        blacklistClear)   blacklist_clear ;;
+
+        coreaura-start)
+            case "${1:-}" in
+                -l|--log) start_coreaura -l ;;
+                *)        start_coreaura ;;
+            esac
+            ;;
+        coreaura-stop)    stop_coreaura ;;
+        coreaura-status)
+            if coreaura_alive; then
+                echo "CoreAura: running (pid $(cat "$CORE_PID_FILE"))"
+            else
+                echo "CoreAura: not running"
+            fi
+            if [[ -n "$CORE_BIN" && -x "$CORE_BIN" && -r "$CORE_CONFIG" ]]; then
+                echo "--- D-Bus status ---"
+                "$CORE_BIN" -config "$CORE_CONFIG" status 2>&1 || true
+            fi
+            ;;
+
+        "--help"|"-h")    show_help ;;
+        "--version"|"-v") echo "v12.12.2026" ;;
+        *) echo "Unknown command: $cmd"; show_help; exit 1 ;;
+    esac
+fi

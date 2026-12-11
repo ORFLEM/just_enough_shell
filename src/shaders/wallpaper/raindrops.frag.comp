@@ -1,0 +1,89 @@
+#version 450
+// Ported from the installed JES wallpaper shader.
+#define VW_USE_TIME
+#include <vw/shader.glsl>
+
+const float _273[8] = float[](2.7000000476837158203125, 3.2999999523162841796875, 2.099999904632568359375, 3.7999999523162841796875, 2.5, 4.0, 2.900000095367431640625, 3.5);
+const vec2 _301[8] = vec2[](vec2(0.25, 0.3499999940395355224609375), vec2(0.64999997615814208984375, 0.699999988079071044921875), vec2(0.800000011920928955078125, 0.20000000298023223876953125), vec2(0.4000000059604644775390625, 0.550000011920928955078125), vec2(0.100000001490116119384765625, 0.85000002384185791015625), vec2(0.550000011920928955078125, 0.449999988079071044921875), vec2(0.89999997615814208984375, 0.60000002384185791015625), vec2(0.300000011920928955078125, 0.1500000059604644775390625));
+
+
+
+
+
+float hash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.09999847412109375, 311.70001220703125))) * 43758.546875);
+}
+
+float _noise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = (f * f) * (vec2(3.0) - (f * 2.0));
+    vec2 param = i;
+    float a = hash(param);
+    vec2 param_1 = i + vec2(1.0, 0.0);
+    float b = hash(param_1);
+    vec2 param_2 = i + vec2(0.0, 1.0);
+    float c = hash(param_2);
+    vec2 param_3 = i + vec2(1.0);
+    float d = hash(param_3);
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float grayBackground(vec2 uv, float t)
+{
+    vec2 param = (uv * 2.5) + vec2(t * 0.0199999995529651641845703125, t * 0.00999999977648258209228515625);
+    float n1 = _noise(param);
+    vec2 param_1 = (uv * 5.0) - vec2(t * 0.014999999664723873138427734375, t * 0.02500000037252902984619140625);
+    float n2 = _noise(param_1);
+    vec2 param_2 = (uv * 10.0) + vec2(t * 0.02999999932944774627685546875, (-t) * 0.0199999995529651641845703125);
+    float n3 = _noise(param_2);
+    float n = ((n1 * 0.5) + (n2 * 0.300000011920928955078125)) + (n3 * 0.20000000298023223876953125);
+    return 0.1500000059604644775390625 + (n * 0.550000011920928955078125);
+}
+
+float dropWave(vec2 uv, vec2 center, float timeSinceDrop)
+{
+    float age = timeSinceDrop;
+    if ((age < 0.0) || (age > 5.0))
+    {
+        return 0.0;
+    }
+    float dist = length(uv - center);
+    float radius = age * 0.25;
+    float life = 1.0 - smoothstep(0.0, 4.0, age);
+    float ring = sin((dist - radius) * 20.0) * exp((-dist) * 3.0);
+    ring *= (smoothstep(radius + 0.300000011920928955078125, radius, dist) * smoothstep(radius - 0.300000011920928955078125, radius, dist));
+    return (ring * life) * 0.4000000059604644775390625;
+}
+
+void main()
+{
+    ivec2 pixel;
+    vec2 local;
+    if (!vw_begin(pixel, local)) return;
+    vec2 qt_TexCoord0 = local / vw_size();
+    vec2 uv = qt_TexCoord0;
+    float t = vw_param(0);
+    vec2 param = uv;
+    float param_1 = t;
+    float gray = grayBackground(param, param_1);
+    vec3 bgColor = vec3(gray);
+    vec3 accent = vec3(0.449999988079071044921875, 0.3499999940395355224609375, 0.949999988079071044921875);
+    float waves = 0.0;
+    for (int i = 0; i < 8; i++)
+    {
+        float cycleTime = mod(t + (float(i) * 0.699999988079071044921875), _273[i]);
+        float localTime = (cycleTime < 4.0) ? cycleTime : (-1.0);
+        vec2 param_2 = uv;
+        vec2 param_3 = _301[i];
+        float param_4 = localTime;
+        waves += dropWave(param_2, param_3, param_4);
+    }
+    vec3 color = mix(bgColor, accent, vec3(clamp(waves, 0.0, 0.699999988079071044921875)));
+    vec2 vig = (uv * 2.0) - vec2(1.0);
+    float vignette = 1.0 - (dot(vig, vig) * 0.3499999940395355224609375);
+    color *= vignette;
+    vw_blend(pixel, vw_premultiply(vec4(color, 1.0), 1.0));
+}

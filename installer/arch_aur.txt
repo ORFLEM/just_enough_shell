@@ -1,3 +1,0 @@
-quickshell-git
-ttf-mononoki-nerd
-tela-icon-theme

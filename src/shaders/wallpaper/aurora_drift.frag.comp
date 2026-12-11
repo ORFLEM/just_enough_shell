@@ -1,0 +1,22 @@
+#version 450
+// Ported from the installed JES wallpaper shader.
+#define VW_USE_TIME
+#include <vw/shader.glsl>
+
+
+
+
+
+void main()
+{
+    ivec2 pixel;
+    vec2 local;
+    if (!vw_begin(pixel, local)) return;
+    vec2 qt_TexCoord0 = local / vw_size();
+    vec2 uv = qt_TexCoord0;
+    float r = 0.5 + (0.5 * sin(vw_param(0) + (uv.x * 3.0)));
+    float g = 0.5 + (0.5 * cos(vw_param(0) + (uv.y * 3.0)));
+    float b = 0.5 + (0.5 * sin(vw_param(0) * 0.5));
+    vec3 col = vec3(r, g, b) * 0.60000002384185791015625;
+    vw_blend(pixel, vw_premultiply(vec4(col, 1.0), 1.0));
+}

@@ -1,0 +1,354 @@
+let [ JES.spectralium as S ] in
+
+view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, lockBackground, sidebar, surfaceY) {
+    let gap = S.spacing()
+    let rowGap = gap
+    let pad = S.mar(1)
+    let frameRad = S.rad(1)
+    let innerPad = S.mar(2) - S.mar(1)
+    let subInset = S.mar(1.2) - S.mar(1)
+    let bodyWidth = width - 2 * pad
+    let engineWidth = width < 410 ? 96.0 : 124.0
+    let compact = width < 650
+    let narrow = width < 410
+    let headH = 30.0
+    let toolH = 28.0
+    let searchH = 29.0
+    let closeX = bodyWidth - innerPad - 34
+    let cacheX = closeX - gap - 30
+    let engineX = cacheX - gap - engineWidth
+    let hueX = engineX - gap - 124
+    let hueChoice = lockBackground ? false : state.has_accent_choice()
+    let headingEnd = lockBackground ? closeX : sidebar ? cacheX : hueChoice && !compact ? hueX : engineX
+    let titleW = headingEnd > 18 ? headingEnd - 12 : 1
+    let bodyY = pad + headH + gap
+    let toolWidth = narrow ? (bodyWidth - 2 * gap) / 3 : compact ? (bodyWidth - 228) / 3 : 72
+    let chipWidth = narrow ? (bodyWidth - gap) / 2 : 104
+    let controlsX = narrow ? pad : pad + 3 * (toolWidth + gap)
+    let controlsY = narrow ? bodyY + toolH + gap : bodyY
+    let extraRow = hueChoice && compact ? toolH + gap : 0.0
+    let searchY = (narrow ? bodyY + 2 * (toolH + gap) : compact ? bodyY + toolH + gap : bodyY) + extraRow
+    let catalogControls = !sidebar && ((state.tab == "image" && state.catalog_ready()) || state.can_scan_themes())
+    let catalogMode = state.catalog_mode()
+    let stillCatalog = state.tab == "image" && state.catalog_ready()
+    let gridX = sidebar ? pad + 168 + gap : pad
+    let gridAreaWidth = width - gridX - pad
+    let searchTop = sidebar ? bodyY : lockBackground ? bodyY + toolH + gap : searchY
+    let gridBaseY = searchTop + searchH + gap
+    let themeMenu = state.theme_menu()
+    let gridY = gridBaseY + (catalogControls ? toolH + gap : 0)
+    let gridHeight = height > gridY + pad ? height - gridY - pad : 1
+    let shaderTab = state.tab == "shader"
+    let showCategory = catalogMode || state.theme_search()
+    let rowHeight = shaderTab ? 34.0 : previewHeight + (showCategory ? 45 : 27)
+    let stride = rowHeight + rowGap
+    let viewport = state.viewport(gridHeight, stride, rowGap)
+    let gridWidth = gridAreaWidth - (viewport.maximum > 0 ? 10 + gap : 0)
+    let tileWidth = shaderTab ? gridWidth : (gridWidth - 2 * gap) / 3
+    cpp { state.prepare_picker(viewport, tileWidth - 2 * innerPad, previewHeight); }
+    S.Rectangle(width: width, height: height, color: "bg1", opacity: 0.85, radius: shellRadius, depth: 0) {
+        S.Rectangle(width: bodyWidth, height: headH, color: "bg2", opacity: 0.83, radius: frameRad, depth: 1, place: { x: pad, y: pad }) {
+            S.Text(text: lockBackground ? "Фон локскрина" : "󰸉  Wallpaper picker", max_width: titleW, max_lines: 1, place: { x: 8, y: 4 })
+            if hueChoice && !compact && !sidebar {
+                S.Button(id: "wall.hue.wide", width: 124, height: 26, depth: 2, variant: "basic", color: "bg1",
+                    place: { x: hueX, y: 2 }, on_click: () => actions.wall_hue()) {
+                    S.Text(text: state.accent_choice_label(), role: "caption")
+                }
+            }
+            if !lockBackground && !sidebar {
+                S.Button(id: "wall.engine", width: engineWidth, height: 26, depth: 2, variant: "basic", color: "bg1",
+                    place: { x: engineX, y: 2 }, on_click: () => actions.wall_engine()) {
+                    S.Text(text: state.engine_label() + " ↻", role: "caption")
+                }
+            }
+            if !lockBackground {
+                S.Button(id: "wall.cache", width: 30, height: 26, depth: 2, variant: "transparent", place: { x: cacheX, y: 2 }, on_click: () => actions.wall_cache()) {
+                    S.Text(text: "󰑓", role: "body")
+                }
+            }
+            S.Button(id: "wall.close", width: 34, height: 26, depth: 2, variant: "transparent", place: { x: closeX, y: 2 }, on_click: () => actions.wall_close()) {
+                S.Text(text: "󰅗")
+            }
+        }
+        if !lockBackground && !sidebar {
+        S.Row(spacing: gap, place: { x: pad, y: bodyY }) {
+            for choice in ["image", "video", "shader"] key choice {
+                let active = state.tab == choice
+                let caption = choice == "image" ? "Static" : choice == "video" ? "Video" : "Shader"
+                S.Rectangle(width: toolWidth, height: 28, radius: frameRad, color: "bg2", opacity: 0.65) {
+                    if active {
+                        S.Rectangle(width: toolWidth - 2 * subInset, height: toolH - 2 * subInset, depth: 1.2, color: "selection",
+                            opacity: S.lightMode() ? 0.94 : 0.82, place: { x: subInset, y: subInset })
+                    }
+                    S.Button(id: "wall.tab." + choice, width: toolWidth, height: 28, radius: frameRad,
+                        variant: active ? (S.lightMode() ? "selection-accent-hover" : "itransparent") : "transparent", on_click: () => actions.wall_tab(choice)) {
+                        S.Text(text: caption, role: "caption", color: active ? "selectionInk" : "font")
+                    }
+                }
+            }
+        }
+        S.Row(spacing: gap, place: { x: controlsX, y: controlsY }) {
+            S.Button(id: "wall.accent", width: chipWidth, height: 28, radius: frameRad, variant: "basic", on_click: () => actions.wall_accent()) {
+                S.Text(text: state.scheme == "scheme-vibrant" ? "Vibrant ↻" : "Classic ↻", role: "caption")
+            }
+            S.Button(id: "wall.theme", width: chipWidth, height: 28, radius: frameRad, variant: "basic", on_click: () => actions.wall_theme()) {
+                S.Text(text: state.theme_label() + " ↻", role: "caption")
+            }
+        }
+        }
+        if hueChoice && compact && !sidebar {
+            S.Button(id: "wall.hue.compact", width: 124, height: 28, radius: frameRad, variant: "basic",
+                place: { x: pad, y: controlsY + toolH + gap }, on_click: () => actions.wall_hue()) {
+                S.Text(text: state.accent_choice_label(), role: "caption")
+            }
+        }
+        if lockBackground && !sidebar {
+            let w = (bodyWidth - gap) / 2
+            S.Row(spacing: gap, place: { x: pad, y: bodyY }) {
+                for i in [0, 1] key i {
+                    let choice = i == 0 ? "image" : "video"
+                    let chosen = state.tab == choice
+                    S.Button(id: "wall.lock.tab." + choice, width: w, height: toolH, depth: 1,
+                        color: chosen ? "selection" : "bg2", on_click: () => actions.wall_tab(choice)) {
+                        S.Text(text: i == 0 ? "Static" : "Video",
+                            role: "caption", color: chosen ? "selectionInk" : "font")
+                    }
+                }
+            }
+        }
+        if sidebar {
+            let side = 168.0
+            let ctl = side - 2 * innerPad
+            let sectionH = 17.0
+            let sideButtonH = 27.0
+            let step = sideButtonH + gap
+            let mediaY = innerPad
+            let mediaFirst = mediaY + sectionH + gap
+            let appearanceY = mediaFirst + (lockBackground ? 2 : 3) * step
+            let appearanceFirst = appearanceY + sectionH + gap
+            let indexY = lockBackground ? appearanceY : appearanceFirst + (hueChoice ? 4 : 3) * step
+            let indexFirst = indexY + sectionH + gap
+            S.Rectangle(width: side, height: height - bodyY - pad, depth: 1, color: "bg2", opacity: 0.83, place: { x: pad, y: bodyY }) {
+                S.Text(text: "Media", color: "accent", role: "caption", place: { x: innerPad + gap, y: mediaY })
+                for i in [0, 1, 2] key i {
+                    if !lockBackground || i < 2 {
+                    let choice = i == 0 ? "image" : i == 1 ? "video" : "shader"
+                    let active = state.tab == choice
+                    let caption = i == 0 ? "Static" : i == 1 ? "Video" : "Shader"
+                    S.Button(id: "wall.side.tab." + choice, width: ctl, height: sideButtonH, depth: 2,
+                        variant: active ? (S.lightMode() ? "selection-accent-hover" : "ibasic") : "basic",
+                        color: active ? "selection" : "bg1", place: { x: innerPad, y: mediaFirst + i * step },
+                        on_click: () => actions.wall_tab(choice)) {
+                        S.Text(text: caption, role: "caption", color: active ? "selectionInk" : "font")
+                    }
+                    }
+                }
+                if !lockBackground {
+                S.Text(text: "Appearance", color: "accent", role: "caption", place: { x: innerPad + gap, y: appearanceY })
+                S.Button(id: "wall.side.engine", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                    place: { x: innerPad, y: appearanceFirst }, on_click: () => actions.wall_engine()) {
+                    S.Text(text: state.engine_label() + " ↻", role: "caption")
+                }
+                S.Button(id: "wall.side.style", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                    place: { x: innerPad, y: appearanceFirst + step }, on_click: () => actions.wall_accent()) {
+                    S.Text(text: state.scheme == "scheme-vibrant" ? "Vibrant ↻" : "Classic ↻", role: "caption")
+                }
+                S.Button(id: "wall.side.theme", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                    place: { x: innerPad, y: appearanceFirst + 2 * step }, on_click: () => actions.wall_theme()) {
+                    S.Text(text: state.theme_label() + " ↻", role: "caption")
+                }
+                if hueChoice {
+                    S.Button(id: "wall.side.hue", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                        place: { x: innerPad, y: appearanceFirst + 3 * step }, on_click: () => actions.wall_hue()) {
+                        S.Text(text: state.accent_choice_label(), role: "caption")
+                    }
+                }
+                }
+                if stillCatalog || state.can_scan_themes() {
+                    S.Text(text: stillCatalog ? "Library" : "Theme index", color: "accent", role: "caption",
+                        place: { x: innerPad + gap, y: indexY })
+                    if stillCatalog {
+                        S.Button(id: "wall.side.catalog", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                            place: { x: innerPad, y: indexFirst }, on_click: () => actions.wall_catalog_mode()) {
+                            S.Text(text: state.catalog_mode() ? "Catalog ↻" : "A–Z ↻", role: "caption")
+                        }
+                        S.Rectangle(width: ctl, height: sideButtonH, depth: 2, color: "bg1",
+                            place: { x: innerPad, y: indexFirst + step }) {
+                            for i in [0, 1] key i {
+                                let chosen = (i == 1) == state.anime_mode()
+                                let sub = S.mar(2.2) - S.mar(2)
+                                let w = (ctl - 2 * sub - gap) / 2
+                                let x = sub + i * (w + gap)
+                                if chosen {
+                                    S.Rectangle(width: w, height: sideButtonH - 2 * sub, depth: 2.2,
+                                        color: "selection", place: { x: x, y: sub })
+                                }
+                                S.Button(id: i == 1 ? "wall.side.anime" : "wall.side.general", width: w, height: sideButtonH - 2 * sub,
+                                    depth: 2.2,
+                                    variant: chosen ? (S.lightMode() ? "selection-accent-hover" : "itransparent") : "transparent",
+                                    place: { x: x, y: sub }, on_click: () => actions.wall_collection(i == 1)) {
+                                    S.Text(text: i == 1 ? "Anime" : "General", role: "caption",
+                                        color: chosen ? "selectionInk" : "font")
+                                }
+                            }
+                        }
+                    }
+                    if state.can_scan_themes() {
+                        let scanY = indexFirst + (stillCatalog ? 2 * step : 0)
+                        S.Button(id: "wall.side.index", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                            place: { x: innerPad, y: scanY }, on_click: () => actions.wall_scan_themes()) {
+                            S.Text(text: state.scan_label(), role: "caption")
+                        }
+                        S.Text(text: state.scan_status(), role: "caption", max_width: ctl - 4, max_lines: 2,
+                            place: { x: innerPad + gap, y: scanY + step })
+                    }
+                }
+            }
+        }
+        let searchX = sidebar ? gridX : lockBackground || compact ? pad : controlsX + 2 * chipWidth + 2 * gap
+        let searchWidth = width - searchX - pad
+        S.Rectangle(width: searchWidth, height: searchH, depth: 1, color: "backgroundAlt2",
+            opacity: 0.65, place: { x: searchX, y: searchTop }) {
+            S.Input(id: "jes.wallpaper.search", text: state.query, placeholder: state.search_hint(),
+                width: searchWidth, height: searchH, depth: 1.2, autofocus: true, flat: true,
+                place: { x: 0, y: 0 }, on_text_changed: actions.wall_search)
+        }
+        if catalogControls {
+            if stillCatalog {
+                S.Button(id: "wall.catalog.mode", width: 80, height: 28, radius: frameRad,
+                    variant: "basic", place: { x: pad, y: gridBaseY }, on_click: () => actions.wall_catalog_mode()) {
+                    S.Text(text: catalogMode ? "Catalog ↻" : "A–Z ↻", role: "caption")
+                }
+            }
+            let scopeW = bodyWidth < 325 ? 51 : 65
+            let scopeX = 80 + gap
+            let scopePanelW = 2 * scopeW + 2 * subInset + gap
+            if stillCatalog {
+            S.Rectangle(width: scopePanelW, height: toolH, depth: 1,
+                color: "bg2", opacity: 0.83, place: { x: pad + scopeX, y: gridBaseY }) {
+                for scope in [0, 1] key scope {
+                    let chosen = (scope == 1) == state.anime_mode()
+                    let sx = subInset + scope * (scopeW + gap)
+                    if chosen {
+                        S.Rectangle(width: scopeW, height: toolH - 2 * subInset, depth: 1.2,
+                            color: "selection", place: { x: sx, y: subInset })
+                    }
+                    S.Button(id: scope == 1 ? "wall.collection.anime" : "wall.collection.general",
+                        width: scopeW, height: toolH - 2 * subInset, depth: 1.2,
+                        variant: chosen ? (S.lightMode() ? "selection-accent-hover" : "itransparent") : "transparent",
+                        place: { x: sx, y: subInset }, on_click: () => actions.wall_collection(scope == 1)) {
+                        S.Text(text: scope == 1 ? "Anime" : "General", role: "caption",
+                            color: chosen ? "selectionInk" : "font")
+                    }
+                }
+            }
+            }
+            let scanX = stillCatalog ? scopeX + scopePanelW + gap : 0
+            let wantScanW = !stillCatalog && !state.theme_index_ready() ? 146 : 92
+            let scanW = bodyWidth - scanX > wantScanW ? wantScanW : bodyWidth - scanX
+            if state.can_scan_themes() && scanW >= 60 {
+                S.Button(id: "wall.catalog.themes", width: scanW, height: toolH, depth: 1,
+                    variant: "basic", place: { x: pad + scanX, y: gridBaseY }, on_click: () => actions.wall_scan_themes()) {
+                    S.Text(text: state.scan_label(), role: "caption")
+                }
+            }
+            let statusX = scanX + scanW + gap
+            if !themeMenu && bodyWidth > statusX + 20 {
+                S.Text(text: state.scan_status(), role: "caption", max_width: bodyWidth - statusX - 4,
+                    max_lines: 1, place: { x: pad + statusX, y: gridBaseY + 6 })
+            }
+        }
+        S.Rectangle(width: gridAreaWidth, height: gridHeight, color: "transparent", place: { x: gridX, y: gridY }, on_scroll: (event) => state.scroll(event.delta, viewport.maximum)) {
+            S.Clip(width: gridWidth, height: gridHeight, radius: 0, place: { x: 0, y: 0 }) {
+                for index in viewport.indices key index {
+                    let row = state.rows[index]
+                    S.Row(spacing: gap, height: rowHeight, place: { x: 0, y: index * stride - viewport.offset }) {
+                        for j in [0, 1, 2] key j {
+                            if j < row.length {
+                                let item = row[j]
+                                S.Rectangle(width: tileWidth, height: rowHeight, color: "bg2", depth: 1, place: { x: 0, y: 0 }) {
+                                    // Place hover behind the preview and caption. Rounded hover
+                                    // borders in VW can paint inside the border on transparent fills.
+                                    let hoverInset = shaderTab ? 0.0 : subInset
+                                    S.Button(id: item.path, variant: S.lightMode() ? "preview-hover" : "transparent",
+                                        width: tileWidth - 2 * hoverInset, height: rowHeight - 2 * hoverInset,
+                                        depth: shaderTab ? 1 : 1.2,
+                                        place: { x: hoverInset, y: hoverInset }, on_click: () => actions.wall_pick(item)) {
+                                        S.Text(text: "")
+                                    }
+                                    if !shaderTab {
+                                        let preview = state.picker_image(item.path)
+                                        S.Rectangle(width: tileWidth - 2 * innerPad, height: previewHeight, color: "backgroundAlt2",
+                                            opacity: 0.45, depth: 2, place: { x: innerPad, y: innerPad }) {
+                                            if item.kind == "video" && !preview.ready {
+                                                S.Text(text: "󰨜 VIDEO", color: "accent", place: { x: 9, y: 7 })
+                                            }
+                                        }
+                                        if preview.ready {
+                                            S.PickerImage(bitmap: preview.bitmap, width: tileWidth - 2 * innerPad, height: previewHeight,
+                                                opacity: preview.opacity, radius: S.rad(2), place: { x: innerPad, y: innerPad })
+                                        }
+                                    }
+                                    if showCategory {
+                                        S.Text(text: item.catalog_category + (item.catalog_review ? "  ·  review" : ""),
+                                            color: "accent", role: "caption", max_width: tileWidth - 14, max_lines: 1,
+                                            place: { x: 7, y: previewHeight + 24 })
+                                    }
+                                    S.Text(text: (item.selected ? "●  " : shaderTab ? "󰔯  " : "󰋩  ") + item.name, color: item.selected ? "accent" : "font", max_width: tileWidth - 14, max_lines: 1, role: "caption", place: { x: 7, y: shaderTab ? 8 : previewHeight + 7 })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if viewport.maximum > 0 {
+                let trackInset = gridHeight > 8 ? subInset : 0.0
+                let trackLength = gridHeight - 2 * trackInset
+                let thumbHeight = viewport.thumb_height * trackLength / gridHeight
+                let thumbY = viewport.thumb_y * trackLength / gridHeight
+                S.Rectangle(width: 10, height: trackLength, depth: 1, color: "backgroundAlt2",
+                    opacity: 0.45, place: { x: gridWidth + gap, y: trackInset },
+                    on_drag_start: (event) => state.begin_track_drag(event.y - surfaceY - gridY - trackInset, thumbY, thumbHeight, trackLength, viewport.maximum, viewport.offset),
+                    on_drag: (event) => state.drag_scroll(event.dy, viewport.maximum, trackLength - thumbHeight),
+                    on_drag_end: (event) => state.end_scroll_drag()) {
+                    S.Rectangle(width: 10, height: thumbHeight, depth: 1.2, color: "transparent", place: { x: 0, y: thumbY }) {
+                        S.Rectangle(width: 10 - 2 * subInset, height: thumbHeight, depth: 1.2, color: "accent", opacity: 1.0,
+                            place: { x: subInset, y: 0 })
+                        if !state.scroll_thumb_pressed() {
+                            S.Rectangle(width: 10 - 2 * subInset, height: thumbHeight, depth: 1.2, color: "lockBlack", opacity: 0.23,
+                                place: { x: subInset, y: 0 })
+                        }
+                    }
+                }
+            }
+        }
+        if state.rows.length == 0 {
+            S.Text(text: state.theme_search() ? "No wallpapers match this theme" : "No wallpapers match",
+                place: { x: gridX + 10, y: gridY + 10 })
+        }
+        if themeMenu {
+            let menuW = searchWidth > 244 ? 244 : searchWidth
+            let menuY = height > searchTop + 104 ? searchTop + searchH + gap : pad
+            let count = 5
+            let h = height - menuY < 166 ? (height - menuY - 18) / count : 28
+            let menuH = count * h + (count - 1) * gap + 2 * innerPad
+            S.Rectangle(width: menuW, height: menuH, depth: 1, color: "bg1",
+                opacity: 1.0, place: { x: searchX, y: menuY }) {
+                for i in [0, 1, 2, 3, 4] key i {
+                    let kind = i == 0 ? "duo" : i == 1 ? "foggy_mono" : i == 2 ? "mono" : i == 3 ? "mono_accent" : "color"
+                    let label = i == 0 ? "Duo" : i == 1 ? "Foggy" : i == 2 ? "Mono" : i == 3 ? "Mono +" : "Color"
+                    let chosen = state.theme_cursor() == i
+                    S.Rectangle(width: menuW - 2 * innerPad, height: h, depth: 2, color: chosen ? "selection" : "bg2",
+                        opacity: chosen ? 1.0 : 0.9, place: { x: innerPad, y: innerPad + i * (h + gap) }) {
+                        S.Button(id: "wall.theme.filter." + kind, width: menuW - 2 * innerPad, height: h,
+                            depth: 2, variant: chosen ? (S.lightMode() ? "selection-accent-hover" : "itransparent") : "launcher-hover",
+                            on_click: () => actions.wall_select_theme(kind)) { S.Text(text: "") }
+                        S.Text(text: label, color: chosen ? "selectionInk" : "font",
+                            role: "caption", place: { x: 9, y: (h - 15) / 2 })
+                    }
+                }
+            }
+        }
+        if actions.wall_error() != "" { S.Text(text: actions.wall_error(), max_width: bodyWidth - 10, max_lines: 2, color: "dangerText", place: { x: pad + 4, y: height - 38 }) }
+    }
+}

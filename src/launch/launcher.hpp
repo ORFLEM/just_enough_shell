@@ -1,0 +1,67 @@
+#pragma once
+#include <vw/vw.hpp>
+#include <vw/applications.hpp>
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <cstdint>
+#include <nlohmann/json.hpp>
+#include "launch/clipboard_previews.hpp"
+namespace JES {
+struct LauncherRow {
+    std::string id, name, icon, color;
+    float y;
+    bool is_image = false;
+    std::string clipboard_id;
+    float preview_height = 0;
+    bool symbolic = false;
+};
+struct VisibleLauncherRow { std::size_t index; float y; };
+struct LauncherTab { std::string id, name, placeholder, color; float x, width; nlohmann::json info; std::string search_url; std::string icon; };
+struct LauncherState {
+    std::vector<LauncherTab> tabs;
+    std::vector<nlohmann::json> items;
+    std::size_t active = 0;
+    std::string placeholder = "Search...";
+    void load_tabs();
+    void reload_addons();
+    void switch_tab(int delta);
+    void select_tab(const std::string& id);
+    bool open = false;
+    bool mono_icons = false;
+    std::string icons_path;
+    std::string themed_icon(std::string_view token) const;
+    std::string search_symbolic() const;
+    std::string query, error, shader_path;
+    bool has_selection = false;
+    std::vector<LauncherRow> rows;
+    std::vector<vw::applications::Application> apps;
+    std::unordered_map<std::string, std::uint64_t> frequency;
+    std::size_t selected = 0, first = 0;
+    void toggle();
+    void close();
+    void search(const std::string& value);
+    void move(int delta);
+    void launch(const std::string& id);
+    void submit();
+    void refresh_rows();
+    std::vector<VisibleLauncherRow> visible_rows(float height) const;
+    void scroll(double delta, float height);
+    std::string search_icon() const {
+        if (active == 1) return "󰅍";
+        if (active < tabs.size() && !tabs[active].icon.empty()) return tabs[active].icon;
+        return "󰍉";
+    }
+    ClipboardPreviews previews;
+    ClipboardImage clipboard_preview(const LauncherRow& row) { return previews.get(row.clipboard_id); }
+    float row_height(std::size_t i) const { return rows[i].is_image ? rows[i].preview_height + 30.f : 48.f; }
+};
+struct LauncherActions {
+    LauncherState* state;
+    void search(const std::string& value) { state->search(value); }
+    void submit(const std::string&) { state->submit(); }
+    void launch(const std::string& id) { state->launch(id); }
+    void close() { state->close(); }
+    void tab(const std::string& id) { state->select_tab(id); }
+};
+}

@@ -1,0 +1,136 @@
+#version 450
+// Ported from the installed JES wallpaper shader.
+#define VW_USE_TIME
+#include <vw/shader.glsl>
+
+
+
+
+float roadPath(float z)
+{
+    return (sin(z * 0.008000000379979610443115234375) * 30.0) + (cos(z * 0.0030000000260770320892333984375) * 60.0);
+}
+
+float random(vec2 st)
+{
+    return fract(sin(dot(st, vec2(12.98980045318603515625, 78.233001708984375))) * 43758.546875);
+}
+
+float _noise(vec2 st)
+{
+    vec2 i = floor(st);
+    vec2 f = fract(st);
+    vec2 param = i;
+    float a = random(param);
+    vec2 param_1 = i + vec2(1.0, 0.0);
+    float b = random(param_1);
+    vec2 param_2 = i + vec2(0.0, 1.0);
+    float c = random(param_2);
+    vec2 param_3 = i + vec2(1.0);
+    float d = random(param_3);
+    vec2 u = (f * f) * (vec2(3.0) - (f * 2.0));
+    return (mix(a, b, u.x) + (((c - a) * u.y) * (1.0 - u.x))) + (((d - b) * u.x) * u.y);
+}
+
+float fbm(inout vec2 st)
+{
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++)
+    {
+        vec2 param = st;
+        v += (a * _noise(param));
+        st *= 2.0;
+        a *= 0.5;
+    }
+    return v;
+}
+
+float getWorldHeight(vec2 p)
+{
+    vec2 param = p * 0.008000000379979610443115234375;
+    float _162 = fbm(param);
+    float h = _162 * 18.0;
+    float param_1 = p.y;
+    float road = roadPath(param_1);
+    float distToRoad = abs(p.x - road);
+    float roadPlatform = smoothstep(0.0, 7.0, distToRoad);
+    vec2 param_2 = vec2(0.0, p.y * 0.008000000379979610443115234375);
+    float _186 = fbm(param_2);
+    float baseHeight = _186 * 12.0;
+    return mix(baseHeight, h, roadPlatform);
+}
+
+void main()
+{
+    ivec2 pixel;
+    vec2 local;
+    if (!vw_begin(pixel, local)) return;
+    vec2 qt_TexCoord0 = local / vw_size();
+    vec2 fragCoord = vec2(qt_TexCoord0.x, 1.0 - qt_TexCoord0.y) * vw_size();
+    vec2 uv = (fragCoord - (vw_size() * 0.5)) / vec2(min(vw_size().x, vw_size().y));
+    vec3 col = vec3(0.0);
+    float tVal = vw_param(0) * 18.0;
+    float param = tVal;
+    float camRoadX = roadPath(param);
+    vec2 param_1 = vec2(camRoadX, tVal);
+    vec3 ro = vec3(camRoadX, getWorldHeight(param_1) + 2.0, tVal);
+    vec3 rd = normalize(vec3(uv.x * 1.2000000476837158203125, uv.y, 1.0));
+    float param_2 = tVal + 10.0;
+    float lookAhead = roadPath(param_2);
+    rd.x += ((lookAhead - ro.x) * 0.00999999977648258209228515625);
+    float t = 0.100000001490116119384765625;
+    float maxDist = 2000.0;
+    vec3 pos = ro;
+    bool hit = false;
+    float height = 0.0;
+    for (int i = 0; i < 120; i++)
+    {
+        pos = ro + (rd * t);
+        vec2 param_3 = pos.xz;
+        height = getWorldHeight(param_3);
+        float diffY = pos.y - height;
+        if (diffY < 0.100000001490116119384765625)
+        {
+            hit = true;
+            break;
+        }
+        t += max(0.20000000298023223876953125, diffY * 0.5);
+        if (t > maxDist)
+        {
+            break;
+        }
+    }
+    if (hit)
+    {
+        vec2 eps = vec2(0.5, 0.0);
+        vec2 param_4 = pos.xz + eps;
+        float h1 = getWorldHeight(param_4);
+        vec2 param_5 = pos.xz + eps.yx;
+        float h2 = getWorldHeight(param_5);
+        vec3 normal = normalize(vec3(height - h1, eps.x, height - h2));
+        float param_6 = pos.z;
+        float road = roadPath(param_6);
+        float distToRoad = abs(pos.x - road);
+        vec3 groundColor = vec3(0.2199999988079071044921875, 0.449999988079071044921875, 0.20000000298023223876953125);
+        if (distToRoad < 2.2000000476837158203125)
+        {
+            groundColor = vec3(0.1500000059604644775390625);
+            if (abs(distToRoad) < 0.1500000059604644775390625)
+            {
+                groundColor = vec3(0.949999988079071044921875, 0.85000002384185791015625, 0.100000001490116119384765625);
+            }
+        }
+        else
+        {
+            if (distToRoad < 2.599999904632568359375)
+            {
+                groundColor = vec3(0.699999988079071044921875);
+            }
+        }
+        vec3 lightDir = vec3(0.40824830532073974609375, 0.8164966106414794921875, -0.40824830532073974609375);
+        float diff = max(dot(normal, lightDir), 0.300000011920928955078125);
+        col = groundColor * diff;
+    }
+    vw_blend(pixel, vw_premultiply(vec4(col, 1.0), 1.0));
+}

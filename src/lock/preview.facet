@@ -1,0 +1,192 @@
+let [ JES.spectralium as S ] in
+
+view LockPreview(model, actions, width, height, flash, failure, embedded) {
+    let edge = embedded ? 3.0 : 6.0
+    let sidebar = model.editing ? 192.0 : 0.0
+    let left = !embedded && model.editing ? sidebar + 5.0 : 0.0
+    let right = embedded && model.editing ? sidebar + 5.0 : 0.0
+    let cx = edge + left
+    let cy = embedded ? 31.0 : 35.0
+    let cw = width - cx - edge - right
+    let sx = embedded ? width - edge - sidebar : edge
+    let close_slot = embedded ? 0.0 : 76.0
+    let ch = height - cy - edge
+
+    S.Rectangle(width: width, height: height, color: embedded ? "transparent" : "bg1",
+        opacity: embedded ? 0.0 : 1.0, depth: 0) {
+        S.Text(text: model.editing ? "Настройка локскрина" : (model.aod ? "AOD · ПРЕВЬЮ" : "Локскрин · ПРЕВЬЮ"),
+            role: "caption", align: embedded ? "center" : "start",
+            width: embedded ? cw : width, place: { x: embedded ? cx : 12.0, y: 7 })
+        S.Button(id: "lock.edit", width: 108, height: 24, place: { x: width - 114 - close_slot, y: 5 },
+            on_click: () => model.toggle_editor()) {
+            S.Text(text: model.editing ? "Готово" : "Настроить", role: "caption")
+        }
+        if !embedded {
+            S.Button(id: "lock.close", width: 68, height: 24, place: { x: width - 76, y: 5 }, on_click: () => model.close()) {
+                S.Text(text: "Закрыть", role: "caption")
+            }
+        }
+
+        if model.editing && !model.aod && width >= 480 {
+            S.Button(id: "lock.test.pulse", width: 65, height: 24, place: { x: width - 255 - close_slot, y: 5 },
+                on_click: () => model.flash()) { S.Text(text: "Импульс", role: "caption") }
+            S.Button(id: "lock.test.error", width: 66, height: 24, place: { x: width - 184 - close_slot, y: 5 },
+                on_click: () => model.reject()) { S.Text(text: "Ошибка", role: "caption") }
+        }
+        if model.editing {
+            S.Rectangle(width: sidebar, height: ch, color: "bg2", opacity: 1.0, depth: 1, place: { x: sx, y: cy }) {
+                S.Button(id: "lock.mode", width: 180, height: 35, depth: 1, place: { x: 6, y: 6 },
+                    on_click: () => model.switch_mode()) {
+                    S.Text(text: model.aod ? "Режим: AOD ↻" : "Режим: Локскрин ↻", role: "caption")
+                }
+                S.Text(text: "МОДУЛИ", role: "caption", place: { x: 10, y: 48 })
+                for item in [0, 1, 2, 3] key item {
+                    S.Button(id: "lock.row." + item, width: item == 0 ? 180 : 145, height: 29,
+                        depth: 1, variant: model.selected == item ? (S.lightMode() ? "selection-accent-hover" : "ibasic") : "basic",
+                        color: model.selected == item && S.lightMode() ? "selection" : "",
+                        place: { x: 6, y: 70 + item * 33 }, on_click: () => model.select(item)) {
+                        S.Text(text: model.label(item), role: "caption",
+                            color: model.selected == item ? "selectionInk" : "font")
+                    }
+                    if item != 0 {
+                        S.Button(id: "lock.visible." + item, width: 31, height: 29, depth: 1,
+                            place: { x: 155, y: 70 + item * 33 }, on_click: () => model.toggle_module(item)) {
+                            S.Text(text: model.enabled(item) ? "✓" : "+", role: "caption")
+                        }
+                    }
+                }
+                S.Text(text: "МАСШТАБ · " + model.scale_label(), role: "caption", place: { x: 10, y: 206 })
+                S.Button(id: "lock.scale.down", width: 86, height: 29, place: { x: 6, y: 228 },
+                    on_click: () => model.resize(-0.1)) { S.Text(text: "−", role: "body") }
+                S.Button(id: "lock.scale.up", width: 86, height: 29, place: { x: 100, y: 228 },
+                    on_click: () => model.resize(0.1)) { S.Text(text: "+", role: "body") }
+                S.Button(id: "lock.grid", width: 66, height: 28, place: { x: 6, y: 264 },
+                    on_click: () => model.toggle_grid()) { S.Text(text: model.grid ? "Сетка ✓" : "Сетка", role: "caption") }
+                S.Button(id: "lock.snap", width: 110, height: 28, place: { x: 76, y: 264 },
+                    on_click: () => model.toggle_snap()) { S.Text(text: model.snap ? "Привязка ✓" : "Привязка", role: "caption") }
+                S.Button(id: "lock.cursor", width: 180, height: 24, place: { x: 6, y: 295 },
+                    on_click: () => model.toggle_cursor()) {
+                    S.Text(text: model.hide_cursor ? "Курсор: скрыт" : "Курсор: виден", role: "caption")
+                }
+                S.Button(id: "lock.aod.enabled", width: 180, height: 24, place: { x: 6, y: 323 },
+                    on_click: () => model.toggle_aod_enabled()) {
+                    S.Text(text: model.aod_enabled ? "AOD: включён" : "AOD: выключен", role: "caption")
+                }
+                if embedded && !model.aod {
+                    S.Button(id: "lock.background", width: 118, height: 29, place: { x: 6, y: 350 },
+                        on_click: () => actions.lock_choose_background()) {
+                        S.Text(text: model.background != "" ? "Сменить фон" : "Выбрать фон", role: "caption")
+                    }
+                    S.Button(id: "lock.bg.reset", width: 58, height: 29, place: { x: 128, y: 350 },
+                        on_click: () => model.reset_background()) { S.Text(text: "Чёрный", role: "caption") }
+                } else if model.aod {
+                    S.Text(text: "AOD · чёрный фон", role: "caption", place: { x: 10, y: 357 })
+                }
+                if model.error != "" {
+                    S.Text(text: model.error, width: 174, max_lines: 2, role: "caption",
+                        color: "dangerText", place: { x: 9, y: 386 })
+                }
+                S.Text(text: "ПРЕВЬЮ · БЕЗ БЛОКИРОВКИ", role: "caption", max_width: 179,
+                    place: { x: 9, y: ch - 24 })
+            }
+        }
+
+        S.Clip(width: cw, height: ch, radius: 8, place: { x: cx, y: cy }) {
+            S.Rectangle(width: cw, height: ch, color: "lockBlack", opacity: 1.0, radius: 0)
+            if model.image() != "" {
+                S.Image(path: model.image(), width: cw, height: ch, fit: "cover", radius: 0)
+                S.Rectangle(width: cw, height: ch, color: "lockBlack", opacity: 0.55, radius: 0)
+            }
+            if model.editing && model.video() != "" {
+                S.Text(text: "Видео выбрано · воспроизведение при блокировке",
+                    role: "caption", color: "lockWhite", max_width: cw - 16, max_lines: 2,
+                    place: { x: 8, y: ch - 44 })
+            }
+            if model.editing && model.grid {
+                for line in [1, 2, 3, 4, 5, 6, 7] key line {
+                    S.Rectangle(width: 1, height: ch, color: "lockQuiet", opacity: 0.25, radius: 0,
+                        place: { x: cw * line / 8, y: 0 })
+                }
+                for line in [1, 2, 3, 4, 5] key line {
+                    S.Rectangle(width: cw, height: 1, color: "lockQuiet", opacity: 0.25, radius: 0,
+                        place: { x: 0, y: ch * line / 6 })
+                }
+            }
+            for item in [0, 1, 2, 3] key item {
+                if model.enabled(item) {
+                    let bw = model.box_w(item, cw, ch)
+                    let bh = model.box_h(item, cw, ch)
+                    let px = model.box_x(item, cw, ch)
+                    let py = model.box_y(item, cw, ch)
+                    let font = model.text_size(item, cw, ch)
+                    let reserved = item == 0 && !model.aod ? model.feedback_height() : 0.0
+                    let body = bh - reserved
+                    let selected = model.selected == item
+                    S.Rectangle(width: bw, height: bh, color: model.editing && selected ? "lockTile" : "transparent",
+                        opacity: model.editing && selected ? 0.50 : 0, radius: 7, place: { x: px, y: py }) {
+                        if model.editing {
+                            let line = selected ? 2.0 : 1.0
+                            let ink = selected ? "lockWhite" : "lockQuiet"
+                            let alpha = selected ? 0.87 : 0.53
+                            S.Rectangle(width: bw, height: line, color: ink, opacity: alpha, radius: 0,
+                                place: { x: 0, y: 0 })
+                            S.Rectangle(width: bw, height: line, color: ink, opacity: alpha, radius: 0,
+                                place: { x: 0, y: bh - line })
+                            S.Rectangle(width: line, height: bh - 2 * line, color: ink, opacity: alpha, radius: 0,
+                                place: { x: 0, y: line })
+                            S.Rectangle(width: line, height: bh - 2 * line, color: ink, opacity: alpha, radius: 0,
+                                place: { x: bw - line, y: line })
+                        }
+                        S.Text(text: item == 0 ? model.clock : item == 1 ? model.date : item == 2 ? model.weather : model.track,
+                            size: font, align: "center", width: bw, max_lines: 1,
+                            color: model.aod ? "lockQuiet" : "lockWhite",
+                            place: { x: 0, y: item == 3 && model.artist != "" ? bh * 0.10 : (body - font) / 2 })
+                        if item == 3 && model.artist != "" {
+                            S.Text(text: model.artist, size: font * 0.73, width: bw, max_lines: 1,
+                                align: "center", color: "lockQuiet", place: { x: 0, y: bh * 0.58 })
+                        }
+                        if item == 0 && !model.aod {
+                            if model.editing {
+                                S.Rectangle(width: bw, height: reserved - 2, color: "lockTile", opacity: 0.70,
+                                    radius: 5, place: { x: 0, y: body })
+                            }
+                            if failure > 0 {
+                                let strip = bw * (0.36 + 0.054 * failure)
+                                S.Rectangle(width: strip, height: 6, color: "dangerBg", opacity: failure,
+                                    radius: 3, place: { x: (bw - strip) / 2, y: body + 3 })
+                                S.Text(text: "Неверный пароль · демо", align: "center", width: bw, size: 12,
+                                    color: "lockWhite", place: { x: 0, y: body + 13 })
+                            } else if flash > 0 {
+                                S.Rectangle(width: bw * 0.36, height: 6, color: "accent", opacity: flash,
+                                    radius: 3, place: { x: bw * 0.32, y: body + 3 })
+                            } else if model.editing {
+                                S.Text(text: "Зона ввода и ошибки", align: "center", width: bw, size: 11,
+                                    color: "lockQuiet", place: { x: 0, y: body + 10 })
+                            }
+                        }
+                        if model.editing {
+                            S.Rectangle(width: bw, height: bh, color: "transparent", radius: 0,
+                                place: { x: 0, y: 0 },
+                                on_drag_start: (event) => model.start_drag(item, cw, ch),
+                                on_drag: (event) => model.drag(item, event.dx, event.dy, cw, ch),
+                                on_drag_end: (event) => model.end_drag())
+                            let gripW = bw < 28.0 ? bw : 28.0
+                            let gripH = body < 28.0 ? body : 28.0
+                            if gripW >= 16.0 && gripH >= 16.0 {
+                                S.Rectangle(width: 11, height: 2, color: "lockWhite", opacity: 0.95, radius: 0,
+                                    place: { x: bw - 15, y: 4 })
+                                S.Rectangle(width: 2, height: 9, color: "lockWhite", opacity: 0.95, radius: 0,
+                                    place: { x: bw - 6, y: 6 })
+                                S.Rectangle(width: gripW, height: gripH, color: "transparent", radius: 0,
+                                    place: { x: bw - gripW, y: 0 },
+                                    on_drag_start: (event) => model.start_resize(item, cw, ch),
+                                    on_drag: (event) => model.drag_resize(item, event.dx, event.dy, cw, ch),
+                                    on_drag_end: (event) => model.end_resize(event.cancelled))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+include "minimap/view.hpp"
+let [ JES.spectralium as S ] in
+
+view MiniMap(model, width, height, interactive) {
+    cpp { return JES::MiniMapPanel(ui, model, width, height, interactive); }
+}

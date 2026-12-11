@@ -1,0 +1,53 @@
+#version 450
+// Ported from the installed JES wallpaper shader.
+#define VW_USE_TIME
+#include <vw/shader.glsl>
+
+
+
+
+
+float hash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.09999847412109375, 311.70001220703125))) * 43758.546875);
+}
+
+float _noise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = (f * f) * (vec2(3.0) - (f * 2.0));
+    vec2 param = i;
+    float a = hash(param);
+    vec2 param_1 = i + vec2(1.0, 0.0);
+    float b = hash(param_1);
+    vec2 param_2 = i + vec2(0.0, 1.0);
+    float c = hash(param_2);
+    vec2 param_3 = i + vec2(1.0);
+    float d = hash(param_3);
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+void main()
+{
+    ivec2 pixel;
+    vec2 local;
+    if (!vw_begin(pixel, local)) return;
+    vec2 qt_TexCoord0 = local / vw_size();
+    vec2 uv = qt_TexCoord0;
+    float t = vw_param(0) * 0.02999999932944774627685546875;
+    vec2 param = (uv * 3.0) + vec2(t, t * 0.699999988079071044921875);
+    float n1 = _noise(param);
+    vec2 param_1 = (uv * 5.0) - vec2(t * 0.800000011920928955078125, t * 1.2000000476837158203125);
+    float n2 = _noise(param_1);
+    vec2 param_2 = (uv * 8.0) + vec2(t * 1.5, -t);
+    float n3 = _noise(param_2);
+    float n = ((n1 * 0.60000002384185791015625) + (n2 * 0.300000011920928955078125)) + (n3 * 0.100000001490116119384765625);
+    n = (n * 0.800000011920928955078125) + 0.20000000298023223876953125;
+    float hueShift = vw_param(0) * 0.0199999995529651641845703125;
+    vec3 col = vec3(0.5) + (cos((vec3(n + hueShift) + vec3(0.0, 0.3300000131130218505859375, 0.670000016689300537109375)) * 6.28318023681640625) * 0.5);
+    vec2 vig = (uv * 2.0) - vec2(1.0);
+    float vignette = 1.0 - (dot(vig, vig) * 0.449999988079071044921875);
+    col *= vignette;
+    vw_blend(pixel, vw_premultiply(vec4(col, 1.0), 1.0));
+}

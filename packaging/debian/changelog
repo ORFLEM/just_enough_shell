@@ -1,0 +1,5 @@
+jes-shell (0.1.0-1) unstable; urgency=medium
+
+  * Package the native VW/Facet rolling-release tree.
+
+ -- JES maintainers <zenkinzahar@gmail.com>  Fri, 11 Dec 2026 00:00:00 +0000

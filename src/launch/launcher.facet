@@ -1,0 +1,85 @@
+let [ JES.spectralium as S, vw.layout as layout ] in
+
+view Launcher(state, actions) {
+    let light = S.lightMode()
+    let leftWidth = 480.0
+    let tabInset = S.margins()
+    let tabGap = S.spacing()
+    let tabPanelWidth = leftWidth - 2 * tabInset
+    let tabPanelHeight = 36.0
+    let tabCount = state.tabs.length
+    let tabWidth = tabCount > 0 ? (tabPanelWidth - 2 * tabInset - (tabCount - 1) * tabGap) / tabCount : 0.0
+    let tabHeight = tabPanelHeight - 2 * tabInset
+    S.Rectangle(width: 1000, height: 513, color: "bg1", type: 1, depth: 0) {
+        S.Shader(path: state.shader_path, width: leftWidth, height: 513, depth: 0, place: { x: 0, y: 0 })
+        S.Rectangle(width: tabPanelWidth, height: 52, color: "bg1", depth: 1, place: { x: tabInset, y: tabInset }) {
+            let searchSymbolic = state.search_symbolic()
+            if searchSymbolic != "" {
+                S.Image(path: searchSymbolic, width: 18, height: 18, fit: "contain", radius: 0,
+                    tint_role: "font", place: { x: 9, y: 16 })
+            } else {
+                S.Text(text: state.search_icon(), role: "body", icon_font: true, color: "font", place: { x: 10, y: 16 })
+            }
+            S.Input(id: "jes.launch.query", text: state.query, placeholder: state.placeholder, width: tabPanelWidth - 36 - 2 * tabInset, height: 46, flat: true, autofocus: true, depth: 1, place: { x: 36, y: 3 }, on_text_changed: actions.search, on_submit: actions.submit)
+        }
+        S.Rectangle(width: tabPanelWidth, height: tabPanelHeight, color: "bg1", depth: 1, place: { x: tabInset, y: 513 - tabPanelHeight - tabInset }) {
+            S.Row(spacing: tabGap, height: tabHeight, place: { x: tabInset, y: tabInset }) {
+                for tab in state.tabs key tab.id {
+                    S.Rectangle(width: tabWidth, type: 1, height: tabHeight, color: tab.color == "accent" ? "selection" : tab.color, depth: 2, place: { x: 0, y: 0 }) {
+                        S.Button(id: tab.id, variant: !light && tab.color == "accent" ? "itransparent" : "transparent", width: tabWidth, height: tabHeight, place: { x: 0, y: 0 }, on_click: () => actions.tab(tab.id)) {
+                            S.Text(text: tab.name, role: "caption", color: tab.color == "accent" ? "selectionInk" : "font")
+                        }
+                    }
+                }
+            }
+        }
+        S.Clip(width: 514, height: 507, depth: 1, place: { x: 483, y: 3 }) {
+            S.Rectangle(width: 514, height: 507, color: "transparent", on_scroll: (event) => state.scroll(event.delta, 507)) {
+                for visible in state.visible_rows(507) key visible.index {
+                let app = state.rows[visible.index]
+                let rowHeight = state.row_height(visible.index)
+                S.Rectangle(width: 514, height: rowHeight, color: "bg2", depth: 1, place: { x: 0, y: visible.y }) {
+                    if app.color == "accent" {
+                        S.Rectangle(width: 510, height: rowHeight - 4, color: "selection", depth: 1.2, place: { x: 2, y: 2 })
+                    }
+                    if light {
+                        S.Button(id: app.id, variant: app.color == "accent" ? "launcher-selection-hover" : "launcher-hover", depth: 1, width: 514, height: rowHeight, place: { x: 0, y: 0 }, on_click: () => actions.launch(app.id)) { S.Text(text: "") }
+                    }
+                    if app.is_image {
+                        let thumb = state.clipboard_preview(app)
+                        if thumb.ready {
+                            let scale = thumb.height > app.preview_height ? app.preview_height / thumb.height : 1
+                            let imageWidth = thumb.width * scale
+                            let imageHeight = thumb.height * scale
+                            // Theme mix goes from 52% to 65% (+25% relative).
+                            S.PickerImage(bitmap: thumb.blur, width: 498, height: app.preview_height, opacity: 0.35,
+                                radius: S.rad(2), place: { x: 8, y: 8 })
+                            S.PickerImage(bitmap: thumb.bitmap, width: imageWidth, height: imageHeight, radius: S.rad(2),
+                                place: { x: 8 + (498 - imageWidth) / 2, y: 8 + (app.preview_height - imageHeight) / 2 })
+                        } else {
+                            S.Rectangle(width: 498, height: app.preview_height, radius: S.rad(2), color: "backgroundAlt2", opacity: 0.45, place: { x: 8, y: 8 })
+                        }
+                    } else if app.symbolic {
+                        S.Image(path: app.icon, width: 24, height: 24, fit: "contain", radius: 0,
+                            tint_role: app.color == "accent" ? "selectionInk" : "accent", place: { x: 12, y: 12 })
+                    } else if app.icon != "" {
+                        S.Image(path: app.icon, width: 32, height: 32, fit: "contain", place: { x: 8, y: 8 })
+                    } else {
+                        S.Text(text: "󰀻", role: "body", place: { x: 12, y: 14 })
+                    }
+                    S.Text(text: app.name, role: "body", color: app.color == "accent" ? "selectionInk" : "font", place: { x: app.is_image ? 8 : 55, y: app.is_image ? app.preview_height + 8 : 14 })
+                    if !light {
+                        S.Button(id: app.id, variant: app.color == "accent" ? "itransparent" : "transparent", depth: 1, width: 514, height: rowHeight, place: { x: 0, y: 0 }, on_click: () => actions.launch(app.id)) { S.Text(text: "") }
+                    }
+                    if app.color == "accent" {
+                        S.Rectangle(width: 3, height: 22, color: light ? "accent" : "selectionInk",
+                            opacity: 1.0, radius: 1, place: { x: 4, y: 13 })
+                    }
+                }
+            }
+            }
+            if state.rows.length == 0 { S.Text(text: "No matches", place: { x: 16, y: 16 }) }
+        }
+        if state.error != "" { S.Text(text: state.error, color: "dangerText", place: { x: 16, y: 440 }) }
+    }
+}

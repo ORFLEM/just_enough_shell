@@ -1,0 +1,9 @@
+let [ vw.ui as ui ] in
+
+view BtimeDate(text, ink) {
+    ui.Text(text: text, font: "Faux Hanamin", size: 35, weight: black, color: ink)
+}
+
+view BtimeWeekday(text, ink) {
+    ui.Text(text: text, font: "Faux Hanamin", size: 70, weight: black, color: ink)
+}

@@ -1,0 +1,88 @@
+#version 450
+#define VW_USE_TIME
+#define VW_USE_DATA
+#include <vw/shader.glsl>
+#pragma jes var float patternScale = 3.2
+#pragma jes var float evolutionSpeed = 0.004
+#pragma jes var vec4 accent
+#pragma jes var vec4 dark
+#pragma jes var vec4 mid
+
+
+// Количество контурных линий
+#define CONTOUR_DENSITY 35.0
+// Толщина линий
+#define LINE_THICKNESS 0.027
+// Количество октав шума
+#define NOISE_OCTAVES 2
+
+vec2 hash2(vec2 p) {
+    ivec2 q = ivec2(ivec2(p));
+    q *= ivec2(1597334673u, 3812015801u);
+    q = (q.x ^ q.y) * ivec2(1597334673u, 3812015801u);
+    return vec2(q) * (1.0/float(0xffffffffu)) * 2.0 - 1.0;
+}
+
+float perlin2D(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+
+    vec2 ga = hash2(i + vec2(0.0, 0.0));
+    vec2 gb = hash2(i + vec2(1.0, 0.0));
+    vec2 gc = hash2(i + vec2(0.0, 1.0));
+    vec2 gd = hash2(i + vec2(1.0, 1.0));
+
+    float va = dot(ga, f - vec2(0.0, 0.0));
+    float vb = dot(gb, f - vec2(1.0, 0.0));
+    float vc = dot(gc, f - vec2(0.0, 1.0));
+    float vd = dot(gd, f - vec2(1.0, 1.0));
+
+    return mix(mix(va, vb, u.x),
+               mix(vc, vd, u.x), u.y) * 0.5 + 0.5;
+}
+
+float perlin4D(vec2 p, float w) {
+    float n1 = perlin2D(p + vec2(w * 100.0, w * 73.0));
+    float n2 = perlin2D(p + vec2(-w * 89.0, w * 137.0));
+    float blend = fract(w);
+    blend = blend * blend * (3.0 - 2.0 * blend);
+    return mix(n1, n2, blend);
+}
+
+float fbm4D(vec2 p, float w) {
+    float value = 0.0;
+    float amplitude = 0.5;
+    float frequency = 1.0;
+    for (int i = 0; i < NOISE_OCTAVES; i++) {
+        value += amplitude * perlin4D(p * frequency, w);
+        frequency *= 2.0;
+        amplitude *= 0.5;
+    }
+    return value;
+}
+
+void main() {
+    ivec2 pixel; vec2 local;
+    if (!vw_begin(pixel, local)) return;
+    vec2 resolution = vw_size();
+    float time = vw_param(0);
+    vec2 uv = (local / resolution);
+    uv.x *= resolution.x / resolution.y;
+
+    float w = time * evolutionSpeed;
+    vec2 p = uv * patternScale;
+    float n = fbm4D(p, w);
+
+    float contour_value = fract(n * CONTOUR_DENSITY);
+    float line = step(contour_value, LINE_THICKNESS) + step(1.0 - LINE_THICKNESS, contour_value);
+    line = clamp(line, 0.0, 1.0);
+
+    // фон — dark, линии — accent с примесью mid
+    vec3 bg = dark.rgb;
+    vec3 fg = mix(mid.rgb, accent.rgb, 0.6);
+    vec3 color = mix(bg, fg, line);
+
+    float d = vw_rounded_box(local - resolution * 0.5, resolution * 0.5, vw_radius());
+    vw_blend(pixel, vw_premultiply(vec4(color, 1.0), vw_coverage(d)));
+}

@@ -1,0 +1,18 @@
+Source: jes-shell
+Section: x11
+Priority: optional
+Maintainer: JES maintainers <zenkinzahar@gmail.com>
+Build-Depends: debhelper-compat (= 13), cmake, g++, ninja-build, pkg-config,
+ golang-go (>= 2:1.25~), glslc, nlohmann-json3-dev, libtomlplusplus-dev, libvw-dev
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/ORFLEM/just_enough_shell
+
+Package: jes-shell
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}, bash, cava, dbus, ffmpeg, glslc,
+ jq, pulseaudio-utils, python3, unzip, wl-clipboard, zip
+Recommends: bluez, brightnessctl, ddcutil, grim, network-manager
+Description: Just Enough Shell for Wayland using native VW/Facet
+ A desktop shell for wlroots-style and other compatible Wayland compositors.
+ The package contains the native shell, palette indexer and built assets.

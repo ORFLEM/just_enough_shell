@@ -2,6 +2,82 @@
 
 ## c = completed; n = not completed; i = in progress; p = planned.
 
+### 12.12.2026
+**[c]** Move application sources under `src/`  
+**[c]** Use one CMake build and install list for Nix, Arch, Fedora, ALT and Debian/Ubuntu  
+**[c]** Build the six Go helpers from vendored sources  
+**[c]** Switch JES Plugin API to `1.0.0`; reject older and unversioned plugins  
+**[c]** Keep `.jes.pb` packaging and add a Facet plugin scaffold  
+**[c]** Add separate light and dark templates for Foot, Zellij, Kakoune, btop, Helix and Cava  
+**[c]** Keep a Zenburn-like ANSI palette in Foot; darken ANSI text colors in Light  
+**[c]** Use `bg2` for Kakoune line numbers in both modes and reload the active editor theme  
+**[c]** Add `templates.toml` for Spectralium output files and per-app `after_load` commands  
+**[c]** Port the remaining Matugen templates (20 outputs in the private test setup)  
+**[c]** Sync GTK Light/Dark and publish matching Qtct/Kvantum palettes  
+**[c]** Add General / Anime collections and remember the selected collection  
+**[c]** Restore `/d` for directory search  
+**[c]** Add `/th` theme search, keyboard navigation and readable aliases such as `mono +`  
+**[c]** Keep picker search text when switching between General and Anime  
+**[c]** Add theme index generation without a catalog; hide metadata-only controls if the catalog is missing  
+**[c]** Rework Wallpaper Picker: controls in a sidebar, wide search, three visible rows  
+**[c]** Use the same `spacing` between picker cards on both axes; fix preview clipping and nested radii  
+**[c]** Allow dragging the scrollbar thumb from a click anywhere on its track  
+**[c]** Align Jwindow tab depth with the bar  
+**[c]** Add video theme and metadata records to the wallpaper catalog; verify `/t` and `/a`  
+**[c]** Add Duo and Foggy Mono for video with one first-frame classifier for the palette and `/th`  
+**[c]** Test Spectralium Engine `v1.0 beta` in the rolling-release JES build  
+**[c]** Archive the last Quickshell tree on [`old-quickshell-jes`](https://github.com/ORFLEM/just_enough_shell/tree/old-quickshell-jes) on GitHub and GitLab  
+
+### 11.12.2026
+**[c]** Add Catalog / A–Z views to Wallpaper Picker; keep private entries out of the public fallback  
+**[c]** Complete still wallpaper catalog for local testing, including tags and descriptions  
+**[c]** Reduce the picker’s in-memory preview retention  
+**[c]** Strengthen the tint on blurred launcher image previews  
+**[c]** Reduce video wallpaper stalls: tune FFmpeg buffering and VAAPI frame pacing  
+**[c]** Use Lucide outline icons in the launcher with accent tint; keep original colored app icons  
+**[c]** Use `app_id` instead of the changing active window title in the niri adapter  
+**[c]** Add output crop, bar and Jwindow reference zones to the automatic Duo path in Spectralium `v0.9 RC2`  
+**[c]** Add Foggy Mono and tune its accent and selection in Spectralium `v0.9 RC3`  
+**[c]** Limit the decoded-image cache by retained bytes in [VW PR #3](https://github.com/binarylinuxx/vw/pull/3)  
+**[c]** Make the local JES restart shortcut keep the active test build  
+**[c]** Integrate native app templates in Spectralium Engine `v1.0 alpha` (private test)  
+**[c]** Connect Foot, Zellij and Kakoune to the native palette  
+**[c]** Add Foot theme hot-load for open terminal windows  
+
+### 10.12.2026
+**[c]** Load active Facet plugins from their folders instead of hard-coding Plugin Center tiles  
+**[c]** Restore animated Plugin Center positioning and use `wtw` against the bar  
+**[c]** Bring back the Bonsai Chat / Watch group as an external Facet plugin in Jwindow  
+**[c]** Remember open widgets and the active Jwindow page across restarts  
+**[c]** Fix Light picker hover painting over the preview image  
+**[c]** Add Spectralium / Matugen selection to Wallpaper Picker  
+**[c]** Improve Dark Vibrant selection in Spectralium `v0.5`  
+**[c]** Detect small color accents more reliably in Spectralium `v0.6`  
+**[c]** Add automatic Duo, Mono + and the alternative accent control in Spectralium `v0.7`  
+**[c]** Add recursive roots for static and video wallpapers and keep the two lists separate  
+**[c]** Tone down the Dark Classic surfaces and distinguish Light Vibrant hover from selection in Spectralium `v0.8`  
+**[c]** Use a side indicator for the active launcher row in Dark  
+**[c]** Rework the surface layers of Jwindow and the picker header  
+**[c]** Smooth the transition from Color to automatic Duo in Spectralium `v0.9 RC1`  
+
+### 09.12.2026
+**[c]** Port the bar, launcher, media player, notifications, screen picker and volume/brightness popups to VW / Facet  
+**[c]** Add Classic / Vibrant and Auto / Light / Dark switches to Wallpaper Picker  
+**[c]** Fix hover layers in the picker and player; use dynamic foreground colors in Light  
+**[c]** Add smooth palette transitions  
+**[c]** Restore Jwindow and About System in VW  
+**[c]** Port Btime with its original font and theme accent  
+**[c]** Port Bonsai Chat message cards, expandable calls and auto-growing input with clipboard shortcuts  
+**[c]** Port MiniMap controls, waypoints and expansion; use `wtw` between it and the bar  
+**[c]** Port Plugin Center and test runtime Facet loading  
+**[c]** Test the separate Wayland lockscreen build and its preview in an isolated session  
+
+# QS swapped on VW
+
+### 02.12.2026
+**[c]** Merge Arch packaging fixes in the last Quickshell tree ([`f0e5ca4`](https://github.com/ORFLEM/just_enough_shell/commit/f0e5ca480aa930df80e1366a721243dc29766535))
+
+
 ### 20.10.2026
 **[c]** Module `CoreAura` for PC state control (kernel errors, service crashes, load monitoring)
 

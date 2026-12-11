@@ -1,85 +1,77 @@
-# Architektur und modulare Struktur von *JES*
+# *JES*-Architektur und Modulstruktur
 
 ## Architekturprinzipien
-- **Trennung von UI und Logik**: QML (Quickshell) ist nur für Rendering und Eingabe verantwortlich. Die gesamte Datenverarbeitung, das IPC-Parsing und Systemaufrufe sind in separate Module ausgelagert.
-- **Zweckbasierte Modularität**: Jede UI-Komponente (Bar, Launcher, Benachrichtigungen usw.) ist in einem eigenen Ordner isoliert. Minimale gegenseitige Abhängigkeiten.
-- **Ereignisgesteuertes Modell (subscribe)**: Statt Polling in Bash-Schleifen werden langlebige Verbindungen über Go-Binaries verwendet, die auf Ereignisse von WM/MPD/System subscribieren.
-- **Stabile Shell-Schicht**: Skripte sind in POSIX sh/bash geschrieben. Keine Abhängigkeit von fish/zsh-Runtime, Plugins oder interaktiven Features.
-- **Dynamisches Theme**: `base16.json` verwendet die Zenburn-Palette. `colors.json` ist für Verlaufshintergründe, Text- und Akzentfarben verantwortlich; alles wird dank `matugen` aus dem Hintergrundbild extrahiert.
+- **Trennung von UI und Logik**: Facet beschreibt Darstellung und Eingabe. Native C++-Controller verwalten Modulzustand, IPC und Systemintegration.
+- **Zweckorientierte Modularität**: Jede UI-Komponente (Leiste, Launcher, Benachrichtigungen usw.) liegt in einem eigenen Ordner mit möglichst wenigen Querverbindungen.
+- **Ereignisorientiertes Modell (subscribe)**: Langlebige Abonnements für Ereignisse des WM und des Systems sind wiederholten Prozessstarts vorzuziehen.
+- **Stabile Shell-Schicht**: Die Skripte nutzen POSIX sh/Bash und benötigen weder fish/zsh noch deren Plugins oder interaktive Funktionen.
+- **Dynamisches Theme**: Spectralium gewinnt Farben aus dem Hintergrundbild und stellt semantische Farbrollen bereit. Externe Programme nutzen [Vorlagen und Hooks](./spectralium_deu.md#templates).
 
-## -- Projektbaum und Zweck der Module --:
-```
-./quickshell/
-├── shell.qml                 # Quickshell-Einstiegspunkt. Registriert und positioniert Module.
-├── bar/                      # Leiste.
-│   ├── components/           # Panel-Popups + Workspace-Schaltflächen.
-│   └── images/               # Statische Icons, Assets.
-├── launcher/                 # Anwendungsstarter: Suche, Kategorien, Hintergrund-Shader, Go-Backend.
-├── wallpaper/                # Auswahl und Rendering von Hintergrundbildern: Vorschau, Anwendung, TOML-Config, Rendering.
-├── notifications/            # Benachrichtigungs-Daemon.
-├── popSysInf/                # Popup mit Systeminformationen (Helligkeit, Lautstärke).
-├── power/                    # Sitzungsmenü: Herunterfahren, Neustart, Standby, Abmelden, Sperren.
-├── helpers/                  # QML-Helfer.
-├── screenpicker/             # Screenshot-Tool.
-├── lockScreen/               # Sperrbildschirm.
-├── CoreAura/                 # Peripheres Benachrichtigungssystem für den Benutzer über Systemfehler oder dessen Zustand.
-└── scripts/                  # Logik-Kern: kompilierte Go-Binaries + Bash-Skripte.
+## -- Projektbaum und Aufgaben der Module --:
+```text
+./
+├── src/
+│   ├── main.cpp, vars.*       # JES / VW
+│   ├── jes-cli, jes-ipc.cpp   # CLI / IPC
+│   ├── bar/, launch/          # Bar, WM, Launcher, Clipboard
+│   ├── wallpaper/, shaders/   # Wallpaper picker, video, shaders
+│   ├── notifications/, osd/   # Notifications and on-screen indicators
+│   ├── jwindow/, power/       # Jwindow and session menu
+│   ├── minimap/, btime/       # Workspace map and time widgets
+│   ├── screenpicker/, lock/   # Capture selection and lock UI
+│   ├── roundCorners/, utils/  # Shared UI utilities
+│   ├── jes_lib/, CoreAura/    # Shared widgets, Spectralium, system notices
+│   ├── scripts/               # Service and compositor scripts
+│   └── helpers/go/            # Vendored Go helpers
+├── packaging/                # Nix-independent distro package recipes
+├── documentation/            # User and developer guides
+├── CMakeLists.txt            # Shared configure/build/install entry
+├── flake.nix, flake.lock     # Nix
+├── LICENSE
+└── README.md
 ```
 
 ## -- Datenfluss und IPC --:
-1. **Initialisierung**: `shell.qml` startet das Modul. Jedes Modul ruft beim Start das entsprechende Skript aus `scripts/` auf.
-2. **Datenerfassung**:
-   - Go-Binaries (`music`, `Cava-internal`, `cal`) übernehmen Logik mit großen Datenmengen, die verarbeitet werden müssen.
-   - Bash-Skripte (`brightness.sh`, `vol.sh`, `workspace-*.sh`, ...) sind die Hauptlogik, gemacht für Systemportabilität und Lesbarkeit.
-3. **Lieferung an die UI**: Daten werden über `stdout` übertragen (JSON, oder für visuelle Programme einfach eine Zeichenkette wie bei cava) → in QML über `JsonListen`/`JsonPoll` geparst → aktualisieren Widget-Eigenschaften.
-4. **Rückmeldung**: Benutzeraktionen (Klick, Hotkey) → Aufruf von Skript/Binary → Befehl an WM/MPD/PipeWire → Ereignis aktualisiert die UI.
+1. **Initialisierung**: `src/main.cpp` lädt die Konfiguration, startet Controller und verbindet Facet-Ansichten mit C++-Komponenten.
+2. **Datenerfassung**: Die Controller lesen System- und Compositor-Daten. Hilfsprozesse liefern bei Bedarf Text oder JSON über stdout.
+3. **Übergabe an die UI**: Native Controller aktualisieren ihren Zustand. VW zeichnet die betroffenen Ansichten neu.
+4. **Rückkopplung**: Klicks und Befehle wie `jes-cli toggleLauncher` erreichen den zuständigen Controller, der die Aktion ausführt.
 
 ## -- Stack und Optimierung --:
 | Schicht | Technologie | Rolle |
 |------|------------|------|
-| WM | swayfx, DriftWM, Hyprland, Niri | Tiling, Effekte, IPC |
-| UI | Quickshell (Qt Quick / QML) | Rendering, Animationen, Eingabe |
-| Backend | Go 1.21+ | Logik, die große Datenmengen verarbeitet |
-| Shell | Bash 5.x / POSIX sh | Hauptlogik |
-| Theme | base16 + matugen | Statische Palette + dynamisches Theme |
-| Audio | PipeWire (pamixer & pactl) + JES music service | Lautstärkeanzeige, Backend der Audioeinstellungen, MPRIS |
+| WM | Wayland; Adapter für Sway/SwayFX, DriftWM, Hyprland, Niri und ZWWM | Tiling, Effekte, Compositor-IPC |
+| UI | VW (Vulkan) + Facet | Darstellung, Animationen, Eingabe |
+| Backend | C++ und Hilfsprogramme | Modulzustand und Datenverarbeitung |
+| Shell | POSIX sh / Bash | Hilfsskripte und CLI |
+| Theme | Spectralium | Farbrollen aus dem Hintergrundbild und externe Vorlagen |
+| Audio | PipeWire (pamixer & pactl) + JES-Musikdienst | Lautstärke, Audioeinstellungen, MPRIS |
 
-**Metriken**: CPU im Leerlauf ~1-2% & ~450 MB RAM. Binaries sind statisch gelinkt, Logikgröße ~3,5-4,5 MB.
+Die CPU- und RAM-Werte der Quickshell-Anleitung sind historische Messwerte, keine VW-Messungen.
 
 ## -- WM-Kompatibilitätsschicht --:
-Die Tiling-Abstraktion ist über drei Skriptpaare und eine Datei zur Anbindung an shell.qml realisiert:
-- `active_window-{sway,hypr,niri,driftwm,zwwm}.sh`
-- `kb_layout-{sway,hypr,niri,driftwm,zwwm}.sh`
-- `workspace-{sway,hypr,niri,zwwm}.sh`
-- `camera-{driftwm,zwwm}.sh`
-- `{Sway,Hypr,niri,Drift,ZWWM}Bar.qml` im Unterordner quickshell/bar/
-
-Quickshell erkennt den aktuellen WM über `$XDG_CURRENT_DESKTOP` und routet Aufrufe zum passenden Skript. Für ein Portieren auf einen neuen Tiling-WM genügt es, die Ausgabe im gleichen JSON-Format zu implementieren und ein Mapping hinzuzufügen.
+JES läuft innerhalb eines vorhandenen Wayland-Compositors. Das Profil bindet nur WM-spezifische Daten und Aktionen an. `[settings].wm = "auto"` verwendet den ersten eingebauten Treffer aus dem durch Doppelpunkte getrennten `$XDG_CURRENT_DESKTOP` (unabhängig von Groß-/Kleinschreibung), sonst Sway. Gib eingebaute Namen klein und externe Schlüssel exakt an; ein unbekannter expliziter Name startet keinen WM-Strom. `wm_type` ändert die Bar-Anzeige, nicht das IPC. Der [Leitfaden für WM-Adapter](./wm_deu.md) beschreibt eingebaute Daten/Aktionen, das native DriftWM-Abonnement und das separate externe Register für API v1.0.0.
 
 ## -- Erweiterung --:
-1. **Neues Widget**: Ordner `widget_name/` anlegen → QML-Komponente + Backend (Go/sh) → in `shell.qml` registrieren.
-2. **Theme wechseln**: `matugen`-Config bearbeiten (man kann auch `base16.json` umschreiben, aber es beeinflusst den visuellen Teil von *JES* kaum) → Palette neu generieren.
-3. **WM hinzufügen**: IPC-Parser nach der Ausgabespezifikation bestehender Skripte implementieren → ins Routing aufnehmen.
-4. **Optimierung**: Polling-Skript durch Go-Binary mit `subscribe` ersetzen → Aufruf in QML aktualisieren.
+1. **Neues Widget**: Native Logik und eine Facet-Ansicht im Modulordner anlegen und im Host einbinden. Kacheln im Plugin-Center und Jwindow-Tabs lassen sich ohne Neubau von JES laden.
+2. **Theme ändern**: Engine/Profil in der Hintergrundauswahl wählen; siehe [Spectralium](./spectralium_deu.md). Programmspezifische Formatierung gehört in die Vorlagen.
+3. **WM hinzufügen**: Das Compositor-IPC abonnieren, einen JSON-Strom bereitstellen und ein Profil deklarieren; siehe unten.
+4. **Optimierung**: Zustandsänderungen oder dauerhafte Abonnements statt Polling verwenden; nur betroffene Ansichten neu zeichnen.
 
 ## -- Sonstiges --:
-- UI-Schicht (QML): **BSD 3-Clause Licence**
-- Skripte und Binaries: **BSD 3-Clause Licence**
-- Persistente Ausgabe von Skripten/Binaries wird zur Performanceverbesserung bevorzugt
-- Assets (Shader, Go-Quellen, leere Skript-Stubs und eine QML-Stub-Datei zum Anbinden eines anderen Tiling-WMs): siehe `for-quickshell/`
+- Quellcode und Skripte stehen unter der [BSD 3-Clause License](../LICENSE).
+- Dauerhafte Ausgabe aus Skripten und Programmen ist für die Leistung vorzuziehen.
+- [Vollständige Quickshell-Architekturreferenz](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/structure_deu.md): QML, `JsonListen`/`JsonPoll`, Go-Hilfsprogramme, Matugen/base16 und frühere Messwerte.
 
 ## -- Plugins --:
 ### Installation
-```
-1. ~/.config/JES/ öffnen
-2. Plugin-Ordner hineinkopieren
-3. config.toml öffnen
-4. diese Zeilen eintragen:
-   [[plugin]]
-   name = "plugin name" # data in property name from manifest.json
-   uuid = "uuidv4" # data in property uuid from manifest.json
-   active = true
+Jedes VW-Plugin erhält einen Unterordner in `~/.config/JES/plugins/` (oder `[settings].directory`) und einen Eintrag in `~/.config/JES/config.toml`:
+
+```toml
+[[plugin]]
+name = "about-tile"
+active = true
 ```
 
 ### [Ausführliche Anleitung zur Plugin-Erstellung](./plugins_deu.md)
-### [Anleitung zur Erstellung von WM-Adaptern](./wm_deu.md)
+### [Anleitung zur Erstellung eines WM-Adapters](./wm_deu.md)
