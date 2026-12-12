@@ -156,12 +156,25 @@ active = true
 
 ### NixOS и Nix · VW
 
-Текущий flake собирает `x86_64-linux`, прежний NixOS-модуль не экспортируется. Нужен Wayland-композитор и Vulkan. До публикации точной ревизии VW для тестовой сборки укажите локальный совместимый checkout. Проверяйте вручную перед настройкой автозапуска: старый и новый JES не должны занимать один IPC-сокет.
+Текущий flake собирает JES на VW для `x86_64-linux`. Нужны Wayland-композитор и Vulkan. Чтобы установить JES в систему, добавьте его input и подключите модуль в списке `modules` вашего `nixosSystem`:
 
-Из целевой Wayland-сессии остановите предыдущий JES его штатным способом. Для отката остановите тестовую сборку и верните прежний способ запуска. Локскрин оставьте прежним.
+```nix
+inputs.jes.url = "github:ORFLEM/just_enough_shell";
+
+# nixosSystem.modules
+modules = [
+  ./configuration.nix
+  jes.nixosModules.default
+  { programs.jes.enable = true; }
+];
+```
+
+Модуль добавляет `jes-cli` и остальные бинарники в PATH. Он не включает автозапуск, не копирует конфиги и не меняет блокировку экрана. Если нужен только пакет, вместо модуля подключите `nixpkgs.overlays = [ jes.overlays.default ];` и добавьте `pkgs.jes-shell` в `environment.systemPackages`.
+
+Для тестовой сборки без установки остановите предыдущий JES штатным способом из целевой Wayland-сессии. Для отката остановите тестовую сборку и верните прежний способ запуска.
 
 ```sh
-nix build --override-input vw "path:/absolute/path/to/vw" --no-write-lock-file
+nix build .#jes-shell
 ./result/bin/jes-cli --help
 ./result/bin/jes-cli start-daemon --log
 ./result/bin/jes-cli ping

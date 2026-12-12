@@ -1,6 +1,6 @@
 # Native JES VW packages
 
-**One payload:** the root CMake entry point delegates to `src/CMakeLists.txt`, which builds and installs the native shell, standalone locker, CLI, theme indexer,
+**One payload:** the root CMake entry point delegates to `src/CMakeLists.txt`, which builds and installs the native shell (`jes-daemon`), standalone locker, CLI, theme indexer,
 IPC client, Go runtime helpers, scripts, compiled shaders, icons and licenses.
 Nix runs its CMake hooks; the Arch, Fedora, ALT and Debian/Ubuntu adapters all
 run `packaging/common/build-vw.sh`. RPM ownership is generated from CMake's
@@ -56,3 +56,33 @@ before public distribution. For Debian/Ubuntu, extract the archive, copy
 `dpkg-buildpackage -us -uc -b` in a matching distro build environment. For a
 Debian source package, provide the same archive in the parent directory as
 `jes-shell_0.1.0.orig.tar.xz`. Do not repackage Nix ELF files for other distros.
+
+## NixOS integration and Nixpkgs handoff
+
+The flake exports one package as both `packages.x86_64-linux.jes-shell` and
+`packages.x86_64-linux.default`. Use its `nixosModules.default` with
+`programs.jes.enable = true` for a system installation that does not start
+JES. Alternatively, import `overlays.default` to make `pkgs.jes-shell`
+available as an ordinary package. Both routes use the locked JES package;
+`programs.jes.package` can override it.
+
+`packaging/nix/package.nix` is the CMake derivation used by the flake. It
+does not import a flake or fetch sources and accepts explicit `src`,
+`version`, and `vw-static-facet` inputs. For a future Nixpkgs submission:
+
+1. Expose a Nixpkgs-compatible VW/Facet build and its zwwm protocol sources.
+   Inspect `common/vw-jes.patch` against the proposed VW release and include
+   only changes still required by JES. The current flake applies it to its
+   own private VW derivation; it does not change VW for other apps.
+2. Adapt the derivation to `pkgs/by-name/je/jes-shell/package.nix`, replacing
+   the source inputs with `fetchFromGitHub` for the reviewed release and its
+   fixed hash. Keep the existing CMake install payload; do not copy binaries
+   from the flake or import `builtins.getFlake` from the package expression.
+3. Add a willing package maintainer to `meta.maintainers`, verify the package
+   on the target Nixpkgs branch and keep platforms limited to what was tested.
+   Use `jes-cli --help` and `--version` as a smoke test, then test native
+   launch and screen locking in an isolated Wayland session.
+4. Submit the package separately from any NixOS-module proposal. A module is
+   not needed for `pkgs.jes-shell` to be installed.
+
+See [Nixpkgs package contributions](https://github.com/NixOS/nixpkgs/blob/master/pkgs/README.md).

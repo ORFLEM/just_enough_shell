@@ -87,7 +87,7 @@ void PowerMenu::activate(int index, const std::vector<std::string>& logout_comma
     case 3: vw::spawn({"systemctl", "suspend"}); break;
     case 4: {
         // Use the packaged locker paired with this exact JES build, even
-        // when my-widget was started through a symlink.
+        // when jes-daemon was started through a symlink.
         std::error_code error;
         const auto exe = std::filesystem::read_symlink("/proc/self/exe", error);
         const auto locker = exe.parent_path() / "jes-lock";

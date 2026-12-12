@@ -82,12 +82,12 @@ find_binary() {
     type -P -- "$name"
 }
 
-find_shell_binary() { find_binary "${JES_BIN:-}" my-widget; }
+find_shell_binary() { find_binary "${JES_BIN:-}" jes-daemon; }
 
 call_method() {
     local ipc
     ipc=$(find_binary "${JES_IPC_BIN:-}" jes-ipc) || {
-        echo "jes-ipc not found. Build or install my-widget, or set JES_IPC_BIN." >&2
+        echo "jes-ipc not found. Build or install jes-daemon, or set JES_IPC_BIN." >&2
         return 1
     }
     "$ipc" "$@"
@@ -239,11 +239,11 @@ start_daemon() {
         return 0
     fi
     bin=$(find_shell_binary) || {
-        echo "my-widget not found. Run nix build, build into ./build, or set JES_BIN." >&2
+        echo "jes-daemon not found. Run nix build, build into ./build, or set JES_BIN." >&2
         return 1
     }
     find_binary "${JES_IPC_BIN:-}" jes-ipc >/dev/null || {
-        echo "jes-ipc not found. Build or install my-widget, or set JES_IPC_BIN." >&2
+        echo "jes-ipc not found. Build or install jes-daemon, or set JES_IPC_BIN." >&2
         return 1
     }
     mkdir -p "$HOME/.cache/JES"

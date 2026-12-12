@@ -156,12 +156,25 @@ Die Kennung aus dem Manifest übernehmen. VW führt keine alten QML-Plugins aus.
 
 ### NixOS und Nix · VW
 
-Das aktuelle Flake baut für `x86_64-linux`, exportiert aber nicht das alte NixOS-Modul. Benötigt werden Wayland und Vulkan. Bis die genaue VW-Revision veröffentlicht ist, für einen Test einen passenden lokalen VW-Checkout angeben. Vor dem Autostart manuell testen: Altes und neues JES dürfen nicht denselben IPC-Socket belegen.
+Das Flake baut JES auf VW für `x86_64-linux`. Ein Wayland-Compositor und Vulkan werden benötigt. Für die Installation auf NixOS ergänze den Input und füge das Modul der Modulliste von `nixosSystem` hinzu:
 
-Das alte JES in der Ziel-Wayland-Sitzung mit seinem eigenen Starter beenden. Zum Zurückwechseln die Testversion stoppen und den vorherigen Starter verwenden. Die bestehende Bildschirmsperre bleibt unverändert.
+```nix
+inputs.jes.url = "github:ORFLEM/just_enough_shell";
+
+# nixosSystem.modules
+modules = [
+  ./configuration.nix
+  jes.nixosModules.default
+  { programs.jes.enable = true; }
+];
+```
+
+Das Modul stellt `jes-cli` und die übrigen Programme im PATH bereit. Es richtet keinen Autostart ein, kopiert keine Benutzerkonfiguration und ändert die Bildschirmsperre nicht. Wer nur das Paket möchte, setzt stattdessen `nixpkgs.overlays = [ jes.overlays.default ];` und fügt `pkgs.jes-shell` zu `environment.systemPackages` hinzu.
+
+Für einen Test ohne Installation beende das bisherige JES in der Ziel-Wayland-Sitzung mit seinem eigenen Starter. Zum Zurückwechseln beende die Testversion und verwende den bisherigen Starter.
 
 ```sh
-nix build --override-input vw "path:/absolute/path/to/vw" --no-write-lock-file
+nix build .#jes-shell
 ./result/bin/jes-cli --help
 ./result/bin/jes-cli start-daemon --log
 ./result/bin/jes-cli ping

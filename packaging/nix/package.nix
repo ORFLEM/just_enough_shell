@@ -1,0 +1,85 @@
+{
+  lib,
+  clangStdenv,
+  cmake,
+  ninja,
+  pkg-config,
+  go,
+  makeWrapper,
+  shaderc,
+  vw-static-facet,
+  nlohmann_json,
+  tomlplusplus,
+  cava,
+  sdbus-cpp,
+  coreutils,
+  findutils,
+  gawk,
+  gnugrep,
+  gnused,
+  jq,
+  zip,
+  unzip,
+  ffmpeg,
+  pamixer,
+  pulseaudio,
+  dbus,
+  python3,
+  glib,
+  matugen,
+  grim,
+  wl-clipboard,
+  pipewire,
+  brightnessctl,
+  ddcutil,
+  version,
+  src,
+}:
+
+clangStdenv.mkDerivation {
+  pname = "jes-shell";
+  inherit version src;
+
+  nativeBuildInputs = [
+    cmake
+    ninja
+    pkg-config
+    go
+    makeWrapper
+    shaderc
+  ];
+
+  buildInputs = [
+    vw-static-facet
+    nlohmann_json
+    tomlplusplus
+    cava
+    sdbus-cpp
+  ];
+
+  cmakeFlags = [ "-DJES_BUILD_LOCKSCREEN=ON" ];
+
+  postFixup = ''
+    wrapProgram "$out/bin/jes-cli" --prefix PATH : ${
+      lib.makeBinPath [ coreutils findutils gawk gnugrep gnused jq zip unzip ]
+    }
+    wrapProgram "$out/bin/jes-lock" --prefix PATH : ${lib.makeBinPath [ ffmpeg ]}
+    wrapProgram "$out/bin/jes-theme-index" --prefix PATH : ${lib.makeBinPath [ ffmpeg ]}
+    wrapProgram "$out/bin/jes-daemon" \
+      --set VW_GLSLC "${lib.getBin shaderc}/bin/glslc" \
+      --prefix PATH : ${
+        lib.makeBinPath [
+          cava shaderc pamixer pulseaudio dbus ffmpeg python3 glib matugen grim
+          wl-clipboard pipewire brightnessctl ddcutil
+        ]
+      }
+  '';
+
+  meta = {
+    description = "Desktop shell for Wayland compositors";
+    homepage = "https://github.com/ORFLEM/just_enough_shell";
+    license = lib.licenses.bsd3;
+    mainProgram = "jes-cli";
+    platforms = [ "x86_64-linux" ];
+  };
+}

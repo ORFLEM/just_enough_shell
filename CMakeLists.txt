@@ -3,7 +3,7 @@ project(JES LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# Keep the established build/my-widget and sibling jes-ipc paths.
+# Put jes-daemon and jes-ipc next to each other in the build tree.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
 
 include(GNUInstallDirs)

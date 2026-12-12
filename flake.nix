@@ -5,56 +5,77 @@
   inputs.vw.inputs.nixpkgs.follows = "nixpkgs";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
-  outputs = { self, vw, nixpkgs }: let
-    system = "x86_64-linux";
-    pkgs = nixpkgs.legacyPackages.${system};
-    vwPkgs = import nixpkgs { inherit system; overlays = [ vw.overlays.default ]; };
-    vwBase = vwPkgs.vw-static-facet;
-    vwPatched = vwBase.overrideAttrs (old: {
-      patches = (old.patches or []) ++ [ ./packaging/common/vw-jes.patch ];
-    });
+  outputs = { self, vw, nixpkgs }:
+    let
+      system = "x86_64-linux";
+      pkgs = import nixpkgs {
+        inherit system;
+        overlays = [ vw.overlays.default ];
+      };
+      vwPatched = pkgs.vw-static-facet.overrideAttrs (old: {
+        patches = (old.patches or []) ++ [ ./packaging/common/vw-jes.patch ];
+      });
+      src = nixpkgs.lib.cleanSourceWith {
+        src = nixpkgs.lib.cleanSource ./.;
+        filter = path: _: !(builtins.elem (baseNameOf path) [ "build" "result" ]);
+      };
+      jes = pkgs.callPackage ./packaging/nix/package.nix {
+        vw-static-facet = vwPatched;
+        inherit src;
+        version = "2026.12.12";
+      };
+      packageFor = pkgs:
+        let system = pkgs.stdenv.hostPlatform.system;
+        in self.packages.${system}.jes-shell or
+          (throw "JES does not currently export a package for ${system}; set programs.jes.package to a compatible build.");
+      testModule = settings: (nixpkgs.lib.nixosSystem {
+        inherit system;
+        modules = [ self.nixosModules.default { system.stateVersion = "26.11"; } settings ];
+      }).config;
+    in
+    {
+      packages.${system} = {
+        jes-shell = jes;
+        default = jes;
+      };
 
-  in {
-    packages.${system}.default = (vw.lib.mkShell {
-      inherit system;
-      pname = "my-widget";
-      src = ./.;
-      facet = true;
-      stdenv = pkgs.gccStdenv;
+      overlays.default = _final: prev: {
+        jes-shell = packageFor prev;
+      };
 
-      # Объединены: pkg-config (для pkg_check_modules, если ещё где-то нужен)
-      # и makeWrapper (для wrapProgram в postFixup)
-      nativeBuildInputs = [
-        pkgs.pkg-config
-        pkgs.go
-        pkgs.makeWrapper
-        pkgs.shaderc
-      ];
+      nixosModules.default = import ./packaging/nix/module.nix { defaultPackage = packageFor; };
 
-      buildInputs = [
-        pkgs.tomlplusplus
-        pkgs.cava
-        pkgs.sdbus-cpp
-      ];
+      devShells.${system}.default = (pkgs.mkShell.override { stdenv = pkgs.clangStdenv; }) {
+        inputsFrom = [ jes ];
+      };
 
-      cmakeFlags = [ "-DJES_BUILD_LOCKSCREEN=ON" ];
-      postFixup = ''
-        if [ -x "$out/bin/jes-lock" ]; then
-          wrapProgram "$out/bin/jes-lock" --prefix PATH : ${nixpkgs.lib.makeBinPath [ pkgs.ffmpeg ]}
-        fi
-        wrapProgram $out/bin/jes-cli --prefix PATH : ${nixpkgs.lib.makeBinPath [ pkgs.coreutils pkgs.findutils pkgs.gawk pkgs.gnugrep pkgs.gnused pkgs.jq pkgs.zip pkgs.unzip ]}
-        wrapProgram $out/bin/jes-theme-index --prefix PATH : ${nixpkgs.lib.makeBinPath [ pkgs.ffmpeg ]}
-        wrapProgram $out/bin/my-widget \
-          --set VW_GLSLC "${pkgs.lib.getBin pkgs.shaderc}/bin/glslc" \
-          --prefix PATH : ${nixpkgs.lib.makeBinPath [ pkgs.cava pkgs.shaderc pkgs.pamixer pkgs.pulseaudio pkgs.dbus pkgs.ffmpeg pkgs.python3 pkgs.glib pkgs.matugen pkgs.grim pkgs.wl-clipboard pkgs.pipewire pkgs.brightnessctl pkgs.ddcutil ]}
-      '';
-    }).overrideAttrs (old: {
-      buildInputs = map (dep: if (dep.pname or null) == vwBase.pname then vwPatched else dep)
-        old.buildInputs;
-    });
-
-    devShells.${system}.default = pkgs.mkShell {
-      inputsFrom = [ self.packages.${system}.default ];
+      checks.${system} = {
+        package-cli = pkgs.runCommand "jes-shell-check-cli" {} ''
+          export HOME="$TMPDIR"
+          "${jes}/bin/jes-cli" --version | grep -Ex 'v[0-9]{2}\.[0-9]{2}\.[0-9]{4}'
+          "${jes}/bin/jes-cli" --help | grep -F start-daemon
+          test -x "${jes}/bin/jes-daemon"
+          test -x "${jes}/bin/jes-lock"
+          test ! -e "${jes}/bin/my-widget"
+          unset JES_BIN JES_IPC_BIN
+          set --
+          source "${jes}/bin/.jes-cli-wrapped"
+          test "$(find_shell_binary)" = "${jes}/bin/jes-daemon"
+          touch "$out"
+        '';
+        nixos-module =
+          let
+            enabled = testModule { programs.jes.enable = true; };
+            disabled = testModule {};
+            override = testModule { programs.jes = { enable = true; package = pkgs.hello; }; };
+            installed = package: cfg: builtins.elem package cfg.environment.systemPackages;
+          in
+          assert installed jes enabled;
+          assert !(installed jes disabled);
+          assert installed pkgs.hello override && !(installed jes override);
+          assert !(enabled.systemd.user.services ? jes);
+          assert !(enabled.systemd.user.services ? jes-config-init);
+          pkgs.runCommand "jes-nixos-module-check" {} ''touch "$out"'';
+      };
     };
-  };
 }

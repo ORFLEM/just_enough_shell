@@ -156,12 +156,25 @@ Use the identifier from the manifest. VW does not run old QML plugins. Plugin Ce
 
 ### NixOS and Nix · VW
 
-The current flake builds for `x86_64-linux`; it does not export the previous NixOS module. Run in a Wayland session with working Vulkan. Until the exact VW revision is public, supply a matching VW checkout for a test build. Test before enabling autostart: the previous and current JES should not claim the same IPC socket.
+The flake builds JES on VW for `x86_64-linux`. A Wayland compositor and Vulkan are required. To install on NixOS, add the input and include the module in your `nixosSystem` module list:
 
-Stop the earlier JES using its own launcher in the target Wayland session. To roll back, stop the test build and restore your previous launcher. Keep your existing screen lock.
+```nix
+inputs.jes.url = "github:ORFLEM/just_enough_shell";
+
+# nixosSystem.modules
+modules = [
+  ./configuration.nix
+  jes.nixosModules.default
+  { programs.jes.enable = true; }
+];
+```
+
+The module puts `jes-cli` and the other binaries on PATH. It does not configure autostart, copy user configuration, or change the screen lock. For only the package, use `nixpkgs.overlays = [ jes.overlays.default ];` instead and add `pkgs.jes-shell` to `environment.systemPackages`.
+
+To test a checkout without installing it, stop the previous JES using its own launcher in the target Wayland session. To roll back, stop the test build and restore your previous launcher.
 
 ```sh
-nix build --override-input vw "path:/absolute/path/to/vw" --no-write-lock-file
+nix build .#jes-shell
 ./result/bin/jes-cli --help
 ./result/bin/jes-cli start-daemon --log
 ./result/bin/jes-cli ping

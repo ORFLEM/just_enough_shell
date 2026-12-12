@@ -138,7 +138,7 @@ facet_compile(
     SOURCE minimap/minimap.facet
 )
 
-add_executable(my-widget 
+add_executable(jes-daemon
     main.cpp 
     vars.cpp 
     bar/bar.cpp
@@ -177,13 +177,13 @@ add_executable(jes-ipc
     jes-ipc.cpp
 )
 
-target_link_libraries(my-widget PRIVATE 
+target_link_libraries(jes-daemon PRIVATE
     jes_lib 
     vw::facet
     tomlplusplus::tomlplusplus
 )
 
-target_include_directories(my-widget PRIVATE
+target_include_directories(jes-daemon PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}"
     jes_lib
@@ -193,7 +193,7 @@ add_executable(jes-theme-index wallpaper/theme_index.cpp)
 target_include_directories(jes-theme-index PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(jes-theme-index PRIVATE nlohmann_json::nlohmann_json)
 
-install(TARGETS my-widget jes-ipc jes-theme-index
+install(TARGETS jes-daemon jes-ipc jes-theme-index
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
 
@@ -268,7 +268,7 @@ endforeach()
 vw_compile_shader(OUTPUT "${JES_BUILD_ASSETS}/shaders/popup-bridge.vws"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/popup-bridge.comp")
 add_custom_target(jes-shader-popup-bridge ALL DEPENDS "${JES_BUILD_ASSETS}/shaders/popup-bridge.vws")
-add_dependencies(my-widget jes-shader-popup-bridge)
+add_dependencies(jes-daemon jes-shader-popup-bridge)
 install(FILES "${JES_BUILD_ASSETS}/shaders/popup-bridge.vws" DESTINATION "${JES_ASSET_DIR}/shaders")
 
 foreach(shader aurora_drift aurora_drift1 raindrops road clock-test)
@@ -276,20 +276,20 @@ foreach(shader aurora_drift aurora_drift1 raindrops road clock-test)
     vw_compile_shader(OUTPUT "${asset}"
         SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/wallpaper/${shader}.frag.comp")
     add_custom_target(jes-wallpaper-${shader} ALL DEPENDS "${asset}")
-    add_dependencies(my-widget jes-wallpaper-${shader})
+    add_dependencies(jes-daemon jes-wallpaper-${shader})
     install(FILES "${asset}" DESTINATION "${JES_ASSET_DIR}/wallpaper-shaders")
 endforeach()
 
 vw_compile_shader(OUTPUT "${JES_BUILD_ASSETS}/shaders/screenpicker.vws"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/screenpicker.comp")
 add_custom_target(jes-shader-screenpicker ALL DEPENDS "${JES_BUILD_ASSETS}/shaders/screenpicker.vws")
-add_dependencies(my-widget jes-shader-screenpicker)
+add_dependencies(jes-daemon jes-shader-screenpicker)
 install(FILES "${JES_BUILD_ASSETS}/shaders/screenpicker.vws" DESTINATION "${JES_ASSET_DIR}/shaders")
 
 vw_compile_shader(OUTPUT "${JES_BUILD_ASSETS}/shaders/coreaura-border.vws"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/coreaura-border.comp")
 add_custom_target(jes-shader-coreaura ALL DEPENDS "${JES_BUILD_ASSETS}/shaders/coreaura-border.vws")
-add_dependencies(my-widget jes-shader-coreaura)
+add_dependencies(jes-daemon jes-shader-coreaura)
 install(FILES "${JES_BUILD_ASSETS}/shaders/coreaura-border.vws" DESTINATION "${JES_ASSET_DIR}/shaders")
 
 
@@ -319,8 +319,8 @@ add_executable(jes-external-addons-test EXCLUDE_FROM_ALL jes_lib/external_addons
 target_link_libraries(jes-external-addons-test PRIVATE jes_lib vw::facet)
 
 # Native Jwindow modules are separately built and installed, never included by default.
-set_target_properties(my-widget PROPERTIES ENABLE_EXPORTS ON)
-target_link_libraries(my-widget PRIVATE ${CMAKE_DL_LIBS})
+set_target_properties(jes-daemon PROPERTIES ENABLE_EXPORTS ON)
+target_link_libraries(jes-daemon PRIVATE ${CMAKE_DL_LIBS})
 set(JES_EXTERNAL_NATIVE "" CACHE PATH "Optional external module source")
 set(JES_EXTERNAL_NATIVE_OUTPUT "" CACHE PATH "Separate install destination for an external module")
 if(JES_EXTERNAL_NATIVE AND JES_EXTERNAL_NATIVE_OUTPUT)
