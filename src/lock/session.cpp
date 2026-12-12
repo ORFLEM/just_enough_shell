@@ -1,5 +1,7 @@
 #include "lock/preview.hpp"
 #include "lock/appearance.hpp"
+#include "lock/clock_transition.hpp"
+#include "jes_lib/jes_theme.hpp"
 #include "lock/lock_video.hpp"
 #include "roundCorners/screen_corner_mask.hpp"
 #include "lock/glance_feed.hpp"
@@ -9,6 +11,7 @@
 #include <vw/host.hpp>
 #include <vw/image.hpp>
 #include <vw/outputs.hpp>
+#include <vw/text.hpp>
 
 #include <filesystem>
 #include <cstring>
@@ -51,6 +54,49 @@ void draw_background(vw::Ui& ui, const vw::Bitmap& image, float w, float h) {
         .color = {1, 1, 1, 1}, .clip = {0, 0, w, h}, .visible = false});
     scene.rasters.push_back({.carrier = index, .width = image.width, .height = image.height,
         .rgba = image.rgba, .rgba16 = image.rgba16, .use_tint = false});
+}
+
+JES::LockClockPose clock_pose(JES::LockPreview& model, bool aod, float w, float h) {
+    model.aod = aod;
+    const auto box = model.box(0, w, h);
+    const auto size = model.text_size(0, w, h);
+    return {box.x + box.w * .5f, box.y + (box.h - model.reserve(0)) * .5f, size};
+}
+
+void draw_clock(vw::Ui& ui, JES::LockPreview& model, float w, float h,
+                const std::tm& time, float aod_mix) {
+    const bool saved_aod = model.aod;
+    const auto glance = clock_pose(model, false, w, h);
+    const auto aod = clock_pose(model, true, w, h);
+    model.aod = saved_aod;
+    const auto pose = JES::mix_clock_pose(glance, aod, aod_mix);
+    if (pose.size <= 0.f) return;
+
+    char hm[8]{}, seconds[8]{};
+    std::strftime(hm, sizeof hm, "%H:%M", &time);
+    std::strftime(seconds, sizeof seconds, ":%S", &time);
+    const auto& font = JES::theme.fontFamily;
+    const auto width = [&](std::string_view text) {
+        const auto stops = vw::caret_stops(text, font, pose.size, vw::weight::regular, "ltr");
+        return stops.empty() ? 0.f : stops.back().x;
+    };
+    const float hm_width = width(hm);
+    const float suffix_opacity = 1.f - aod_mix;
+    const float seconds_width = suffix_opacity > 0.f ? width(seconds) : 0.f;
+    const float x = JES::lock_clock_left(pose.center_x, hm_width, seconds_width, aod_mix);
+    const float y = pose.center_y - pose.size * .5f;
+    const auto ink = JES::mix(JES::theme.color("lockWhite"), JES::theme.color("lockQuiet"), aod_mix);
+    const bool moving = aod_mix > 0.f && aod_mix < 1.f;
+    const auto text = [&](const char* value, float left, vw::Color color) {
+        ui.text({.text = value, .font = font, .size = pose.size, .color = color,
+            .direction = "ltr", .pixel_snap = !moving, .place = {.x = left, .y = y}});
+    };
+    text(hm, x, ink);
+    if (suffix_opacity > 0.f) {
+        auto faded = ink;
+        faded[3] *= suffix_opacity;
+        text(seconds, x + hm_width, faded);
+    }
 }
 
 struct CornerAppearance {
@@ -205,7 +251,6 @@ int main(int argc, char** argv) {
         const auto layout = [&](bool aod, float opacity) {
             if (opacity <= 0.f) return;
             model.aod = aod;
-            model.update_clock();
             const auto start = ui.scene().rectangles.size();
             const float drawn_flash = aod ? 0.f : flash;
             const float drawn_failure = aod ? 0.f : failure;
@@ -216,6 +261,7 @@ int main(int argc, char** argv) {
         layout(false, 1.f - aod_mix);
         layout(true, aod_mix);
         model.aod = appearance.aod();
+        draw_clock(ui, model, w, h, local, aod_mix);
         corners.draw(ui, output);
 
         // Only VW receives or stores the secret. No glyph, caret or selection

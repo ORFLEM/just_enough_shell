@@ -15,7 +15,7 @@
 	<i>JES</i> is a rolling-release desktop shell for Wayland. The current shell uses <a href="https://github.com/binarylinuxx/vw">VW</a> (C++/Vulkan) and Facet. DriftWM is the development environment; compositor integrations depend on protocols and adapters.<br>
 	JES is rolling release. <b>v1.0 beta</b> names the Spectralium engine, not the shell. The VW main process does not use Quickshell. The previous shell is preserved on <a href="https://github.com/ORFLEM/just_enough_shell/tree/old-quickshell-jes">old-quickshell-jes</a>.<br>
 	<b>Quickshell history.</b> The author reported 1–2% CPU at idle on Ryzen 7 5700X and Ryzen 5 3600 and about 450 MB RAM. These are legacy observations, not VW performance claims; old NVIDIA warnings are not VW driver tests.<br>
-
+	</p>
 	<b>JES modules:</b>
 	<ul>
 	<li>Control panel (bar) with a component-based widget system</li>
@@ -34,7 +34,7 @@
 	<li>jes-cli — shell management from the terminal</li>
 	<li>CoreAura overlay and optional external event feed</li>
 	</ul>
-	<br>
+	<p>
 	The interface was designed primarily for desktop displays. FHD and above were the original reference; VW behavior on smaller screens, laptops and multi-output setups depends on the environment and has not been verified across all configurations.<br>
 	The project moved from Eww to Quickshell and now to VW. It stays tied to the author’s daily desktop and continues to evolve with community feedback.<br>
   <i>JES is oriented not toward trends, but toward practicality in everyday use and convenience.</i><br>

@@ -5,12 +5,9 @@ view SessionLockScreen(model, width, height, flash, failure) {
     let bh = model.box_h(0, width, height)
     let x = model.box_x(0, width, height)
     let y = model.box_y(0, width, height)
-    let font = model.text_size(0, width, height)
     let reserved = model.aod ? 0.0 : model.feedback_height()
     let bar_y = y + bh - reserved + 3
     S.Rectangle(width: width, height: height, color: "transparent", opacity: 0.0, radius: 0) {
-        S.Text(text: model.clock, size: font, align: "center", width: bw, max_lines: 1,
-            color: model.aod ? "lockQuiet" : "lockWhite", place: { x: x, y: y + (bh - reserved - font) / 2 })
         for item in [1, 2, 3] key item {
             if model.enabled(item) && (item != 3 || model.track != "") {
                 let dw = model.box_w(item, width, height)
