@@ -3,6 +3,10 @@
 ## c = completed; n = not completed; i = in progress; p = planned.
 
 ### 14.12.2026
+**[c]** Verify the merged VW session-lock hotfix with both DMA-BUF and shared-memory presentation<br>
+**[c]** Sample CoreAura load natively, share its battery reading with the bar and expose independent glyph options<br>
+**[c]** Animate whole screenpicker triangles from both sides and use a longer selection fade controlled by animation settings<br>
+**[c]** Keep output from launched applications out of the JES daemon log<br>
 **[c]** Bundle Mononoki Nerd Font Propo and bring back Faux Hanamin for the Btime desktop clock<br>
 **[c]** Animate workspace resizing and hover expansion in both orientations; add automatic and manual workspace visibility<br>
 **[c]** Use battery percentage without a desktop placeholder on the laptop-only vertical power button<br>
@@ -16,7 +20,7 @@
 **[c]** Keep wallpaper search text when switching media, and make Media, Appearance and Library controls accessible with Shift+arrow keys  
 **[c]** Play a silent, center-cropped preview after three seconds on a selected video card  
 **[c]** Switch Jwindow tabs with Shift+Up/Down; highlight Back and confirm it with Enter  
-**[c]** Configure CoreAura under `[CoreAura]`, including `enableNotifGlif` with the temporary `ntfct` alias  
+**[c]** Configure CoreAura under `[CoreAura]`, including the canonical `enableNotifGlif` key<br>
 **[c]** Update VW to include [PR #5](https://github.com/binarylinuxx/vw/pull/5); prefer the compositor's GPU and enable the software Vulkan / `wl_shm` fallback in the JES package  
 
 ### 13.12.2026

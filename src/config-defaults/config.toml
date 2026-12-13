@@ -16,6 +16,14 @@ wtw = 6
 
 [CoreAura]
 enabled = true
+cpu = true
+gpu = true
+cpu_threshold = 85     # range 1–100%
+gpu_threshold = 85     # range 1–100%
+battery_health = true
+full_charge = true
+power_saver = true
+errors = true         # requires the optional kernel/service event provider
 enableNotifGlif = false # Show a glyph alongside notifications; respects doNotDisturb.
 red_over_25 = false   # Enable the optional battery outline above 25%.
 plugin_file = ""      # Optional absolute path or ~/… to the plugin glyph JSON.

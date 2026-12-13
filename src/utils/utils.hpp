@@ -38,10 +38,24 @@ inline std::string exec_command(const std::string& cmd) {
     return result;
 }
 
+// Silence children launched from a GUI. Keep diagnostics in JES itself and
+// avoid changing the daemon's process-wide descriptors.
+inline bool quiet_child_stdio() {
+    const int fd = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (fd < 0) return false;
+    bool ok = true;
+    for (int target : {STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO}) {
+        if (target == fd) ok &= fcntl(target, F_SETFD, 0) == 0;
+        else ok &= dup2(fd, target) >= 0;
+    }
+    if (fd > STDERR_FILENO) close(fd);
+    return ok;
+}
+
 // Детач: fork → setsid → fork → внук (exec shell). Родитель ждёт первого ребёнка.
 // PDEATHSIG(SIGTERM) на первом ребёнке — если внешний родитель умрёт до waitpid,
 // ребёнок получит SIGTERM. Внук — независимый daemon, PDEATHSIG ему не ставим.
-inline void exec_detached(const std::string& cmd) {
+inline void exec_detached(const std::string& cmd, bool quiet = false) {
     sigset_t empty;
     sigemptyset(&empty);
 
@@ -60,6 +74,7 @@ inline void exec_detached(const std::string& cmd) {
 
         // внук: независимый daemon
         sigprocmask(SIG_SETMASK, &empty, nullptr);
+        if (quiet && !quiet_child_stdio()) _exit(126);
         execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*)nullptr);
         _exit(127);
     }

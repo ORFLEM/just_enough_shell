@@ -40,7 +40,6 @@ void VarsRuntime::start(VarsData& data) {
     json_stream(script("vol.sh"),               data.vol);
     json_stream(script("music"),                 data.plr);
     json_stream(script("phone.sh"),              data.bat);
-    json_stream(script("battery.sh"),            data.lbat);
     json_stream(script("audio") + " listen",     data.audio);
     json_stream(script("network") + " listen",   data.network);
     json_stream(script("bluetooth") + " listen", data.bluetooth);

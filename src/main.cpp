@@ -34,6 +34,7 @@
 #include "roundCorners/screen_corner.hpp"
 #include "CoreAura/overlay.hpp"
 #include <vw/notifications.hpp>
+#include <vw/applications.hpp>
 #include "launch/launcher.hpp"
 #include "jes_shader_manager.hpp"
 #include "jes_lib/theme_motion.hpp"
@@ -166,8 +167,7 @@ struct AppConfig {
     bool vsync = true;
     bool custom_wallpaper_engine = false;
     bool do_not_disturb = false;
-    bool core_aura_enabled = true, core_aura_notification_glyph = false, core_aura_red_over_25 = false;
-    std::string core_aura_plugin_file;
+    JES::CoreAuraOptions core_aura;
     bool disable_corners = false;
     bool user_matugen = false;
     JES::external_themes::Config user_gen;
@@ -212,10 +212,18 @@ std::optional<AppConfig> load_app_config() {
     try {
         auto tbl = toml::parse_file(config_path.string());
         const auto aura=tbl["CoreAura"];
-        cfg.core_aura_enabled=aura["enabled"].value_or(true);
-        cfg.core_aura_notification_glyph=aura["enableNotifGlif"].value_or(aura["ntfct"].value_or(false));
-        cfg.core_aura_red_over_25=aura["red_over_25"].value_or(false);
-        cfg.core_aura_plugin_file=aura["plugin_file"].value_or(std::string{});
+        cfg.core_aura.enabled=aura["enabled"].value_or(true);
+        cfg.core_aura.cpu=aura["cpu"].value_or(true);
+        cfg.core_aura.gpu=aura["gpu"].value_or(true);
+        cfg.core_aura.battery_health=aura["battery_health"].value_or(true);
+        cfg.core_aura.full_charge=aura["full_charge"].value_or(true);
+        cfg.core_aura.power_saver=aura["power_saver"].value_or(true);
+        cfg.core_aura.errors=aura["errors"].value_or(true);
+        cfg.core_aura.notification=aura["enableNotifGlif"].value_or(false);
+        cfg.core_aura.red_over_25=aura["red_over_25"].value_or(false);
+        cfg.core_aura.cpu_threshold=static_cast<unsigned>(std::clamp(aura["cpu_threshold"].value_or(85),1,100));
+        cfg.core_aura.gpu_threshold=static_cast<unsigned>(std::clamp(aura["gpu_threshold"].value_or(85),1,100));
+        cfg.core_aura.plugin_path=aura["plugin_file"].value_or(std::string{});
         cfg.plugins = JES::PluginConfig::parse(tbl);
         try { cfg.user_gen = JES::external_themes::parse(tbl,home); }
         catch(const std::exception& e) {
@@ -749,7 +757,23 @@ void handle_inotify_events() {
     }
 }
 
-int main() {
+int main(int argc, char** argv) {
+    // Desktop applications get a private subprocess with quiet stdio; the
+    // daemon and its helpers keep the normal JES diagnostic stream.
+    if (argc == 3 && std::string_view(argv[1]) == "--launch-desktop") {
+        const int report = fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3);
+        if (!JES::quiet_child_stdio()) {
+            if (report >= 0) dprintf(report, "[launcher] cannot redirect application output\n");
+            return 1;
+        }
+        try {
+            vw::applications::launch(argv[2]);
+            return 0;
+        } catch (const std::exception& e) {
+            if (report >= 0) dprintf(report, "[launcher] %s\n", e.what());
+            return 1;
+        }
+    }
     JES::register_bundled_fonts();
     // ── 1. SIGINT/SIGTERM блокируем ДО всех потоков, ловим через signalfd ──
     sigset_t sigmask;
@@ -871,10 +895,9 @@ int main() {
     JES::CoreAuraOverlay core_aura(aura_fd, aura_binary,
         std::filesystem::is_regular_file(aura_shader) ? aura_shader.string() : std::string{});
     const auto configure_aura=[&] {
-        auto path=current_cfg.core_aura_plugin_file;
-        if (home && path.starts_with("~/")) path.replace(0,1,home);
-        core_aura.configure(current_cfg.core_aura_enabled,current_cfg.core_aura_notification_glyph,
-                            current_cfg.core_aura_red_over_25,std::move(path));
+        auto options=current_cfg.core_aura;
+        if (home && options.plugin_path.starts_with("~/")) options.plugin_path.replace(0,1,home);
+        core_aura.configure(std::move(options));
         core_aura.quiet(current_cfg.do_not_disturb);
     };
     configure_aura();
@@ -1090,6 +1113,9 @@ int main() {
             std::lock_guard l(vars_rt.mtx);
             snapshot.vars = state.vars;
         }
+        const int battery_percent = core_aura.battery_percent();
+        snapshot.vars.lbat = {{"its_laptop", battery_percent >= 0},
+                              {"capacity", std::max(0, battery_percent)}};
 
         {
             std::lock_guard l(bar_rt.mtx);

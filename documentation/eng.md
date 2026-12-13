@@ -104,7 +104,7 @@ CoreAura draws mouse-transparent indicators along each screen's edges. System in
 
 - **Power:** a flash and corner mark on full charge, side marks for poor battery health or capacity below 60% of design, and a bottom stripe only when power-profiles-daemon reports the active `power-saver` profile, not `balanced` or a firmware hint. The optional outline appears **above** 25% while the battery is not full.
 - **Notifications:** a brief mark on the right, aligned with the notification card. Off by default; Do Not Disturb suppresses it.
-- **External backend:** side bars for CPU/GPU overload, three flashes for a kernel error, two when a service enters the `failed` state. These events require the separately installed CoreAura backend; power and notification indicators do not.
+- **Load and errors:** JES samples CPU load and supported GPU counters itself. Three flashes for a kernel error or two for a failed service require a separately installed CoreAura event provider. Power, load and notification indicators work without it.
 - **Custom marks:** a JSON file can place marks on edges and corners. Built-in effects take priority.
 
 In `~/.config/JES/config.toml`:
@@ -112,6 +112,14 @@ In `~/.config/JES/config.toml`:
 ```toml
 [CoreAura]
 enabled = true
+cpu = true
+gpu = true
+cpu_threshold = 85
+gpu_threshold = 85
+battery_health = true
+full_charge = true
+power_saver = true
+errors = true
 enableNotifGlif = false
 red_over_25 = false
 plugin_file = ""  # absolute path or ~/…; empty disables custom marks

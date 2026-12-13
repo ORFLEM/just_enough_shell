@@ -13,14 +13,23 @@
 
 namespace JES {
 
+struct CoreAuraOptions {
+    bool enabled=true, cpu=true, gpu=true, battery_health=true, full_charge=true, power_saver=true;
+    bool errors=true, notification=false, red_over_25=false;
+    unsigned cpu_threshold=85, gpu_threshold=85;
+    std::string plugin_path;
+};
+
 class CoreAuraOverlay {
 public:
     CoreAuraOverlay(int update_fd, std::string backend, std::string border_shader);
     ~CoreAuraOverlay();
     void stop();
     void test_flash();
+    // Shared with the bar; a negative reading means no present battery.
+    int battery_percent();
     void notice(const std::string& output,float center_y);
-    void configure(bool enabled, bool notification, bool red_over_25, std::string plugin_path);
+    void configure(CoreAuraOptions options);
     void quiet(bool quiet);
     void draw(vw::Ui&, const vw::Output&, const std::vector<aura::EdgeInks>&, bool load_surface);
 
@@ -50,16 +59,16 @@ private:
     int update_fd_;
     std::string border_shader_;
     std::mutex mutex_;
-    std::jthread listener_, initial_, power_worker_;
+    std::jthread listener_, power_worker_;
     std::map<std::string,Motion> motion_;
-    std::string plugin_path_;
+    CoreAuraOptions options_;
     std::vector<Glyph> glyphs_;
     std::map<std::string,Notice> notices_;
     Clock::time_point flash_{}, charged_{};
     Power power_;
     int flashes_=0;
     bool cpu_=false, gpu_=false, quiet_=false;
-    bool enabled_=true, red_over_25_=false, notification_=false;
+
     void event(const std::string& line);
     void power_loop(std::stop_token);
 };

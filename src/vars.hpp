@@ -70,14 +70,13 @@ struct VarsData {
 
     // ── Battery ──
     std::string get_bat_str(bool isWide) const {
-        if (!bat.is_object()) return "";
         std::string bat_name   = safe_str(bat, "name", "null");
         std::string bat_charge = safe_str(bat, "charge", "0");
         std::string bat_icon   = safe_str(bat, "icon");
         bool lbat_is_laptop    = lbat.is_object() && lbat.value("its_laptop", false);
         std::string lbat_cap   = safe_str(lbat, "capacity", "0");
 
-        if (bat_name == "null") {
+        if (bat_name.empty() || bat_name == "null") {
             if (lbat_is_laptop) return lbat_cap + "%";
             return "";
         }

@@ -201,7 +201,7 @@ add_executable(jes-ipc
     jes-ipc.cpp
 )
 
-target_link_libraries(jes-daemon PRIVATE
+target_link_libraries(jes-daemon PRIVATE ${CMAKE_DL_LIBS}
     jes_lib 
     vw::facet
     tomlplusplus::tomlplusplus

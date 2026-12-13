@@ -1,4 +1,5 @@
 #include "CoreAura/overlay.hpp"
+#include "CoreAura/resources.hpp"
 #include <vw/upower.hpp>
 #include "jes_theme.hpp"
 #include "utils/utils.hpp"
@@ -43,16 +44,7 @@ CoreAuraOverlay::CoreAuraOverlay(int update_fd, std::string backend, std::string
     if (backend.empty() || !std::filesystem::is_regular_file(backend)) return;
     const auto quoted = "'" + backend + "'";
     listener_ = spawn_stream(quoted + " subscribe", [this](const std::string& line) { event(line); });
-    initial_ = spawn_stream(quoted + " resources", [this](const std::string& line) {
-        const auto data = nlohmann::json::parse(line, nullptr, false);
-        if (!data.is_object()) return;
-        {
-            std::lock_guard lock(mutex_);
-            cpu_ = data.contains("cpu") && data["cpu"]=="overload";
-            gpu_ = data.contains("gpu") && data["gpu"]=="overload";
-        }
-        wake_ui(update_fd_);
-    });
+
 }
 
 CoreAuraOverlay::~CoreAuraOverlay() { stop(); }
@@ -61,9 +53,12 @@ void CoreAuraOverlay::stop() {
     power_worker_.request_stop();
     if (power_worker_.joinable()) power_worker_.join();
     listener_.request_stop();
-    initial_.request_stop();
     if (listener_.joinable()) listener_.join();
-    if (initial_.joinable()) initial_.join();
+}
+
+int CoreAuraOverlay::battery_percent() {
+    std::lock_guard lock(mutex_);
+    return power_.percent;
 }
 
 void CoreAuraOverlay::test_flash() {
@@ -89,9 +84,6 @@ void CoreAuraOverlay::event(const std::string& line) {
         } else if (signal == "ServiceStateChanged" && body.size() > 1 && body[1] == "failed") {
             flash_ = Clock::now();
             flashes_ = 2;
-        } else if (signal == "ResourceStatusChanged" && !body.empty() && body[0].is_object()) {
-            cpu_ = body[0].contains("cpu") && body[0]["cpu"]=="overload";
-            gpu_ = body[0].contains("gpu") && body[0]["gpu"]=="overload";
         } else return;
     }
     wake_ui(update_fd_);
@@ -163,6 +155,9 @@ std::vector<CoreAuraOverlay::Glyph> CoreAuraOverlay::plugin_glyphs(const std::st
 }
 void CoreAuraOverlay::power_loop(std::stop_token stop) {
     namespace fs=std::filesystem;
+    aura::ResourceSensors sensors;
+    bool cpu_hot=false,gpu_hot=false;
+    unsigned cpu_threshold=0,gpu_threshold=0;
     std::condition_variable_any wait;
     std::mutex wait_mutex;
     while (!stop.stop_requested()) {
@@ -190,17 +185,26 @@ void CoreAuraOverlay::power_loop(std::stop_token stop) {
         // A firmware low-power hint can be active even while the desktop selected
         // Balanced. Only the user's authoritative power profile lights the mark.
         next.saver=vw::upower::profile()=="power-saver";
-        std::string plugin_path;
+        CoreAuraOptions options;
         {
             std::lock_guard lock(mutex_);
-            plugin_path=plugin_path_;
+            options=options_;
         }
-        auto requests=plugin_glyphs(plugin_path);
+        // CPU and GPU samples are independent; an unsupported device never appears overloaded.
+        cpu_hot=options.enabled && options.cpu &&
+            aura::overload(sensors.cpu(),options.cpu_threshold,cpu_hot&&cpu_threshold==options.cpu_threshold);
+        gpu_hot=options.enabled && options.gpu &&
+            aura::overload(sensors.gpu(),options.gpu_threshold,gpu_hot&&gpu_threshold==options.gpu_threshold);
+        cpu_threshold=options.cpu_threshold;
+        gpu_threshold=options.gpu_threshold;
+        auto requests=options.enabled?plugin_glyphs(options.plugin_path):std::vector<Glyph>{};
         bool changed;
         {
             std::lock_guard lock(mutex_);
-            changed=next!=power_;
-            if (plugin_path_==plugin_path && requests!=glyphs_) {
+            changed=next!=power_||cpu_!=cpu_hot||gpu_!=gpu_hot;
+            cpu_=cpu_hot;
+            gpu_=gpu_hot;
+            if (options_.plugin_path==options.plugin_path && requests!=glyphs_) {
                 changed=true;
                 glyphs_=std::move(requests);
             }
@@ -209,7 +213,7 @@ void CoreAuraOverlay::power_loop(std::stop_token stop) {
         }
         if(changed) wake_ui(update_fd_);
         std::unique_lock lock(wait_mutex);
-        wait.wait_for(lock,stop,std::chrono::seconds(2),[]{return false;});
+        wait.wait_for(lock,stop,std::chrono::seconds(1),[]{return false;});
     }
 }
 auto CoreAuraOverlay::Motion::sample(Clock::time_point now) const
@@ -229,17 +233,13 @@ void CoreAuraOverlay::Motion::apply(bool cpu,bool gpu,bool wear,Clock::time_poin
     auto [old,alpha]=sample(now);
     from=old;alpha_from=alpha;target=w;alpha_target=on;start=now;
 }
-void CoreAuraOverlay::configure(bool enabled,bool notification,bool red_over_25,std::string plugin_path) {
-    enabled_=enabled;
-    notification_=notification;
-    red_over_25_=red_over_25;
-    if (!enabled_ || !notification_) notices_.clear();
-    if (!plugin_path.empty() && plugin_path.front()!='/') plugin_path.clear();
+void CoreAuraOverlay::configure(CoreAuraOptions options) {
+    if (!options.enabled || !options.notification) notices_.clear();
+    if (!options.plugin_path.empty() && options.plugin_path.front()!='/') options.plugin_path.clear();
     std::lock_guard lock(mutex_);
-    if (plugin_path_!=plugin_path) {
-        plugin_path_=std::move(plugin_path);
-        glyphs_.clear();
-    }
+    if (options_.plugin_path!=options.plugin_path || !options.enabled) glyphs_.clear();
+    if (!options.enabled||!options.errors) flashes_=0;
+    options_=std::move(options);
 }
 
 void CoreAuraOverlay::quiet(bool quiet) {
@@ -247,24 +247,28 @@ void CoreAuraOverlay::quiet(bool quiet) {
     if(quiet)notices_.clear();
 }
 void CoreAuraOverlay::notice(const std::string& output,float center_y) {
-    if(!enabled_ || !notification_ || quiet_ || output.empty() || !std::isfinite(center_y)) return;
+    if(!options_.enabled || !options_.notification || quiet_ || output.empty() || !std::isfinite(center_y)) return;
     if(notices_.size()>=8 && !notices_.contains(output)) notices_.clear();
     notices_[output]={center_y,Clock::now()};
     wake_ui(update_fd_);
 }
 void CoreAuraOverlay::draw(vw::Ui& ui,const vw::Output& output,const std::vector<aura::EdgeInks>& inks,bool load_surface) {
-    if (!enabled_) return;
+    if (!options_.enabled) return;
     using namespace aura;
     const float w=output.width,h=output.height;
     if(w<80||h<80)return;
     Clock::time_point started,charged;
     Power power;
     int count;
-    bool cpu,gpu;
+    bool cpu,gpu,show_full;
     std::vector<Glyph> glyphs;
     {
         std::lock_guard lock(mutex_);
-        started=flash_;charged=charged_;power=power_;count=flashes_;cpu=cpu_;gpu=gpu_;glyphs=glyphs_;
+        started=flash_;charged=charged_;power=power_;count=options_.errors?flashes_:0;
+        cpu=options_.cpu&&cpu_;gpu=options_.gpu&&gpu_;glyphs=glyphs_;
+        power.bad &= options_.battery_health;
+        show_full = power.full && options_.full_charge;
+        power.saver &= options_.power_saver;
     }
     const auto now=Clock::now();
     const float radius=std::clamp(theme.mainRad+4.f,2.f,.3f*std::min(w,h));
@@ -282,7 +286,7 @@ void CoreAuraOverlay::draw(vw::Ui& ui,const vw::Output& output,const std::vector
             vw::request_animation_continuation();
             pulse=std::clamp(std::min(elapsed/.045f,(.48f-elapsed)/.14f),0.f,1.f);
             const float top=inset+radius+1.f;
-            const float floor=h-inset-std::max(radius+1.f,power.full?span+gap:0.f);
+            const float floor=h-inset-std::max(radius+1.f,show_full?span+gap:0.f);
             mark_h=std::clamp(floor-top,0.f,96.f);
             mark_y=std::clamp(it->second.center_y-mark_h*.5f,top,std::max(top,floor-mark_h));
         }
@@ -314,15 +318,15 @@ void CoreAuraOverlay::draw(vw::Ui& ui,const vw::Output& output,const std::vector
     const auto inner=flash_alpha(started,now,count,.25f);
     const bool flashing=count && now-started<std::chrono::milliseconds(count*300+250);
     const float charge_elapsed=std::chrono::duration<float>(now-charged).count();
-    const bool charge_flash=power.full&&charge_elapsed<.68f;
+    const bool charge_flash=show_full&&charge_elapsed<.68f;
     if(!load_surface){
         if(flashing||charge_flash)vw::request_animation_continuation();
-        if(red_over_25_&&power.percent>25&&!power.full&&outer<=.001f)
+        if(options_.red_over_25&&power.percent>25&&!power.full&&outer<=.001f)
             ring(inset,ink_available?ink->battery_ring:red,.89f);
         if(charge_flash)ring(inset,ink_available?ink->charge_ring:green,std::sin(3.14159265f*charge_elapsed/.68f)*(1-outer));
         ring(inset,ink_available?ink->error_outer:error,outer);
         ring(inset+8,ink_available?ink->error_inner:error,inner);
-        if(power.full&&!border_shader_.empty()){
+        if(show_full&&!border_shader_.empty()){
             auto color=vw::rgb(ink_available?ink->charged:green);
             color[3]=std::clamp((charge_elapsed-.15f)/.27f,0.f,1.f);
             if(color[3]>.001f)ui.rectangle({.width=span,.height=span,.color=color,.shader=border_shader_,
@@ -368,7 +372,7 @@ void CoreAuraOverlay::draw(vw::Ui& ui,const vw::Output& output,const std::vector
         }
         y+=length;
     }
-    const bool rims=inner>.001f||outer>.001f||charge_flash||(red_over_25_&&power.percent>25&&!power.full);
+    const bool rims=inner>.001f||outer>.001f||charge_flash||(options_.red_over_25&&power.percent>25&&!power.full);
     if(!rims && !glyphs.empty()) {
         const std::array<vw::Color,8> palette{theme.accent,theme.accent2,theme.font,
             theme.base05,theme.base09,theme.base10,theme.base12,theme.base15};
@@ -409,7 +413,7 @@ void CoreAuraOverlay::draw(vw::Ui& ui,const vw::Output& output,const std::vector
                     put(right?w-inset-d:inset,(h-a)*.5f,d,a,d*.5f);
             } else if (!border_shader_.empty()) {
                 const bool bottom=g.zone>=4,right=g.zone==2||g.zone==4;
-                if(bottom&&right&&power.full)continue;
+                if(bottom&&right&&show_full)continue;
                 float available=span_limit;
                 if(total>.001f)available=std::min(available,base-gap);
                 if(bottom&&power.saver)available=std::min(available,w*.4f-gap);

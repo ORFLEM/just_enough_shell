@@ -1,9 +1,11 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <string>
 #include <thread>
+#include <unordered_set>
 #include <vw/vw.hpp>
 
 namespace JES {
@@ -22,6 +24,8 @@ private:
     Selection selection_;
     std::string selecting_output_;
     std::string shader_;
+    std::chrono::steady_clock::time_point opened_at_;
+    std::unordered_set<std::string> drawn_outputs_;
     unsigned generation_ = 0;
     bool open_ = false;
     std::atomic<bool> capturing_ = false;

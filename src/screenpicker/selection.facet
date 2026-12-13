@@ -1,10 +1,10 @@
 let [ JES.spectralium as S ] in
 
-view ScreenSelection(selection) {
+view ScreenSelection(selection, alpha) {
     S.Rectangle(width: selection.width, height: selection.height, color: "transparent", radius: 0, place: { x: selection.x, y: selection.y }) {
-        S.Rectangle(width: selection.width, height: 2, color: "accent", opacity: 0.75, radius: 0)
-        S.Rectangle(width: selection.width, height: 2, color: "accent", opacity: 0.75, radius: 0, place: { x: 0, y: selection.height - 2 })
-        S.Rectangle(width: 2, height: selection.height - 4, color: "accent", opacity: 0.75, radius: 0, place: { x: 0, y: 2 })
-        S.Rectangle(width: 2, height: selection.height - 4, color: "accent", opacity: 0.75, radius: 0, place: { x: selection.width - 2, y: 2 })
+        S.Rectangle(width: selection.width, height: 2, color: "accent", opacity: alpha, radius: 0)
+        S.Rectangle(width: selection.width, height: 2, color: "accent", opacity: alpha, radius: 0, place: { x: 0, y: selection.height - 2 })
+        S.Rectangle(width: 2, height: selection.height - 4, color: "accent", opacity: alpha, radius: 0, place: { x: 0, y: 2 })
+        S.Rectangle(width: 2, height: selection.height - 4, color: "accent", opacity: alpha, radius: 0, place: { x: selection.width - 2, y: 2 })
     }
 }

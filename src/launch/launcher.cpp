@@ -200,15 +200,15 @@ void LauncherState::launch(const std::string& id) {
     if (active<tabs.size() && tabs[active].id.starts_with("runtime.")) {
         const auto url=str(item,"_addon_url");
         if (ExternalAddons::https(url)) {
-            try { vw::spawn({"xdg-open",url});close(); }
+            try { JES::exec_detached("exec xdg-open "+quote(url), true);close(); }
             catch (const std::exception& e){error=e.what();}
         }
         return;
     }
-    if(active!=0){try{auto cmd=str(item,"exec");if(cmd.empty())return;JES::exec_detached("id="+quote(item_id)+"; "+cmd);close();}catch(const std::exception& e){error=e.what();}return;}
+    if(active!=0){try{auto cmd=str(item,"exec");if(cmd.empty())return;JES::exec_detached("id="+quote(item_id)+"; "+cmd, true);close();}catch(const std::exception& e){error=e.what();}return;}
     auto it = std::find_if(apps.begin(), apps.end(), [&](const auto& a){return a.id == item_id;});
     if (it == apps.end()) return;
-    try { vw::applications::launch(it->id); }
+    try { vw::spawn({"/proc/self/exe", "--launch-desktop", it->id}); }
     catch (const std::exception& e) { error = e.what(); return; }
     ++frequency[it->name];
     try {

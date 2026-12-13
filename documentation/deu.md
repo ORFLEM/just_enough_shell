@@ -104,7 +104,7 @@ CoreAura zeichnet Anzeigen an den Bildschirmrändern, ohne Mausereignisse abzufa
 
 - **Energie:** Aufblinken und Eckmarkierung bei voller Ladung, Seitenmarkierungen bei schlechtem Akkuzustand oder weniger als 60 % der Auslegungskapazität sowie ein unterer Streifen nur beim aktiven Profil `power-saver` von power-profiles-daemon, nicht bei `balanced` oder einem Firmware-Hinweis. Der optionale Rahmen erscheint **über** 25 %, solange der Akku nicht voll ist.
 - **Benachrichtigungen:** Eine kurze Markierung rechts auf Höhe der Benachrichtigung. Standardmäßig aus; „Nicht stören“ unterdrückt sie.
-- **Externes Backend:** Seitenbalken bei CPU-/GPU-Überlastung, drei Blitze bei einem Kernel-Fehler, zwei beim Wechsel eines Dienstes in den Zustand `failed`. Dafür ist das separat installierte CoreAura-Backend erforderlich; die Energie- und Benachrichtigungsanzeigen funktionieren ohne es.
+- **Last und Fehler:** JES misst die CPU-Last und die Last unterstützter GPUs selbst. Drei Blitze bei einem Kernel-Fehler oder zwei bei einem ausgefallenen Dienst erfordern einen separat installierten CoreAura-Ereignisdienst. Last-, Energie- und Benachrichtigungsanzeigen funktionieren ohne ihn.
 - **Eigene Markierungen:** Eine JSON-Datei legt Markierungen an Kanten und Ecken fest. Systemanzeigen haben Vorrang.
 
 In `~/.config/JES/config.toml`:
@@ -112,6 +112,14 @@ In `~/.config/JES/config.toml`:
 ```toml
 [CoreAura]
 enabled = true
+cpu = true
+gpu = true
+cpu_threshold = 85
+gpu_threshold = 85
+battery_health = true
+full_charge = true
+power_saver = true
+errors = true
 enableNotifGlif = false
 red_over_25 = false
 plugin_file = ""  # absoluter Pfad oder ~/…; leer deaktiviert eigene Markierungen
