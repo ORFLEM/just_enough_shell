@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <functional>
+#include <string>
 #include <vw/vw.hpp>
 
 namespace JES {
@@ -12,7 +14,7 @@ public:
     NotificationCards();
     ~NotificationCards();
     void set_quiet(bool quiet);
-    void draw(vw::Ui& ui);
+    void draw(vw::Ui& ui, const std::function<void(const std::string&,float)>& pulse = {});
 
 private:
     struct State;

@@ -1,0 +1,11 @@
+# Just Enough Shell settings. Existing settings are never replaced by initConf.
+[settings]
+wm = "auto"
+wm_type = "auto"
+# bar-position = "top" # top, bottom, left or right
+barHeight = 30
+minibar = false
+minibar-size = 1920
+wtw = 6
+# weather_city = "Tomsk" # optional; otherwise inferred from the system time zone
+# See wallpaper.toml for wallpaper folders.

@@ -1,0 +1,9 @@
+# Put media in the folders below, or replace these paths with your own.
+# JES scans these folders recursively. It does not scan your entire home.
+[dirs]
+image_dirs = ["~/Pictures/Wallpapers"]
+video_dirs = ["~/Videos/Wallpapers"]
+
+[state]
+mode = "image"
+theme_engine = "matugen" # or "spectralium"

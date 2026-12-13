@@ -1,5 +1,8 @@
 """Call OpenWeather with a locally stored key, never via process arguments."""
 import json
+import os
+from pathlib import Path
+import tomllib
 import sys
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, build_opener
@@ -12,7 +15,38 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def weather_city():
+    explicit = os.environ.get("JES_WEATHER_CITY", "").strip()
+    if explicit:
+        return explicit
+    home = Path.home()
+    try:
+        with (home / ".config/JES/config.toml").open("rb") as stream:
+            value = tomllib.load(stream).get("settings", {}).get("weather_city", "")
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        legacy = json.loads((home / ".cache/JES/JES_config.json").read_text())
+        previous = legacy.get("settings", {}).get("timezone", "")
+        if isinstance(previous, str) and previous.strip():
+            return previous.rsplit("/", 1)[-1].replace("_", " ").strip()
+    except (OSError, ValueError, AttributeError):
+        pass
+    tz = os.environ.get("TZ", "").lstrip(":")
+    if not tz:
+        tz = str(Path("/etc/localtime").resolve()).partition("/zoneinfo/")[2]
+    region, _, city = tz.rpartition("/")
+    if region.split("/")[-1] in ("Etc", "posix", "right"):
+        return ""
+    return city.replace("_", " ") if region and city else ""
+
+
 def main():
+    if sys.argv[1:] == ["city"]:
+        print(weather_city())
+        return 0
     if len(sys.argv) != 3 or sys.argv[1] not in ("weather", "forecast"):
         return 2
     try:

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 
 CACHE_FILE="$HOME/.cache/JES/JES_weather_cache.json"
-CONFIG_FILE="$HOME/.cache/JES/JES_config.json"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CACHE_TIMEOUT=600
 CACHE_FALLBACK_TIMEOUT=43200
@@ -23,19 +22,9 @@ get_icon() {
 }
 
 get_weather_data() {
-    if [[ ! -f "$CONFIG_FILE" ]]; then
-        return 1
-    fi
-
-    local CITY DISTRO
-    CITY=$(jq -r '.settings.timezone // ""' "$CONFIG_FILE" 2>/dev/null)
-
-    DISTRO=$(. /etc/os-release && echo "$ID")
-
-    if [[ -z "$CITY" && "$DISTRO" == "nixos" ]]; then
-        CITY=$(grep 'timezone' /etc/nixos/user-config.toml \
-            | cut -d '"' -f2 | awk -F '/' '{print $2}')
-    fi
+    local CITY
+    CITY=$(python3 -B "$SCRIPT_DIR/weather_fetch.py" city) || return 1
+    [[ -n "$CITY" ]] || return 1
 
     local current
     current=$(python3 -B "$SCRIPT_DIR/weather_fetch.py" weather "$CITY") || return 1

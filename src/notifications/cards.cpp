@@ -227,7 +227,7 @@ void NotificationCards::set_quiet(bool quiet) {
     notifications::set_do_not_disturb(quiet);
 }
 
-void NotificationCards::draw(vw::Ui& ui) {
+void NotificationCards::draw(vw::Ui& ui, const std::function<void(const std::string&,float)>& pulse) {
     auto& state = *state_;
     state.sync();
     if (state.cards.empty()) return;
@@ -255,6 +255,7 @@ void NotificationCards::draw(vw::Ui& ui) {
         if (!card.placed) {
             card.vertical = {y_target, y_target};
             card.placed = true;
+            if (!state.quiet && !card.leaving && pulse) pulse(output.name,inset+y_target+layout.height*.5f);
         }
 
         const float y = card.vertical.sample(y_target, .25 * theme.animations, now);
@@ -301,6 +302,6 @@ void NotificationCards::draw(vw::Ui& ui) {
     ui.surface({.width = width, .height = std::min(available, std::ceil(surface_height)),
         .anchor = vw::anchor::top | vw::anchor::right, .layer = vw::Layer::top,
         .margin = {static_cast<int>(inset), static_cast<int>(inset), 0, 0},
-        .exclusive_zone = 0, .surface_namespace = "jes-notifications", .input_regions = std::move(regions)});
+        .exclusive_zone = 0, .surface_namespace = "jes-notifications", .output=output.name, .input_regions = std::move(regions)});
 }
 }

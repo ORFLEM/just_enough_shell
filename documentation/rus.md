@@ -83,6 +83,8 @@
 
 - `wm / wm_type` — `auto / auto`: адаптер WM; тип auto, workspaces или coordinates.
 - `mainRad / barHeight / barOnTop` — `10 / 30 / true`: радиус, высота и положение бара.
+- `minibar / minibar-size` — `false / 1920`: центрированный компактный бар и его ширина в логических пикселях (не больше ширины экрана с учётом полей).
+- `bar-position`: край экрана (`top`, `bottom`, `left`, `right`). Если не задан, работает старый `barOnTop`. Для вертикали `barHeight` задаёт толщину, а `minibar-size` — длину сверху вниз.
 - `fontSize / fontFamily / iconFamily` — `17 / Mononoki Nerd Font Propo / fontFamily`: текст и иконки.
 - `wtw / spacing / margins` — `6 / 3 / 3`: разделение виджетов, расстояние между блоками и вложенные отступы.
 - `animation / disableCorners / doNotDisturb` — `1.0 / false / false`: скорость анимаций, скругления экрана, тихий режим.
@@ -92,7 +94,7 @@
 - `disableCava / cava_type` — `false / stereospec`: эквалайзер; альтернатива widespect.
 - `user_matugen` — `false`: отдельный запуск Matugen для приложений.
 
-В `wallpaper.toml` задаются корневые `image_dirs` и `video_dirs` в `[dirs]` и `[state].theme_engine` (`matugen` по умолчанию, `spectralium` — штатная альтернатива). `templates.toml` включает [внешние шаблоны](./spectralium_rus.md#templates). `jes-cli editConf` открывает `config.toml` через установленный micro.
+В `wallpaper.toml` задаются корневые `image_dirs` и `video_dirs` в `[dirs]` и `[state].theme_engine` (`matugen` по умолчанию, `spectralium` — штатная альтернатива). `templates.toml` включает [внешние шаблоны](./spectralium_rus.md#templates). При первом `jes-cli start-daemon` или `jes-cli initConf` создаются недостающие файлы. `jes-cli editConf` открывает основные настройки, `jes-cli editConf wallpaper` — папки обоев. Редактор выбирается по `$VISUAL` / `$EDITOR` или из установленных редакторов.
 
 ## -- Как выглядит *JES* --:
 

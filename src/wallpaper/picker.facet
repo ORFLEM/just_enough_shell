@@ -323,8 +323,18 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
             }
         }
         if state.rows.length == 0 {
-            S.Text(text: state.theme_search() ? "No wallpapers match this theme" : "No wallpapers match",
+            let noMedia = state.no_media_entries()
+            S.Text(text: noMedia ? "No wallpapers found" : (state.theme_search() ? "No wallpapers match this theme" : "No wallpapers match"),
                 place: { x: gridX + 10, y: gridY + 10 })
+            if noMedia {
+                let folderHint = state.tab == "video" ? "Add folders to [dirs].video_dirs in wallpaper.toml" : "Add folders to [dirs].image_dirs in wallpaper.toml"
+                S.Text(text: folderHint,
+                    role: "caption", max_width: gridWidth - 20, max_lines: 2,
+                    place: { x: gridX + 10, y: gridY + 36 })
+                S.Text(text: "jes-cli editConf wallpaper", role: "caption", color: "accent",
+                    max_width: gridWidth - 20, max_lines: 1,
+                    place: { x: gridX + 10, y: gridY + 74 })
+            }
         }
         if themeMenu {
             let menuW = searchWidth > 244 ? 244 : searchWidth

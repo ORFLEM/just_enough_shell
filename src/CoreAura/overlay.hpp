@@ -1,10 +1,15 @@
 #pragma once
 
+#include <array>
 #include <chrono>
+#include <functional>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 #include <vw/vw.hpp>
+#include "CoreAura/edge_appearance.hpp"
 
 namespace JES {
 
@@ -14,17 +19,48 @@ public:
     ~CoreAuraOverlay();
     void stop();
     void test_flash();
-    void draw(vw::Ui& ui, const vw::Output& output, bool errors = false, bool resources = false);
+    void notice(const std::string& output,float center_y);
+    void quiet(bool quiet);
+    void draw(vw::Ui&, const vw::Output&, const std::vector<aura::EdgeInks>&, bool load_surface);
 
 private:
+    using Clock=std::chrono::steady_clock;
+    struct Power {
+        int percent=-1;
+        bool full=false, bad=false, saver=false;
+        bool operator==(const Power&) const = default;
+    };
+    struct Motion {
+        std::array<float,4> from{},target{},alpha_from{},alpha_target{};
+        Clock::time_point start{};
+        std::pair<std::array<float,4>,std::array<float,4>> sample(Clock::time_point now) const;
+        void apply(bool cpu,bool gpu,bool wear,Clock::time_point now);
+        std::array<std::array<unsigned,2>,4> last_ink{};
+    };
+    struct Glyph {
+        std::string output;
+        unsigned zone=0, role=0;
+        float length=26, thickness=4;
+        bool overlay=false;
+        bool operator==(const Glyph&) const = default;
+    };
+    static std::vector<Glyph> plugin_glyphs(const std::string& path);
+    struct Notice { float center_y=0;Clock::time_point start{}; };
     int update_fd_;
     std::string border_shader_;
     std::mutex mutex_;
-    std::jthread listener_, initial_;
-    std::chrono::steady_clock::time_point flash_{};
-    int flashes_ = 0;
-    bool overload_ = false;
+    std::jthread listener_, initial_, power_worker_;
+    std::map<std::string,Motion> motion_;
+    std::string plugin_path_;
+    std::vector<Glyph> glyphs_;
+    std::map<std::string,Notice> notices_;
+    Clock::time_point flash_{}, charged_{};
+    Power power_;
+    int flashes_=0;
+    bool cpu_=false, gpu_=false, quiet_=false;
+    bool red_over_25_=false, notification_=false;
     void event(const std::string& line);
+    void power_loop(std::stop_token);
 };
 
 }

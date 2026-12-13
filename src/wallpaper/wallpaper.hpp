@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vw/vw.hpp>
+#include "CoreAura/edge_appearance.hpp"
 #include "jes_lib/spectralium_v09_candidate.hpp"
 #include "wallpaper/wall_catalog.hpp"
 #include <atomic>
@@ -42,6 +43,7 @@ struct SpatialWallpaperLayout {
     bool operator==(const SpatialWallpaperLayout&) const = default;
 };
 struct WallAppearance {
+    std::vector<aura::EdgeInks> coreaura_inks;
     float lightness = -1.f;
     std::optional<::spectralium::Seed> native_seed;
     bool native_vibrant = false;
@@ -105,6 +107,7 @@ struct Wallpaper {
     bool can_scan_themes() const { return !lock_picker_ && (tab=="image" ? !images_.empty() : tab=="video" && !videos_.empty()); }
     bool theme_index_ready() const { return (tab=="image" ? !catalog_.themes.empty() : tab=="video" && !catalog_.video_themes.empty()); }
     std::string search_hint() const;
+    bool no_media_entries() const { return tab!="shader" && entries_.empty(); }
     std::string scan_label() const;
     std::string scan_status() const;
     bool catalog_mode() const { return tab=="image" && catalog_.ready && prefer_catalog_; }
@@ -218,6 +221,7 @@ private:
     void update_media(std::string kind, std::string path, bool appearance_only = false,
                       bool refresh_matugen_dark = false, bool refresh_user_theme = false);
     std::atomic<std::shared_ptr<const WallAppearance>> appearance_;
+    std::vector<aura::OutputLayout> coreaura_layouts_;
     std::atomic_bool appearance_dirty_{false};
     void sync_video();
     std::filesystem::path shader_file(const std::string& name) const;

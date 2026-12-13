@@ -1,0 +1,6 @@
+let [ JES.spectralium as S ] in
+
+view VBarFrame(thickness, length, x, y) {
+    S.Rectangle(id: "vbar", color: "bg1", type: 1, depth: 0,
+        width: thickness, height: length, place: { x: x, y: y })
+}

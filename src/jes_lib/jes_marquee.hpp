@@ -17,6 +17,9 @@ struct MarqueeTextProps {
     float ms_per_px = 20.0f; // Как implicitWidth * 20 в QML
     float pause_ms        = 100.0f;
     vw::Placement place{};
+    bool vertical = false;
+    float font_size = 0.0f;
+    float line_step = 0.0f;
 };
 
 vw::Widget MarqueeText(vw::Ui& ui, const MarqueeTextProps& props);

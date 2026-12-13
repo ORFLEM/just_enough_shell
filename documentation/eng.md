@@ -83,6 +83,8 @@ File: `~/.config/JES/config.toml` ([settings]).
 
 - `wm / wm_type` — `auto / auto`: WM adapter; type auto, workspaces or coordinates.
 - `mainRad / barHeight / barOnTop` — `10 / 30 / true`: radius, panel height and position.
+- `minibar / minibar-size` — `false / 1920`: centered compact bar and its width in logical pixels (limited by the screen and its margins).
+- `bar-position`: screen edge (`top`, `bottom`, `left`, `right`). If unset, falls back to `barOnTop`. For a vertical bar, `barHeight` sets thickness and `minibar-size` the vertical length.
 - `fontSize / fontFamily / iconFamily` — `17 / Mononoki Nerd Font Propo / fontFamily`: text and icons.
 - `wtw / spacing / margins` — `6 / 3 / 3`: widget separation, block gaps and nested insets.
 - `animation / disableCorners / doNotDisturb` — `1.0 / false / false`: animation speed, screen corners and quiet mode.
@@ -92,7 +94,7 @@ File: `~/.config/JES/config.toml` ([settings]).
 - `disableCava / cava_type` — `false / stereospec`: equalizer; widespect is the alternative.
 - `user_matugen` — `false`: separate Matugen run for apps.
 
-Set `image_dirs` and `video_dirs` under `[dirs]` in `wallpaper.toml`. `[state].theme_engine` defaults to `matugen`; choose `spectralium` for the native engine. `templates.toml` configures [external templates](./spectralium_eng.md#templates). `jes-cli editConf` opens `config.toml` in micro if installed.
+Set `image_dirs` and `video_dirs` under `[dirs]` in `wallpaper.toml`. `[state].theme_engine` defaults to `matugen`; choose `spectralium` for the native engine. `templates.toml` configures [external templates](./spectralium_eng.md#templates). `jes-cli start-daemon` and `jes-cli initConf` create missing configs. Use `jes-cli editConf wallpaper` to edit wallpaper folders, or `jes-cli editConf` for general settings. The command uses `$VISUAL` / `$EDITOR`, or an available editor.
 
 ## -- What *JES* looks like --:
 

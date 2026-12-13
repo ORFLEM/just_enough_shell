@@ -1,12 +1,39 @@
 #version 450
 #include <vw/shader.glsl>
+float sdSegment(vec2 p, vec2 a, vec2 b) {
+ vec2 pa=p-a, ba=b-a;
+ float h=clamp(dot(pa,ba)/max(dot(ba,ba),.001),0.,1.);
+ return length(pa-ba*h);
+}
 void main() {
-    ivec2 pixel;
-    vec2 p;
-    if (!vw_begin(pixel, p)) return;
-    vec2 half_size = vw_size() * .5;
-    float radius = vw_radius();
-    float outer = vw_coverage(vw_rounded_box(p - half_size, half_size, radius));
-    float inner = vw_coverage(vw_rounded_box(p - half_size, max(half_size - 4.0, vec2(0)), max(radius - 4.0, 0.0)));
-    vw_blend(pixel, vw_premultiply(vw.color, max(0.0, outer - inner)));
+ ivec2 pixel; vec2 p;
+ if (!vw_begin(pixel,p)) return;
+ float kind=vw_param(0), stroke=vw_param(1);
+ float d;
+ if (kind < .5) {
+  vec2 h=vw_size()*.5;
+  float r=min(vw_radius(),min(h.x,h.y));
+  float field=vw_rounded_box(p-h,h,r);
+  d=abs(field+stroke*.5)-stroke*.5;
+  float side=vw_param(2);
+  if(abs(side)>.5){
+   float edgeDistance=side>0.?vw_size().x-p.x:p.x;
+   float cut=max(edgeDistance-(stroke+.75),max(abs(side)-1.-p.y,p.y-vw_param(3)));
+   d=max(d,-cut);
+  }
+ } else {
+  // 1 = bottom-right, 2 = bottom-left, 3 = top-left, 4 = top-right.
+  if(kind==2. || kind==3.)p.x=vw_size().x-p.x;
+  if(kind==3. || kind==4.)p.y=vw_size().y-p.y;
+  vec2 edge=vw_size()-vec2(stroke*.5);
+  float r=min(vw_param(2),min(edge.x,edge.y)-stroke*.65);
+  r=max(r, .5);
+  vec2 c=edge-vec2(r);
+  d=min(sdSegment(p,vec2(stroke*.65,edge.y),vec2(c.x,edge.y)),
+        sdSegment(p,vec2(edge.x,stroke*.65),vec2(edge.x,c.y)));
+  vec2 q=p-c;
+  if (q.x>=0. && q.y>=0.) d=min(d,abs(length(q)-r));
+  d-=stroke*.5;
+ }
+ vw_blend(pixel,vw_premultiply(vw.color,vw_coverage(d)));
 }

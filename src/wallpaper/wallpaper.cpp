@@ -1,3 +1,4 @@
+#include "CoreAura/perimeter.hpp"
 #include "wallpaper/wallpaper.hpp"
 #include "jes_lib/spectralium_rc2.hpp"
 #include "wallpaper/media_roots.hpp"
@@ -162,6 +163,79 @@ SpatialWallpaperLayout active_wallpaper_layout() {
     const float h=std::ceil(1.5f*font + 2*gap + 3 + 12*(font+gap) + 2*pad + 4);
     return {output.width,output.height,theme.panelHeight(),std::max(0.f,theme.wtw),
         std::min(float(output.width),1100.f),std::min(float(output.height)/2,h),theme.barOnTop};
+}
+// Copy output geometry on the UI thread; the worker never queries the compositor.
+std::vector<aura::OutputLayout> coreaura_layouts() {
+    std::vector<aura::OutputLayout> list;
+    for (const auto& o : vw::outputs()) {
+        if (list.size()==8) break;
+        if (o.name.empty() || o.width<80 || o.height<80) continue;
+        list.push_back({o.name,o.width,o.height,std::clamp(theme.mainRad+4.f,2.f,.3f*std::min(o.width,o.height))});
+    }
+    std::ranges::sort(list,{},&aura::OutputLayout::name);
+    return list;
+}
+std::vector<aura::EdgeInks> coreaura_inks(
+    const fs::path& sample, const std::vector<aura::OutputLayout>& outputs, std::stop_token stop) {
+    using namespace perimeter;
+    constexpr int side=640;
+    if (outputs.empty() || !file(sample) || stop.stop_requested()) return {};
+    // Exactly one bounded transient RGB surface, reused for all output crops; never published/retained.
+    // Probe the decoded sample dimensions from the single PPM frame, not from metadata/filename.
+    Child pixels({"ffmpeg","-nostdin","-v","error","-i",sample.string(),"-map","0:v:0",
+        "-vf","scale=640:640:force_original_aspect_ratio=decrease:flags=area",
+        "-frames:v","1","-pix_fmt","rgb24","-threads:v","1","-c:v","ppm","-f","image2pipe","-"},true);
+    std::vector<std::uint8_t> rgb(side*side*3+128);
+    size_t read=0;
+    while (read<rgb.size()) {
+        const auto n=pixels.read_some(rgb.data()+read,rgb.size()-read,stop);
+        if(n<=0) break;
+        read+=static_cast<size_t>(n);
+    }
+    if (!pixels.wait(stop) || stop.stop_requested() || read<12 || read==rgb.size()) return {};
+    const auto* start=reinterpret_cast<const char*>(rgb.data());
+    const std::string_view header(start,std::min(read,size_t(128)));
+    if (!header.starts_with("P6\n")) return {};
+    const auto line=header.find('\n',3);
+    if (line==std::string_view::npos || header.substr(line+1,4)!="255\n") return {};
+    std::istringstream dims(std::string(header.substr(3,line-3)));
+    Raster raster;
+    if (!(dims>>raster.w>>raster.h) || raster.w<1 || raster.h<1 || raster.w>side || raster.h>side) return {};
+    const size_t offset=line+5;
+    if (read!=offset+size_t(raster.w)*raster.h*3) return {};
+    raster.luma.reserve(size_t(raster.w)*raster.h);
+    for (size_t n=offset;n<read;n+=3) raster.luma.push_back(lum({rgb[n],rgb[n+1],rgb[n+2]}));
+    std::vector<aura::EdgeInks> colors;
+    using K=perimeter::Kind;
+    for (const auto& o : outputs) {
+        if(stop.stop_requested()) return {};
+        const float w=o.width,h=o.height,r=o.radius,m=aura::inset;
+        auto& next=colors.emplace_back();
+        next.layout=o;
+        auto ink=[&](const std::vector<XY>& p,K kind,unsigned fallback) {
+            return stop.stop_requested()?fallback:choose(raster,w,h,p,kind,fallback).color;
+        };
+        auto perimeter=rounded_ring(w,h,m,r);
+        next.battery_ring=ink(perimeter,K::Health,aura::red);
+        next.charge_ring=ink(perimeter,K::Charge,aura::green);
+        next.error_outer=ink(perimeter,K::Error,aura::error);
+        next.error_inner=ink(rounded_ring(w,h,m+8,std::max(0.f,r-8)),K::Error,aura::error);
+        next.charged=ink(bottom_right(w,h,m,r,aura::corner_span(w,h,r)),K::Charge,aura::green);
+        next.saver=ink(trace({horizontal(h,true,m,w*.4f,w*.2f)}),K::Saver,aura::orange);
+        const float band=(h-2*m)*2/3, base=(h-band)/2;
+        for (const unsigned mask : {1u,2u,4u,5u,6u,9u,13u}) {
+            unsigned count=0, order=0;
+            for (unsigned i=0;i<4;i++) if (mask & (1u<<i)) ++count;
+            const auto length=(band-aura::gap*(count-1))/count;
+            for (unsigned i=0;i<4;i++) if (mask & (1u<<i)) {
+                const auto top=base+order++*(length+aura::gap);
+                for (unsigned right=0;right<2;right++)
+                    next.side[mask][i][right]=ink(trace({vertical(w,right,m,top,length)}),
+                        i==2?K::Health:K::Load,i==2?aura::red:aura::load);
+            }
+        }
+    }
+    return colors;
 }
 WallAppearance analyze_native(const fs::path& sample, bool vibrant, bool static_image, std::stop_token stop,
                               SpatialWallpaperLayout layout={}, bool video_image=false) {
@@ -1014,7 +1088,9 @@ void Wallpaper::update_media(std::string kind, std::string path, bool appearance
                              bool refresh_matugen_dark, bool refresh_user_theme) {
     worker_.request_stop();
     if (kind=="image" || kind=="video") rc2_layout_=active_wallpaper_layout();
-    worker_ = std::jthread([this, kind = std::move(kind), path = std::move(path), dir = cache_, layout=rc2_layout_,
+    coreaura_layouts_ = theme_engine=="spectralium" && (kind=="image" || kind=="video")
+        ? coreaura_layouts() : std::vector<aura::OutputLayout>{};
+    worker_ = std::jthread([this, aura_outputs=coreaura_layouts_, kind = std::move(kind), path = std::move(path), dir = cache_, layout=rc2_layout_,
                             config = matugen_, palette = scheme, twice = double_matugen,
                             appearance_only, refresh_matugen_dark, refresh_user_theme,
                             native = theme_engine == "spectralium"](std::stop_token stop) {
@@ -1048,6 +1124,7 @@ void Wallpaper::update_media(std::string kind, std::string path, bool appearance
             const auto native_sample=kind=="image" && file(path)?fs::path(path):
                                      kind=="video" && !video_sample?fs::path{}:sample;
             evaluated=analyze_native(native_sample,palette=="scheme-vibrant",kind=="image"&&file(path),stop,layout,video_sample);
+            evaluated.coreaura_inks=coreaura_inks(native_sample,aura_outputs,stop);
             if (video_sample) { evaluated.native_source=path; evaluated.native_video=true; }
             if ((std::getenv("JES_TEST_RC3_AUDIT") || std::getenv("JES_TEST_RC2_AUDIT")) && (kind=="image" || video_sample) && !stop.stop_requested())
                 std::cerr << "[rc3] " << fs::path(path).filename() << " output=" << layout.width << "x" << layout.height
@@ -1277,7 +1354,7 @@ bool Wallpaper::poll() {
         sync_video();
         if (theme_engine=="spectralium" && (mode=="image" || mode=="video") && file(selected)) {
             const auto layout=active_wallpaper_layout();
-            if (layout.width && layout != rc2_layout_) refresh_appearance();
+            if ((layout.width && layout != rc2_layout_) || coreaura_layouts()!=coreaura_layouts_) refresh_appearance();
         }
     }
     const auto scan=theme_result_.exchange(0);

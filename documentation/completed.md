@@ -2,6 +2,16 @@
 
 ## c = completed; n = not completed; i = in progress; p = planned.
 
+### 13.12.2026
+**[c]** Package JES as `jes-shell` for NixOS with an optional NixOS module  
+**[c]** Restore context-aware Tab completion for `jes-cli` commands, outputs and plugins  
+**[c]** Add left and right bars with `bar-position`; keep the original horizontal Facet layout and adapt popups to each edge  
+**[c]** Add responsive bars with `minibar-size`, a plugin widget carousel, square clipped workspaces and adaptive Cava  
+**[c]** Show track art and scroll the title and artist together in the vertical bar; preserve JPEG cover proportions  
+**[c]** Initialize `config.toml` and `wallpaper.toml` on first run; make `editConf` use the configured editor and remove machine-specific startup paths  
+**[c]** Keep daemon restart working across Nix generations and save startup diagnostics to the log  
+**[c]** Add battery, notification and plugin glyphs to CoreAura; adapt built-in colors to wallpaper edges and keep CPU and GPU glyphs on the top layer  
+
 ### 12.12.2026
 **[c]** Move application sources under `src/`  
 **[c]** Use one CMake build and install list for Nix, Arch, Fedora, ALT and Debian/Ubuntu  

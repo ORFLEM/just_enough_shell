@@ -33,6 +33,15 @@ struct VarsData {
     std::string get_plr_title()  const { return safe_str(plr, "title"); }
     std::string get_plr_artist() const { return safe_str(plr, "artist"); }
     std::string get_plr_status() const { return safe_str(plr, "status"); }
+    bool is_plr_playing() const {
+        if (plr.is_object()) {
+            const auto playing = plr.find("playing");
+            if (playing != plr.end() && playing->is_boolean()) return playing->get<bool>();
+        }
+        // Older helpers put the pause glyph in "status" while playing.
+        const auto status = get_plr_status();
+        return status == "Playing" || status == "󰏤";
+    }
     std::string get_plr_art()    const { return safe_str(plr, "art"); }
 
     // artist обрезан как в QML (15 символов + …)

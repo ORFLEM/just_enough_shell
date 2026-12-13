@@ -1,11 +1,11 @@
 let [ JES.spectralium as S, vw.layout as layout ] in
 
-view BarPanel(state, actions, width, height) {
+view BarPanel(state, actions, width, height, radius) {
     let pad = 8.0
     let inner = width - 2 * pad
     let listY = state.password ? 122.0 : 80.0
     let listHeight = height - listY - pad
-    S.Rectangle(width: width, height: height, depth: 0, type: 1) {
+    S.Rectangle(width: width, height: height, radius: radius, depth: 0, type: 1) {
         S.Text(text: state.title, role: "heading", place: { x: pad + 4, y: 8 })
         S.Button(id: "panel.close", width: 32, height: 28, place: { x: width - 40, y: 5 }, on_click: () => actions.close_panel()) { S.Text(text: "×", role: "caption") }
         S.Row(spacing: 4, place: { x: pad, y: 40 }) {

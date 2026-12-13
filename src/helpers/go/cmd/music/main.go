@@ -18,12 +18,13 @@ import (
 )
 
 type Output struct {
-	Artist string `json:"artist"`
-	Title  string `json:"title"`
-	Art    string `json:"art"`
-	Status string `json:"status"`
-	Player string `json:"player"`
-	Ver    int64  `json:"ver"`
+	Artist  string `json:"artist"`
+	Title   string `json:"title"`
+	Art     string `json:"art"`
+	Status  string `json:"status"`
+	Playing bool   `json:"playing"`
+	Player  string `json:"player"`
+	Ver     int64  `json:"ver"`
 }
 
 type playerInfo struct {
@@ -36,7 +37,6 @@ var (
 	cachedFile     string
 	lastArtPath    string
 	lastURL        string
-	defaultArt     string
 	customCacheDir string
 	lastArtVer     int64
 
@@ -46,47 +46,6 @@ var (
 	lastTitle      string
 	lastArtist     string
 )
-
-// ─── Пути относительно бинарника ────────────────────────────────────────────
-
-// binDir возвращает директорию запущенного бинарника (симлинки резолвятся).
-// Если определить не удалось — возвращает ".".
-func binDir() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return "."
-	}
-	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = resolved
-	}
-	return filepath.Dir(exe)
-}
-
-// jesRoot возвращает корень JES — директорию, где лежат matugen/, quickshell/, ...
-// Бинарь ожидается в <root>/quickshell/<что-то>/binary, поэтому <root> = binDir/../..
-// Переопределяется переменной окружения JES_ROOT (удобно для `go run`).
-func jesRoot() string {
-	if v := os.Getenv("JES_ROOT"); v != "" {
-		return filepath.Clean(v)
-	}
-	candidate := filepath.Clean(filepath.Join(binDir(), "..", ".."))
-
-	// Sanity check: хотя бы один ожидаемый подкаталог должен существовать
-	for _, probe := range []string{"matugen", "quickshell"} {
-		if _, err := os.Stat(filepath.Join(candidate, probe)); err == nil {
-			return candidate
-		}
-	}
-
-	// Fallback на классическую установку в ~/.local/JES
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local", "JES")
-}
-
-// jesPath склеивает путь относительно корня JES.
-func jesPath(rel string) string {
-	return filepath.Join(jesRoot(), rel)
-}
 
 func init() {
 	_, _ = os.UserHomeDir() // оставлено на случай будущих нужд
@@ -99,9 +58,6 @@ func init() {
 	_ = os.MkdirAll(appDir, 0755)
 
 	cachedFile = filepath.Join(appDir, "state.json")
-
-	// Раньше было ~/.local/JES/quickshell/bar/images/music.webp
-	defaultArt = jesPath("quickshell/bar/images/music.webp")
 
 	lastArtVer = time.Now().UnixMilli()
 }
@@ -168,18 +124,9 @@ func playerAlive(conn *dbus.Conn, player string) bool {
 	return ok
 }
 
-func resolveFallbackArt() string {
-	cacheArt := filepath.Join(customCacheDir, "current.png")
-	if _, err := os.Stat(cacheArt); err == nil {
-		return cacheArt
-	}
-	return defaultArt
-}
-
 func processArt(artURL string) (string, bool) {
 	if artURL == "" {
-		fallback := resolveFallbackArt()
-		return fallback, fallback != lastArtPath
+		return "", lastArtPath != ""
 	}
 
 	if strings.HasPrefix(artURL, "data:image/") {
@@ -199,8 +146,7 @@ func processArt(artURL string) (string, bool) {
 			}
 		}
 
-		fallback := resolveFallbackArt()
-		return fallback, fallback != lastArtPath
+		return "", lastArtPath != ""
 	}
 
 	if strings.HasPrefix(artURL, "file://") {
@@ -219,8 +165,7 @@ func processArt(artURL string) (string, bool) {
 			return lastArtPath, false
 		}
 
-		fallback := resolveFallbackArt()
-		return fallback, fallback != lastArtPath
+		return "", lastArtPath != ""
 	}
 
 	if _, err := os.Stat(artURL); err == nil {
@@ -242,12 +187,10 @@ func processArt(artURL string) (string, bool) {
 			return tmpPath, true
 		}
 
-		fallback := resolveFallbackArt()
-		return fallback, fallback != lastArtPath
+		return "", lastArtPath != ""
 	}
 
-	fallback := resolveFallbackArt()
-	return fallback, fallback != lastArtPath
+	return "", lastArtPath != ""
 }
 
 func emit(out Output) {
@@ -257,10 +200,14 @@ func emit(out Output) {
 
 func emitNoMedia() {
 	setCachedPlayer("")
-	fallback := resolveFallbackArt()
+	// No artwork is a valid state; don't probe user files or a legacy shell.
+	if lastArtPath != "" {
+		lastArtVer = time.Now().UnixMilli()
+	}
+	lastArtPath, lastURL = "", ""
+	lastMetaPlayer, lastTitle, lastArtist = "", "", ""
 	emit(Output{
 		Title:  "No media",
-		Art:    fallback,
 		Status: "󰐊",
 		Player: "",
 		Ver:    lastArtVer,
@@ -376,12 +323,13 @@ func fetchAndEmit(conn *dbus.Conn) {
 	}
 
 	emit(Output{
-		Artist: artist,
-		Title:  title,
-		Art:    artPath,
-		Status: icon,
-		Player: cleanPlayerName,
-		Ver:    lastArtVer,
+		Artist:  artist,
+		Title:   title,
+		Art:     artPath,
+		Status:  icon,
+		Playing: status == "Playing",
+		Player:  cleanPlayerName,
+		Ver:     lastArtVer,
 	})
 }
 

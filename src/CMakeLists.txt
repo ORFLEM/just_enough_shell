@@ -50,8 +50,14 @@ facet_register_module(
 )
 
 facet_compile(
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bar/bar.facet.hpp"
-    SOURCE bar/bar.facet
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bar/hbar.facet.hpp"
+    SOURCE bar/hbar.facet
+    MODULE "JES.spectralium"
+)
+
+facet_compile(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bar/vbar.facet.hpp"
+    SOURCE bar/vbar.facet
     MODULE "JES.spectralium"
 )
 
@@ -157,7 +163,8 @@ add_executable(jes-daemon
     utils/jes_ipc.cpp
     launch/launcher.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/launch/launcher.facet.hpp"
-    "${CMAKE_CURRENT_BINARY_DIR}/bar/bar.facet.hpp"
+    "${CMAKE_CURRENT_BINARY_DIR}/bar/hbar.facet.hpp"
+    "${CMAKE_CURRENT_BINARY_DIR}/bar/vbar.facet.hpp"
     "${CMAKE_CURRENT_BINARY_DIR}/bar/popups/player.facet.hpp"
     "${CMAKE_CURRENT_BINARY_DIR}/bar/popups/panels.facet.hpp"
     "${CMAKE_CURRENT_BINARY_DIR}/bar/popups/calendar.facet.hpp"
@@ -198,6 +205,10 @@ install(TARGETS jes-daemon jes-ipc jes-theme-index
 )
 
 install(PROGRAMS jes-cli DESTINATION "${CMAKE_INSTALL_BINDIR}")
+foreach(config config.toml wallpaper.toml)
+    configure_file("config-defaults/${config}" "${JES_BUILD_ASSETS}/config-defaults/${config}" COPYONLY)
+    install(FILES "config-defaults/${config}" DESTINATION "${JES_ASSET_DIR}/config-defaults")
+endforeach()
 install(FILES completions/jes-cli.bash
     DESTINATION "${CMAKE_INSTALL_DATADIR}/bash-completion/completions"
     RENAME jes-cli

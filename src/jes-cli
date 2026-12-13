@@ -124,19 +124,49 @@ ping()             { call_method "ping"; }
 
 # ---------- helpers ----------
 
+owns_shell_lock() {
+    local pid="$1" lock="${XDG_RUNTIME_DIR:-/tmp}/jes.sock.lock" fd label seq kind advisory mode owner rest
+    [[ -f "$lock" && -O "$lock" && ! -L "$lock" ]] || return 1
+    for fd in "/proc/$pid/fd/"*; do
+        [[ "$fd" -ef "$lock" ]] || continue
+        while read -r label seq kind advisory mode owner rest; do
+            if [[ "$label" == lock: && "$kind" == FLOCK && "$mode" == WRITE && "$owner" == "$pid" ]]; then
+                return 0
+            fi
+        done 2>/dev/null < "/proc/$pid/fdinfo/${fd##*/}"
+    done
+    return 1
+}
+
 find_shell_pids() {
     local pid bin exe wrapped
-    [[ -f "$SHELL_PID_FILE" ]] || return 0
-    read -r pid < "$SHELL_PID_FILE"
-    [[ "$pid" =~ ^[0-9]+$ ]] || return 0
-    bin=$(find_shell_binary) || return 0
-    bin=$(readlink -f -- "$bin") || return 0
+    [[ -f "$SHELL_PID_FILE" && -O "$SHELL_PID_FILE" && ! -L "$SHELL_PID_FILE" ]] || return 0
+    read -r pid < "$SHELL_PID_FILE" || return 0
+    [[ "$pid" =~ ^[1-9][0-9]{0,9}$ && -O "/proc/$pid" ]] || return 0
     exe=$(readlink -- "/proc/$pid/exe") || return 0
     exe=${exe% (deleted)}
-    wrapped="$(dirname -- "$bin")/.$(basename -- "$bin")-wrapped"
-    if [[ "$exe" == "$bin" || "$exe" == "$wrapped" ]]; then
+    if bin=$(find_shell_binary) && bin=$(readlink -f -- "$bin"); then
+        wrapped="$(dirname -- "$bin")/.$(basename -- "$bin")-wrapped"
+        if [[ "$exe" == "$bin" || "$exe" == "$wrapped" ]]; then
+            printf '%s\n' "$pid"
+            return
+        fi
+    fi
+    # After a Nix rebuild the old executable is still running. Trust it only
+    # if it owns this runtime's actual JES IPC lock, not just a matching name.
+    local old_nix='^/nix/store/[0123456789abcdfghijklmnpqrsvwxyz]{32}-jes-shell(-[^/]+)?/bin/(jes-daemon|\.jes-daemon-wrapped)$'
+    if [[ -n "${XDG_RUNTIME_DIR:-}" && "$exe" =~ $old_nix ]] && owns_shell_lock "$pid"; then
         printf '%s\n' "$pid"
     fi
+}
+
+shell_start_time() {
+    local stat
+    local -a fields
+    IFS= read -r stat 2>/dev/null < "/proc/$1/stat" || return 1
+    read -ra fields <<< "${stat##*) }"
+    [[ "${fields[0]:-}" != Z && "${fields[19]:-}" =~ ^[0-9]+$ ]] || return 1
+    printf '%s\n' "${fields[19]}"
 }
 
 get_plugin_dir() {
@@ -233,64 +263,154 @@ stop_coreaura() {
 # ---------- daemon control ----------
 
 start_daemon() {
-    local log_mode="${1:-}" pid bin
+    local log_mode="${1:-}" pid bin rc log="${HOME:?HOME is not set}/.cache/JES/jes.log"
     if ping >/dev/null 2>&1 || [[ -n $(find_shell_pids) ]]; then
         echo "JES daemon is already running."
         return 0
     fi
+    if ! mkdir -p -- "${log%/*}" || ! : > "$log"; then
+        printf 'Cannot create JES startup log: %s\n' "$log" >&2
+        return 1
+    fi
     bin=$(find_shell_binary) || {
-        echo "jes-daemon not found. Run nix build, build into ./build, or set JES_BIN." >&2
+        echo "jes-daemon not found. Run nix build, build into ./build, or set JES_BIN." | tee -a "$log" >&2
         return 1
     }
     find_binary "${JES_IPC_BIN:-}" jes-ipc >/dev/null || {
-        echo "jes-ipc not found. Build or install jes-daemon, or set JES_IPC_BIN." >&2
+        echo "jes-ipc not found. Build or install jes-daemon, or set JES_IPC_BIN." | tee -a "$log" >&2
         return 1
     }
-    mkdir -p "$HOME/.cache/JES"
+    printf '[start] wayland=%s executable=%s\n' "${WAYLAND_DISPLAY:-<unset>}" "$bin" >>"$log"
+    if ! init_config --quiet 2>>"$log"; then
+        tail -n 25 -- "$log" >&2
+        return 1
+    fi
     start_coreaura "$log_mode"
     if [[ "$log_mode" == -l || "$log_mode" == --log ]]; then
-        "$bin" </dev/null &
+        "$bin" </dev/null > >(tee -a --output-error=warn-nopipe "$log") 2>&1 &
     else
-        "$bin" </dev/null >"$HOME/.cache/JES/jes.log" 2>&1 &
+        "$bin" </dev/null >>"$log" 2>&1 &
     fi
     pid=$!
     echo "$pid" > "$SHELL_PID_FILE"
-    disown "$pid" 2>/dev/null
     for _ in {1..30}; do
-        ping >/dev/null 2>&1 && return 0
+        if ping >/dev/null 2>&1; then
+            disown "$pid" 2>/dev/null || true
+            return 0
+        fi
         kill -0 "$pid" 2>/dev/null || break
         sleep 0.1
     done
-    if ! kill -0 "$pid" 2>/dev/null; then
+    if kill -0 "$pid" 2>/dev/null; then
+        disown "$pid" 2>/dev/null || true
+        printf 'JES did not become ready in time. Log: %s\n' "$log" >&2
+    else
+        wait "$pid"; rc=$?
         rm -f -- "$SHELL_PID_FILE"
+        printf 'JES exited before becoming ready (code %s). Log: %s\n' "$rc" "$log" >&2
     fi
-    echo "JES did not become ready; see $HOME/.cache/JES/jes.log or use start-daemon --log." >&2
+    if [[ "$log_mode" != -l && "$log_mode" != --log ]]; then tail -n 25 -- "$log" >&2; fi
     return 1
 }
 
 reload_daemon() { stop_shell && start_daemon "${1:-}"; }
 
 stop_shell() {
-    local pid
+    local pid started current saved
     pid=$(find_shell_pids)
     if [[ -n "$pid" ]]; then
-        kill -TERM "$pid" || return 1
-        for _ in {1..30}; do
-            [[ -z $(find_shell_pids) ]] && break
-            sleep 0.1
-        done
-        [[ -z $(find_shell_pids) ]] || { echo "JES shutdown timeout" >&2; return 1; }
+        started=$(shell_start_time "$pid") || started=""
+        if [[ -n "$started" && "$(find_shell_pids)" == "$pid" && "$(shell_start_time "$pid")" == "$started" ]]; then
+            kill -TERM "$pid" || return 1
+            # The daemon may release its IPC lock before exiting. Wait for
+            # this process, not for the new package's executable or socket.
+            for _ in {1..30}; do
+                current=$(shell_start_time "$pid") || break
+                [[ "$current" == "$started" ]] || break
+                sleep 0.1
+            done
+            [[ "$(shell_start_time "$pid")" != "$started" ]] || { echo "JES shutdown timeout" >&2; return 1; }
+        elif ping >/dev/null 2>&1; then
+            echo "JES process changed during shutdown; retry reload-daemon" >&2
+            return 1
+        fi
+        if read -r saved < "$SHELL_PID_FILE" && [[ "$saved" != "$pid" ]]; then return 0; fi
     elif ping >/dev/null 2>&1; then
         echo "JES was started outside jes-cli; stop it manually" >&2
         return 1
     fi
-    rm -f "$SHELL_PID_FILE"
+    rm -f -- "$SHELL_PID_FILE"
 }
 
 stop_daemon() { stop_shell && stop_coreaura; }
 
+config_template() {
+    local file="$1" dir
+    for dir in "$SCRIPT_DIR/config-defaults" "$SCRIPT_DIR/../share/my-widget/config-defaults" \
+               "$SCRIPT_DIR/../build/share/my-widget/config-defaults" \
+               "$SCRIPT_DIR/../result/share/my-widget/config-defaults"; do
+        if [[ -f "$dir/$file" && -r "$dir/$file" ]]; then
+            printf '%s\n' "$dir/$file"
+            return 0
+        fi
+    done
+    printf 'JES config template is missing: %s\n' "$file" >&2
+    return 1
+}
+
+init_config() {
+    local dir="${HOME:?HOME is not set}/.config/JES" file dest template tmp
+    mkdir -p -- "$dir" || return
+    for file in config.toml wallpaper.toml; do
+        dest="$dir/$file"
+        [[ ! -e "$dest" && ! -L "$dest" ]] || continue
+        template=$(config_template "$file") || return
+        tmp=$(mktemp "$dir/.init-XXXXXX") || return
+        if ! cat -- "$template" > "$tmp"; then
+            rm -f -- "$tmp"
+            return 1
+        fi
+        if ln -T -- "$tmp" "$dest" 2>/dev/null; then
+            [[ "${1:-}" == "--quiet" ]] || printf 'Created %s\n' "$dest"
+        elif [[ ! -e "$dest" && ! -L "$dest" ]]; then
+            printf 'Could not create %s\n' "$dest" >&2
+            rm -f -- "$tmp"
+            return 1
+        fi
+        rm -f -- "$tmp"
+    done
+    if [[ "${1:-}" != "--quiet" ]]; then
+        printf 'Wallpaper folders: %s/wallpaper.toml (jes-cli editConf wallpaper)\n' "$dir"
+    fi
+}
+
 edit_config() {
-    micro ~/.config/JES/config.toml
+    local file choice cmd
+    local -a editor
+    case "${1:-config}" in
+        config|config.toml) file=config.toml ;;
+        wallpaper|wallpaper.toml) file=wallpaper.toml ;;
+        *) printf 'Usage: jes-cli editConf [config|wallpaper]\n' >&2; return 2 ;;
+    esac
+    init_config --quiet || return
+    file="$HOME/.config/JES/$file"
+    if [[ ! -f "$file" ]]; then
+        printf 'Not a config file: %s\n' "$file" >&2
+        return 1
+    fi
+    for choice in "${VISUAL:-}" "${EDITOR:-}" micro nano nvim vim vi; do
+        [[ -n "$choice" ]] || continue
+        if cmd=$(type -P -- "$choice"); then
+            exec "$cmd" "$file"
+        fi
+        # Accept ordinary options without interpreting shell syntax.
+        read -r -a editor <<< "$choice"
+        if (( ${#editor[@]} )) && cmd=$(type -P -- "${editor[0]}"); then
+            exec "$cmd" "${editor[@]:1}" "$file"
+        fi
+    done
+    printf 'No text editor found. Set VISUAL or EDITOR, or edit this file yourself:\n%s\n' "$file" >&2
+    return 1
 }
 
 # ---------- plugin build ----------
@@ -500,6 +620,7 @@ completion_candidates() {
                 start-daemon|reload-daemon|coreaura-start) printf '%s\n' -l --log ;;
                 getPlugin) printf '%s\n' --json ;;
                 pluginBuild) printf '%s\n' --force ;;
+                editConf) printf '%s\n' config wallpaper ;;
                 lockPreview) printf '%s\n' aod edit ;;
                 toggleJwindow) printf '%s\n' about lock close ;;
                 wallType) printf '%s\n' 1 2 3 ;;
@@ -579,7 +700,8 @@ Available commands:
 
   getLog                       - Print the JES logs
 
-  editConf                     - Edit Config JES
+  initConf                     - Create missing JES configs without overwriting existing files
+  editConf [config|wallpaper]   - Edit a JES config using VISUAL or EDITOR
 
   brightness-up [monitor]      - Increase brightness by 5% (default: all)
   brightness-down [monitor]    - Decrease brightness by 5% (default: all)
@@ -653,7 +775,8 @@ if [ $# -gt 0 ]; then
         screenpicker)     screenpicker ;;
         testCoreAura)     call_method "testCoreAura" ;;
         getLog)           getLog ;;
-        editConf)         edit_config ;;
+        initConf)         init_config ;;
+        editConf)         edit_config "${1:-}" ;;
         ping)             ping ;;
 
         play-pause)       exec "$MUSIC_SCRIPT" play-pause ;;

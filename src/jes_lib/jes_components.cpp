@@ -297,11 +297,13 @@ vw::Widget Button(vw::Ui& ui, const ButtonProps& props,
         .border_width = thumbnail_hover && amount > 0.f ? 2.f : 0.f,
         .border_color = {hover_color[0], hover_color[1], hover_color[2], hover_color[3] * amount}
     });
-    const auto foreground = JES::theme.light_mode ? text_normal
+    const auto foreground = bar_media_hover
+        ? JES::accent_ink(JES::theme.fontDark, hover_color)
+        : JES::theme.light_mode ? text_normal
         : (v == "ibasic" || v == "itransparent") ? JES::theme.accent : JES::theme.fontDark;
     const auto selected_ink = JES::accent_ink(JES::theme.selectionInk,
         JES::mix(JES::theme.selection, JES::theme.accent, amount));
-    const TextHover text_hover{active_accent_hover ? 1.f : (JES::theme.light_mode ? 0.f : amount),
+    const TextHover text_hover{active_accent_hover ? 1.f : (JES::theme.light_mode && !bar_media_hover ? 0.f : amount),
         active_accent_hover ? selected_ink : foreground};
     const TextHoverScope text_hover_scope(text_hover);
     std::vector<vw::Widget> items{bg, glow};

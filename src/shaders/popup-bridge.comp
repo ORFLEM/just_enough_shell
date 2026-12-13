@@ -1,6 +1,6 @@
 #version 450
 // @vw name: JES popup bridge
-// @vw params: join, radius, opacity
+// @vw params: join, radius, opacity, vertical
 #define VW_USE_DATA
 #include <vw/shader.glsl>
 
@@ -17,11 +17,25 @@ void main() {
     ivec2 pixel; vec2 p;
     if (!vw_begin(pixel, p) || vw_data_length() < 8) return;
     vec4 a = datum(0), b = datum(4);
-    float t = clamp(vw_param(0), 0.0, 1.0);
     float radius = vw_param(1);
+    float rad_a = radius;
+    float rad_b = radius;
+    if (vw_param(3) > 0.5) {
+        float gap = vw_data_length() >= 10 ? vw_data(8) : 0.0;
+        if (gap > 0.0) {
+            vec2 clearance = vw_data(9) > 0.5 ? vec2(gap) - vec2(a.x,b.x) : vec2(a.x,b.x);
+            vec2 radii = radius * smoothstep(vec2(0.0), vec2(gap), clearance);
+            rad_a = radii.x;
+            rad_b = radii.y;
+        }
+        p = p.yx;
+        a = a.yxwz;
+        b = b.yxwz;
+    }
+    float t = clamp(vw_param(0), 0.0, 1.0);
     bool both = a.w > 0.0 && b.w > 0.0;
-    float left = rect_field(p, a, both && p.x >= a.x + a.z / 2.0 ? radius * (1.0 - t) : radius);
-    float right = rect_field(p, b, both && p.x <= b.x + b.z / 2.0 ? radius * (1.0 - t) : radius);
+    float left = rect_field(p, a, both && p.x >= a.x + a.z / 2.0 ? rad_a * (1.0 - t) : rad_a);
+    float right = rect_field(p, b, both && p.x <= b.x + b.z / 2.0 ? rad_b * (1.0 - t) : rad_b);
     float d = min(left, right);
     float seam = (a.x + a.z + b.x) * 0.5;
     float overlap_top = max(a.y, b.y);
