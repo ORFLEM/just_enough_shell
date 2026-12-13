@@ -1,0 +1,16 @@
+--- a/src/wayland.cpp
++++ b/src/wayland.cpp
+@@ -2355,8 +2355,12 @@
+       // animation when a surface is occluded and the compositor has stopped
+       // delivering frame callbacks: an animating surface redraws on its own.
+       for (Slot& slot : slots) {
+-        if (now < slot.due() || slot.fresh) continue;
++        if (now < slot.due()) continue;
++        // A frame callback has satisfied this refresh, or is about to.
++        // Consume its periodic deadline even when we can skip the rebuild;
++        // leaving it overdue makes the next poll spin with timeout zero.
+         slot.refreshed = now;
++        if (slot.fresh) continue;
+         if (!slot.widget) {
+           slot.absent_epoch = global_input_epoch;
+           materialize(slot, renderer);

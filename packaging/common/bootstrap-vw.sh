@@ -16,6 +16,7 @@ fetch_github() {
     tar -xf "$dest.tar.gz" --strip-components=1 -C "$dest"
 }
 fetch_github vw "$work/vw"
+patch --batch --forward --fuzz=0 -p1 -d "$work/vw" < "$root/packaging/common/vw-refresh-deadline.patch" >&2
 fetch_github zwwm "$work/zwwm"
 
 qjs_version=2026-06-04

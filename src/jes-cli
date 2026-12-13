@@ -739,7 +739,7 @@ if [ $# -gt 0 ]; then
             fi ;;
 
         "--help"|"-h")    show_help ;;
-        "--version"|"-v") echo "v12.12.2026" ;;
+        "--version"|"-v") echo "v14.12.2026" ;;
         *) echo "Unknown command: $cmd"; show_help; exit 1 ;;
     esac
 fi

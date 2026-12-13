@@ -3,6 +3,8 @@
 ## c = completed; n = not completed; i = in progress; p = planned.
 
 ### 14.12.2026
+**[c]** Consume expired VW refresh deadlines even for surfaces waiting on their next frame; avoid a zero-timeout polling loop<br>
+**[c]** Apply the VW runtime fix to the pinned SDK in both Nix and native release builds<br>
 **[c]** Verify the merged VW session-lock hotfix with both DMA-BUF and shared-memory presentation<br>
 **[c]** Sample CoreAura load natively, share its battery reading with the bar and expose independent glyph options<br>
 **[c]** Read CoreAura journal events in process, remove Quickshell helper autostart and rotate the launch log by inode<br>

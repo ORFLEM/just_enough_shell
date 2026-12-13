@@ -15,6 +15,7 @@
       vwCpu = pkgs.vw-static-facet.overrideAttrs (old: {
         pname = old.pname + "-software-fallback";
         cmakeFlags = (old.cmakeFlags or []) ++ [ "-DVW_ENABLE_SOFTWARE_FALLBACK=ON" ];
+        patches = (old.patches or []) ++ [ ./packaging/common/vw-refresh-deadline.patch ];
       });
       src = nixpkgs.lib.cleanSourceWith {
         src = nixpkgs.lib.cleanSource ./.;
@@ -23,7 +24,7 @@
       jes = pkgs.callPackage ./packaging/nix/package.nix {
         vw-static-facet = vwCpu;
         inherit src;
-        version = "2026.12.12";
+        version = "2026.12.14";
       };
       packageFor = pkgs:
         let system = pkgs.stdenv.hostPlatform.system;
@@ -52,6 +53,7 @@
 
       checks.${system} = {
         package-cli = pkgs.runCommand "jes-shell-check-cli" {} ''
+          ${pkgs.bashInteractive}/bin/bash --noprofile --norc -e <<'JES_CHECK'
           export HOME="$TMPDIR"
           "${jes}/bin/jes-cli" --version | grep -Ex 'v[0-9]{2}\.[0-9]{2}\.[0-9]{4}'
           "${jes}/bin/jes-cli" --help | grep -F start-daemon
@@ -78,6 +80,7 @@
           source "${jes}/bin/.jes-cli-wrapped"
           test "$(find_shell_binary)" = "${jes}/bin/jes-daemon"
           touch "$out"
+          JES_CHECK
         '';
         nixos-module =
           let
