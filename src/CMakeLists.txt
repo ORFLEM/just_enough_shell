@@ -10,12 +10,14 @@ find_package(vw CONFIG REQUIRED)
 find_program(GLSLC glslc REQUIRED)
 find_program(JES_GO_EXECUTABLE go REQUIRED)
 find_package(Threads REQUIRED)
+find_package(Fontconfig REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(tomlplusplus REQUIRED)
 
 
 # ── 1. Библиотека JES ─────────────────────────────────────────
 add_library(jes_lib STATIC
+    jes_lib/jes_bundled_fonts.cpp
     jes_lib/jes_components.cpp
     jes_lib/jes_input.cpp
     jes_lib/jes_shader.cpp
@@ -33,6 +35,7 @@ target_include_directories(jes_lib PUBLIC . jes_lib)
 target_link_libraries(jes_lib PUBLIC
     vw::vw
     Threads::Threads
+    Fontconfig::Fontconfig
     nlohmann_json::nlohmann_json
 )
 
@@ -258,6 +261,23 @@ jes_add_go_helper(Cava-internal cava-internal)
 foreach(helper audio bluetooth cal music network)
     jes_add_go_helper("${helper}" "${helper}")
 endforeach()
+
+# Shared packaging payload, registered privately by jes-daemon and jes-lock.
+file(RELATIVE_PATH JES_INSTALLED_FONTS "${CMAKE_INSTALL_FULL_BINDIR}"
+    "${CMAKE_INSTALL_FULL_DATADIR}/my-widget/fonts")
+target_compile_definitions(jes_lib PRIVATE JES_INSTALLED_FONTS="${JES_INSTALLED_FONTS}")
+foreach(face Regular Bold Italic BoldItalic)
+    set(font "MononokiNerdFontPropo-${face}.ttf")
+    configure_file("fonts/mononoki/${font}" "${JES_BUILD_ASSETS}/fonts/${font}" COPYONLY)
+    install(FILES "fonts/mononoki/${font}" DESTINATION "${JES_ASSET_DIR}/fonts")
+endforeach()
+configure_file("fonts/faux-hanamin/FauxHanamin.ttf"
+    "${JES_BUILD_ASSETS}/fonts/FauxHanamin.ttf" COPYONLY)
+install(FILES fonts/faux-hanamin/FauxHanamin.ttf DESTINATION "${JES_ASSET_DIR}/fonts")
+install(FILES fonts/faux-hanamin/LICENSE.txt fonts/faux-hanamin/UPSTREAM
+    DESTINATION "${JES_LICENSE_DIR}/fonts/faux-hanamin")
+install(FILES fonts/mononoki/LICENSE.txt fonts/mononoki/UPSTREAM
+    DESTINATION "${JES_LICENSE_DIR}/fonts/mononoki")
 
 install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION "${JES_LICENSE_DIR}")
 file(GLOB_RECURSE JES_GO_LICENSES RELATIVE "${JES_GO_SOURCE}/vendor"

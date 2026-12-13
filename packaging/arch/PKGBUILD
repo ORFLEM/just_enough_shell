@@ -4,8 +4,8 @@ pkgrel=1
 pkgdesc='Just Enough Shell for Wayland (native VW/Facet)'
 arch=('x86_64')
 url='https://github.com/ORFLEM/just_enough_shell'
-license=('BSD-3-Clause' 'BSD-2-Clause' 'ISC' 'MIT')
-depends=('bash' 'cava' 'dbus' 'ffmpeg' 'gcc-libs' 'glib2' 'jq' 'libpipewire' 'pulseaudio' 'python' 'shaderc' 'unzip' 'wl-clipboard' 'zip' 'vw')
+license=('BSD-3-Clause' 'BSD-2-Clause' 'ISC' 'MIT' 'OFL-1.1')
+depends=('bash' 'cava' 'dbus' 'ffmpeg' 'fontconfig' 'gcc-libs' 'glib2' 'jq' 'libpipewire' 'pulseaudio' 'python' 'shaderc' 'unzip' 'wl-clipboard' 'zip' 'vw')
 makedepends=('cmake' 'gcc' 'go>=1.25.2' 'ninja' 'nlohmann-json' 'pkgconf' 'tomlplusplus')
 optdepends=('bluez: Bluetooth panels' 'brightnessctl: monitor brightness' 'ddcutil: DDC/CI' 'grim: screenshots' 'matugen: optional legacy palette engine' 'networkmanager: Wi-Fi panel')
 conflicts=('jes-shell-git')

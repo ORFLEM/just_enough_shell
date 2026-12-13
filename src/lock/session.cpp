@@ -1,4 +1,5 @@
 #include "lock/preview.hpp"
+#include "jes_lib/jes_bundled_fonts.hpp"
 #include "lock/appearance.hpp"
 #include "lock/clock_transition.hpp"
 #include "jes_lib/jes_theme.hpp"
@@ -194,6 +195,7 @@ int main(int argc, char** argv) {
     if (argc != 1) return 2;
 #endif
     // The production binary takes no PAM override and exposes no unlock IPC.
+    JES::register_bundled_fonts();
     JES::LockPreview model;
     model.load();
     const auto photo = prepare_background(model.image());

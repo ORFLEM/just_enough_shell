@@ -1,7 +1,11 @@
 # Native JES VW packages
 
 **One payload:** the root CMake entry point delegates to `src/CMakeLists.txt`, which builds and installs the native shell (`jes-daemon`), standalone locker, CLI, theme indexer,
-IPC client, Go runtime helpers, scripts, compiled shaders, icons and licenses.
+IPC client, Go runtime helpers, scripts, compiled shaders, icons, fonts and licenses.
+The default Mononoki Nerd Font Propo (text and icon glyphs) is bundled under
+SIL OFL 1.1 along with Faux Hanamin for Btime. JES registers these fonts in
+its own processes. No system font setup
+or cache refresh is required. Custom font families still use the host's fonts.
 Nix runs its CMake hooks; the Arch, Fedora, ALT and Debian/Ubuntu adapters all
 run `packaging/common/build-vw.sh`. RPM ownership is generated from CMake's
 staged installation rather than copied into each spec. Nix has private wrappers

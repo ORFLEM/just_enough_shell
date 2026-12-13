@@ -2,7 +2,7 @@ Name:           jes-shell
 Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Just Enough Shell for Wayland (native VW/Facet)
-License:        BSD-3-Clause AND BSD-2-Clause AND ISC AND MIT
+License:        BSD-3-Clause AND BSD-2-Clause AND ISC AND MIT AND OFL-1.1
 URL:            https://github.com/ORFLEM/just_enough_shell
 Source0:        %{name}-%{version}.tar.xz
 ExclusiveArch:  x86_64
@@ -15,6 +15,7 @@ BuildRequires:  pkgconf-pkg-config
 BuildRequires:  glslc
 BuildRequires:  json-devel
 BuildRequires:  tomlplusplus-devel
+BuildRequires:  fontconfig-devel
 BuildRequires:  cmake(vw)
 
 Requires:       bash

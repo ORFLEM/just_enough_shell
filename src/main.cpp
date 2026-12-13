@@ -26,6 +26,7 @@
 #include "bar/popups/panels.facet.hpp"
 #include "bar/popups/player.hpp"
 #include "utils/utils.hpp"
+#include "jes_lib/jes_bundled_fonts.hpp"
 #include "utils/jes_ipc.hpp"
 #include "screenpicker/screenpicker.hpp"
 #include "notifications/cards.hpp"
@@ -745,6 +746,7 @@ void handle_inotify_events() {
 }
 
 int main() {
+    JES::register_bundled_fonts();
     // ── 1. SIGINT/SIGTERM блокируем ДО всех потоков, ловим через signalfd ──
     sigset_t sigmask;
     sigemptyset(&sigmask);

@@ -6,6 +6,7 @@
   pkg-config,
   go,
   makeWrapper,
+  fontconfig,
   mesa,
   shaderc,
   vw-static-facet,
@@ -51,6 +52,7 @@ clangStdenv.mkDerivation {
   ];
 
   buildInputs = [
+    fontconfig
     vw-static-facet
     nlohmann_json
     tomlplusplus
@@ -80,7 +82,7 @@ clangStdenv.mkDerivation {
   meta = {
     description = "Desktop shell for Wayland compositors";
     homepage = "https://github.com/ORFLEM/just_enough_shell";
-    license = lib.licenses.bsd3;
+    license = with lib.licenses; [ bsd3 ofl ];
     mainProgram = "jes-cli";
     platforms = [ "x86_64-linux" ];
   };
