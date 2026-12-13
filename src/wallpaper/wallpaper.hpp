@@ -1,4 +1,5 @@
 #pragma once
+#include "jes_lib/card_selection.hpp"
 
 #include <vw/vw.hpp>
 #include "CoreAura/edge_appearance.hpp"
@@ -73,7 +74,7 @@ struct Wallpaper {
     std::string theme_engine = "matugen";
     std::string engine_label() const { return theme_engine == "spectralium" ? "Spectralium" : "Matugen"; }
     void cycle_engine();
-    bool cycle_accent_choice();
+    bool cycle_accent_choice(int direction=1);
     bool has_accent_choice() const;
     std::string accent_choice_label() const;
     int accent_choice_for(const WallAppearance& value) const;
@@ -81,7 +82,7 @@ struct Wallpaper {
     std::string theme_preference() const;
     std::string theme_label() const;
     bool effective_light() const;
-    bool cycle_theme();
+    bool cycle_theme(int direction=1);
     void refresh_appearance();
     std::string template_wallpaper() const;
     std::vector<std::vector<WallEntry>> rows;
@@ -99,6 +100,17 @@ struct Wallpaper {
     bool theme_menu() const { return theme_menu_; }
     int theme_cursor() const { return theme_cursor_; }
     bool handle_theme_key(const vw::KeyEvent& key);
+    bool card_chosen(std::size_t row, std::size_t column) const;
+    bool card_click(std::size_t row, std::size_t column);
+    void move_card(int dx, int dy);
+    std::optional<WallEntry> chosen_card() const;
+    bool take_grid_focus() { const bool result=grid_focus_; grid_focus_=false; return result; }
+    std::string parameter;
+    void prepare_parameters(bool scan_visible);
+    void cycle_parameter(int delta);
+    void cycle_media(int delta);
+    void clear_video_preview();
+    void sync_video_preview(const WallpaperViewport&,float width,float height);
     void cancel_theme_menu();
     bool anime_mode() const { return tab=="image" && catalog_.ready && anime_scope_; }
     bool theme_search() const { return tab!="shader" && theme_query_; }
@@ -159,6 +171,26 @@ private:
     float scroll_target_ = 0, scroll_drag_origin_ = 0;
     bool scroll_dragging_ = false, scroll_reset_ = true;
     void reset_scroll();
+    CardSelection cards_;
+    std::vector<std::string_view> parameter_options_;
+    bool grid_focus_ = false;
+    float card_view_height_ = 0.f, card_stride_ = 0.f, card_gap_ = 0.f;
+    std::size_t card_columns() const { return tab=="shader" ? 1 : 3; }
+    std::size_t card_count() const { return rows.empty()?0:(rows.size()-1)*card_columns()+rows.back().size(); }
+    std::mutex hover_mutex_;
+    std::condition_variable_any hover_cv_;
+    std::stop_source hover_cancel_;
+    struct VideoPreviewTarget {
+        std::string path;
+        unsigned width=0,height=0;
+        bool operator==(const VideoPreviewTarget&) const = default;
+    };
+    VideoPreviewTarget hover_target_;
+    vw::Bitmap hover_frame_;
+    std::uint64_t hover_generation_ = 0;
+    std::jthread hover_worker_;
+    void set_video_preview(VideoPreviewTarget target);
+    void hover_loop(std::stop_token);
     using Clock = std::chrono::steady_clock;
     struct PreviewJob {
         std::string path, thumbnail;

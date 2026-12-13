@@ -6,6 +6,7 @@
   pkg-config,
   go,
   makeWrapper,
+  mesa,
   shaderc,
   vw-static-facet,
   nlohmann_json,
@@ -63,9 +64,10 @@ clangStdenv.mkDerivation {
     wrapProgram "$out/bin/jes-cli" --prefix PATH : ${
       lib.makeBinPath [ coreutils findutils gawk gnugrep gnused jq zip unzip ]
     }
-    wrapProgram "$out/bin/jes-lock" --prefix PATH : ${lib.makeBinPath [ ffmpeg ]}
+    wrapProgram "$out/bin/jes-lock" --prefix PATH : ${lib.makeBinPath [ ffmpeg ]} --run 'if [ ! -r /run/opengl-driver/share/vulkan/icd.d/lvp_icd.x86_64.json ]; then export VK_ADD_DRIVER_FILES="''${VK_ADD_DRIVER_FILES:+$VK_ADD_DRIVER_FILES:}${mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json"; fi'
     wrapProgram "$out/bin/jes-theme-index" --prefix PATH : ${lib.makeBinPath [ ffmpeg ]}
     wrapProgram "$out/bin/jes-daemon" \
+      --run 'if [ ! -r /run/opengl-driver/share/vulkan/icd.d/lvp_icd.x86_64.json ]; then export VK_ADD_DRIVER_FILES="''${VK_ADD_DRIVER_FILES:+$VK_ADD_DRIVER_FILES:}${mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json"; fi' \
       --set VW_GLSLC "${lib.getBin shaderc}/bin/glslc" \
       --prefix PATH : ${
         lib.makeBinPath [

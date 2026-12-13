@@ -11,14 +11,13 @@ JES rolling-release label, Spectralium release, or plugin API version.
 
 ## Build prerequisites
 
-The Nix flake fetches the pinned upstream VW revision and applies
-`packaging/common/vw-jes.patch`. For a non-Nix build, apply the same patch
-to a clean VW checkout at `4263888dbcbd6cca513be9c6957e691f73bda43b`
-before building the Facet SDK:
-
-```sh
-patch -d /absolute/path/to/vw -p1 < packaging/common/vw-jes.patch
-```
+The Nix flake uses the upstream VW revision pinned in `flake.nix`, including
+the previously downstream Facet/Wayland fixes. Non-Nix builds should use the
+same revision to build the Facet SDK. JES deliberately configures VW with
+`-DVW_ENABLE_SOFTWARE_FALLBACK=ON` even though upstream VW defaults to off.
+The Nix package supplies lavapipe when the host does not expose it. Non-Nix
+packages should enable the same flag in VW and install a software Vulkan
+driver. JES still prefers an eligible GPU.
 
 Package that SDK as `vw` on Arch, a provider of `cmake(vw)` on Fedora,
 `vw-devel` on ALT, or `libvw-dev` on Debian/Ubuntu, or pass its prefix
@@ -62,18 +61,17 @@ Debian source package, provide the same archive in the parent directory as
 The flake exports one package as both `packages.x86_64-linux.jes-shell` and
 `packages.x86_64-linux.default`. Use its `nixosModules.default` with
 `programs.jes.enable = true` for a system installation that does not start
-JES. Alternatively, import `overlays.default` to make `pkgs.jes-shell`
-available as an ordinary package. Both routes use the locked JES package;
-`programs.jes.package` can override it.
+JES. Alternatively, import `overlays.default` to use `pkgs.jes-shell`
+as an ordinary package. Both routes use the locked JES package with software
+Vulkan fallback; `programs.jes.package` can override it.
 
 `packaging/nix/package.nix` is the CMake derivation used by the flake. It
 does not import a flake or fetch sources and accepts explicit `src`,
 `version`, and `vw-static-facet` inputs. For a future Nixpkgs submission:
 
 1. Expose a Nixpkgs-compatible VW/Facet build and its zwwm protocol sources.
-   Inspect `common/vw-jes.patch` against the proposed VW release and include
-   only changes still required by JES. The current flake applies it to its
-   own private VW derivation; it does not change VW for other apps.
+   Use the pinned VW version or newer with the required APIs. The JES package
+   builds a private VW SDK with fallback enabled without changing other apps.
 2. Adapt the derivation to `pkgs/by-name/je/jes-shell/package.nix`, replacing
    the source inputs with `fetchFromGitHub` for the reviewed release and its
    fixed hash. Keep the existing CMake install payload; do not copy binaries

@@ -42,9 +42,6 @@ view Launcher(state, actions) {
                     if app.color == "accent" {
                         S.Rectangle(width: 510, height: rowHeight - 4, color: "selection", depth: 1.2, place: { x: 2, y: 2 })
                     }
-                    if light {
-                        S.Button(id: app.id, variant: app.color == "accent" ? "launcher-selection-hover" : "launcher-hover", depth: 1, width: 514, height: rowHeight, place: { x: 0, y: 0 }, on_click: () => actions.launch(app.id)) { S.Text(text: "") }
-                    }
                     if app.is_image {
                         let thumb = state.clipboard_preview(app)
                         if thumb.ready {
@@ -68,9 +65,8 @@ view Launcher(state, actions) {
                         S.Text(text: "󰀻", role: "body", place: { x: 12, y: 14 })
                     }
                     S.Text(text: app.name, role: "body", color: app.color == "accent" ? "selectionInk" : "font", place: { x: app.is_image ? 8 : 55, y: app.is_image ? app.preview_height + 8 : 14 })
-                    if !light {
-                        S.Button(id: app.id, variant: app.color == "accent" ? "itransparent" : "transparent", depth: 1, width: 514, height: rowHeight, place: { x: 0, y: 0 }, on_click: () => actions.launch(app.id)) { S.Text(text: "") }
-                    }
+                    S.Button(id: app.id, variant: "transparent", hover_style: false, depth: 1, width: 514, height: rowHeight,
+                        place: { x: 0, y: 0 }, on_click: () => actions.click(visible.index)) { S.Text(text: "") }
                     if app.color == "accent" {
                         S.Rectangle(width: 3, height: 22, color: light ? "accent" : "selectionInk",
                             opacity: 1.0, radius: 1, place: { x: 4, y: 13 })

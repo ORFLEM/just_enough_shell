@@ -30,17 +30,17 @@
         "zwwm": "zwwm"
       },
       "locked": {
-        "lastModified": 1797005781,
-        "narHash": "sha256-cIi4kezwLhrQhd8tiWyNo3Ux10crJ11entTnMXU5030=",
+        "lastModified": 1797181891,
+        "narHash": "sha256-LkPc7XvbCdhSMuZ2kkSS+gbX5YJZvBBGXPiAi9yjzwA=",
         "owner": "binarylinuxx",
         "repo": "vw",
-        "rev": "4263888dbcbd6cca513be9c6957e691f73bda43b",
+        "rev": "4c0984ac41168d15c7cf38914957b9e9fdf7b304",
         "type": "github"
       },
       "original": {
         "owner": "binarylinuxx",
         "repo": "vw",
-        "rev": "4263888dbcbd6cca513be9c6957e691f73bda43b",
+        "rev": "4c0984ac41168d15c7cf38914957b9e9fdf7b304",
         "type": "github"
       }
     },

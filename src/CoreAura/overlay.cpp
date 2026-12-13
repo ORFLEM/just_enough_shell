@@ -35,16 +35,9 @@ unsigned long long read_num(const std::filesystem::path& path) {
 }
 constexpr std::array<std::string_view,8> zones{"top-left","top","top-right","right","bottom-right","bottom","bottom-left","left"};
 constexpr std::array<std::string_view,8> roles{"accent","accent2","font","base05","base09","base10","base12","base15"};
-bool flag(const char* key) {
-    const auto* value=std::getenv(key);
-    return value && std::string_view(value)=="1";
-}
 }
 CoreAuraOverlay::CoreAuraOverlay(int update_fd, std::string backend, std::string border_shader)
-    : update_fd_(update_fd), border_shader_(std::move(border_shader)),
-      red_over_25_(flag("JES_COREAURA_RED_OVER_25")), notification_(flag("JES_COREAURA_NOTIFICATION")) {
-    if (const char* path=std::getenv("JES_COREAURA_PLUGIN_FILE");path&&path[0]=='/')
-        plugin_path_=path;
+    : update_fd_(update_fd), border_shader_(std::move(border_shader)) {
     power_worker_=std::jthread([this](std::stop_token stop){power_loop(stop);});
     if (backend.empty() || !std::filesystem::is_regular_file(backend)) return;
     const auto quoted = "'" + backend + "'";
@@ -195,12 +188,20 @@ void CoreAuraOverlay::power_loop(std::stop_token stop) {
         }
         const auto profile=read_line("/sys/firmware/acpi/platform_profile");
         next.saver=profile=="low-power" || profile=="power-saver";
-        auto requests=plugin_glyphs(plugin_path_);
+        std::string plugin_path;
+        {
+            std::lock_guard lock(mutex_);
+            plugin_path=plugin_path_;
+        }
+        auto requests=plugin_glyphs(plugin_path);
         bool changed;
         {
             std::lock_guard lock(mutex_);
-            changed=next!=power_||requests!=glyphs_;
-            glyphs_=std::move(requests);
+            changed=next!=power_;
+            if (plugin_path_==plugin_path && requests!=glyphs_) {
+                changed=true;
+                glyphs_=std::move(requests);
+            }
             if (next.full&&!power_.full) charged_=Clock::now();
             power_=next;
         }
@@ -226,17 +227,31 @@ void CoreAuraOverlay::Motion::apply(bool cpu,bool gpu,bool wear,Clock::time_poin
     auto [old,alpha]=sample(now);
     from=old;alpha_from=alpha;target=w;alpha_target=on;start=now;
 }
+void CoreAuraOverlay::configure(bool enabled,bool notification,bool red_over_25,std::string plugin_path) {
+    enabled_=enabled;
+    notification_=notification;
+    red_over_25_=red_over_25;
+    if (!enabled_ || !notification_) notices_.clear();
+    if (!plugin_path.empty() && plugin_path.front()!='/') plugin_path.clear();
+    std::lock_guard lock(mutex_);
+    if (plugin_path_!=plugin_path) {
+        plugin_path_=std::move(plugin_path);
+        glyphs_.clear();
+    }
+}
+
 void CoreAuraOverlay::quiet(bool quiet) {
     quiet_=quiet;
     if(quiet)notices_.clear();
 }
 void CoreAuraOverlay::notice(const std::string& output,float center_y) {
-    if(!notification_ || quiet_ || output.empty() || !std::isfinite(center_y)) return;
+    if(!enabled_ || !notification_ || quiet_ || output.empty() || !std::isfinite(center_y)) return;
     if(notices_.size()>=8 && !notices_.contains(output)) notices_.clear();
     notices_[output]={center_y,Clock::now()};
     wake_ui(update_fd_);
 }
 void CoreAuraOverlay::draw(vw::Ui& ui,const vw::Output& output,const std::vector<aura::EdgeInks>& inks,bool load_surface) {
+    if (!enabled_) return;
     using namespace aura;
     const float w=output.width,h=output.height;
     if(w<80||h<80)return;

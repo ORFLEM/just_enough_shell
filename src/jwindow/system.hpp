@@ -37,6 +37,7 @@ struct Jwindow {
     int tab = 0;
     JwindowAddons addons;
     bool inside_group=false;
+    bool back_focused=false;
     int tab_count() const { return static_cast<int>(addons.pages.size()); }
     std::string_view group(int page) const {
         if (const auto* t=addons.at(page)) return t->group;
@@ -72,9 +73,11 @@ struct Jwindow {
         addons.refresh();
         if (!key.empty()) tab=std::max(0,addons.find(key));
         if (group(tab).empty()) inside_group=false;
+        if (!inside_group) back_focused=false;
         addons.visible(open?tab:-1);
     }
     bool root_selected(int i) const {
+        if (inside_group && back_focused) return i<0;
         return i>=0 && (i==tab || (!inside_group && !group(i).empty() && group(i)==group(tab)));
     }
     int nav_row(int page) const {
@@ -84,7 +87,6 @@ struct Jwindow {
     }
     int cycle(bool backwards) const {
         auto nav=pages();
-        if (!nav.empty() && nav.front()==-1) nav.erase(nav.begin());
         if (nav.empty()) return tab;
         auto at=std::ranges::find_if(nav,[&](int p){return root_selected(p);});
         const auto n=nav.size(), i=at==nav.end()?std::size_t{0}:std::size_t(at-nav.begin());

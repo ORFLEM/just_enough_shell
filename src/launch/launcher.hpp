@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <nlohmann/json.hpp>
 #include "launch/clipboard_previews.hpp"
+#include "jes_lib/card_selection.hpp"
 namespace JES {
 struct LauncherRow {
     std::string id, name, icon, color;
@@ -33,16 +34,16 @@ struct LauncherState {
     std::string themed_icon(std::string_view token) const;
     std::string search_symbolic() const;
     std::string query, error, shader_path;
-    bool has_selection = false;
+    CardSelection selection;
     std::vector<LauncherRow> rows;
     std::vector<vw::applications::Application> apps;
     std::unordered_map<std::string, std::uint64_t> frequency;
-    std::size_t selected = 0, first = 0;
     void toggle();
     void close();
     void search(const std::string& value);
     void move(int delta);
     void launch(const std::string& id);
+    void click(std::size_t index);
     void submit();
     void refresh_rows();
     std::vector<VisibleLauncherRow> visible_rows(float height) const;
@@ -60,7 +61,7 @@ struct LauncherActions {
     LauncherState* state;
     void search(const std::string& value) { state->search(value); }
     void submit(const std::string&) { state->submit(); }
-    void launch(const std::string& id) { state->launch(id); }
+    void click(std::size_t index) { state->click(index); }
     void close() { state->close(); }
     void tab(const std::string& id) { state->select_tab(id); }
 };

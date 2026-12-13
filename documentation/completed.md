@@ -2,6 +2,15 @@
 
 ## c = completed; n = not completed; i = in progress; p = planned.
 
+### 14.12.2026
+**[c]** Keep inactive workspace indicators square and stretch the active one 2:1 along either bar, with one shared clip  
+**[c]** Add keyboard selection to the wallpaper grid and use a first click to select and a second click to apply or launch in the picker and launcher  
+**[c]** Keep wallpaper search text when switching media, and make Media, Appearance and Library controls accessible with Shift+arrow keys  
+**[c]** Play a silent, center-cropped preview after three seconds on a selected video card  
+**[c]** Switch Jwindow tabs with Shift+Up/Down; highlight Back and confirm it with Enter  
+**[c]** Configure CoreAura under `[CoreAura]`, including `enableNotifGlif` with the temporary `ntfct` alias  
+**[c]** Update VW to include [PR #5](https://github.com/binarylinuxx/vw/pull/5); prefer the compositor's GPU and enable the software Vulkan / `wl_shm` fallback in the JES package  
+
 ### 13.12.2026
 **[c]** Package JES as `jes-shell` for NixOS with an optional NixOS module  
 **[c]** Restore context-aware Tab completion for `jes-cli` commands, outputs and plugins  

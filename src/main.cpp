@@ -165,6 +165,8 @@ struct AppConfig {
     bool vsync = true;
     bool custom_wallpaper_engine = false;
     bool do_not_disturb = false;
+    bool core_aura_enabled = true, core_aura_notification_glyph = false, core_aura_red_over_25 = false;
+    std::string core_aura_plugin_file;
     bool disable_corners = false;
     bool user_matugen = false;
     JES::external_themes::Config user_gen;
@@ -207,6 +209,11 @@ std::optional<AppConfig> load_app_config() {
     }
     try {
         auto tbl = toml::parse_file(config_path.string());
+        const auto aura=tbl["CoreAura"];
+        cfg.core_aura_enabled=aura["enabled"].value_or(true);
+        cfg.core_aura_notification_glyph=aura["enableNotifGlif"].value_or(aura["ntfct"].value_or(false));
+        cfg.core_aura_red_over_25=aura["red_over_25"].value_or(false);
+        cfg.core_aura_plugin_file=aura["plugin_file"].value_or(std::string{});
         cfg.plugins = JES::PluginConfig::parse(tbl);
         try { cfg.user_gen = JES::external_themes::parse(tbl,home); }
         catch(const std::exception& e) {
@@ -346,17 +353,19 @@ struct AppActions {
             lock_preview.close();
         }
         jwindow.tab = tab;
+        jwindow.back_focused=false;
         jwindow.inside_group = !jwindow.group(tab).empty();
         jwindow.addons.visible(tab);
     }
     void jwindow_nav(int tab) {
-        if (tab<0) { jwindow.inside_group=false; return; }
+        if (tab<0) { jwindow.inside_group=false; jwindow.back_focused=false; return; }
         jwindow_tab(jwindow.tab_from_nav(tab));
     }
     void jwindow_close() {
         if (picking_lock_background) wall_close();
         if (jwindow.tab == 1) lock_preview.close();
         jwindow.open = false;
+        jwindow.back_focused=false;
         jwindow.addons.visible(-1);
         arm_jwindow_blink(false);
     }
@@ -403,8 +412,8 @@ struct AppActions {
     }
     void wall_tab(const std::string& value) { wallpaper.select_tab(value); }
     void wall_accent() { if (!picking_lock_background) wallpaper.choose_scheme(wallpaper.scheme == "scheme-vibrant" ? "classic" : "vibrant"); }
-    void wall_theme() { if (!picking_lock_background && wallpaper.cycle_theme()) reload_theme(); }
-    void wall_hue() { if(!picking_lock_background && wallpaper.cycle_accent_choice()) reload_theme(); }
+    void wall_theme(int direction=1) { if (!picking_lock_background && wallpaper.cycle_theme(direction)) reload_theme(); }
+    void wall_hue(int direction=1) { if(!picking_lock_background && wallpaper.cycle_accent_choice(direction)) reload_theme(); }
     void wall_engine() { if (!picking_lock_background) wallpaper.cycle_engine(); }
     void wall_cache() { if (!picking_lock_background) wallpaper.cache_previews(); }
     void wall_catalog_mode() { if(wallpaper.open) wallpaper.toggle_catalog(); }
@@ -412,6 +421,11 @@ struct AppActions {
     void wall_scan_themes() { if (!picking_lock_background) wallpaper.scan_themes(); }
     void wall_select_theme(const std::string& value) { if(wallpaper.open) wallpaper.select_theme(value); }
     std::string wall_error() const { return picking_lock_background ? lock_preview.error : wallpaper.error; }
+    void wall_card(std::size_t row,std::size_t column,const JES::WallEntry& entry) {
+        if (!wallpaper.open) return;
+        if (wallpaper.theme_menu()) { wallpaper.cancel_theme_menu(); return; }
+        if (wallpaper.card_click(row,column)) wall_pick(entry);
+    }
     void wall_pick(JES::WallEntry entry) {
         if (!wallpaper.open) return;
         if (wallpaper.theme_menu()) { wallpaper.cancel_theme_menu(); return; }
@@ -850,6 +864,14 @@ int main() {
         aura_shader = std::filesystem::path(actions.scripts_path).parent_path() / "shaders/coreaura-border.vws";
     JES::CoreAuraOverlay core_aura(aura_fd, aura_binary,
         std::filesystem::is_regular_file(aura_shader) ? aura_shader.string() : std::string{});
+    const auto configure_aura=[&] {
+        auto path=current_cfg.core_aura_plugin_file;
+        if (home && path.starts_with("~/")) path.replace(0,1,home);
+        core_aura.configure(current_cfg.core_aura_enabled,current_cfg.core_aura_notification_glyph,
+                            current_cfg.core_aura_red_over_25,std::move(path));
+        core_aura.quiet(current_cfg.do_not_disturb);
+    };
+    configure_aura();
     ipc.bind("testCoreAura", [&] { core_aura.test_flash(); });
     JES::Osd osd(ui_update_fd, actions.scripts_path,
         home ? std::filesystem::path(home) / ".cache/JES/JES_osd_plugins.json" : std::filesystem::path{});
@@ -1073,7 +1095,6 @@ int main() {
     const auto notification_service = vw::notifications::start();
     if (notification_service.running) {
         notification_cards.set_quiet(current_cfg.do_not_disturb);
-        core_aura.quiet(current_cfg.do_not_disturb);
         app.on_event(vw::notifications::event_fd(), vw::notifications::drain_events);
         app.surface([&](vw::Ui& ui) {
             notification_cards.draw(ui,[&](const std::string& output,float y){core_aura.notice(output,y);});
@@ -1580,10 +1601,19 @@ int main() {
                 if (in_jwindow) actions.jwindow_close(); else preview.close();
                 return true;
             }
-            if (in_jwindow && (key.name == "Tab" || key.name == "ISO_Left_Tab")) {
+            const bool vertical_tab = key.shift && !key.ctrl && !key.alt && !key.super &&
+                                      (key.name=="Up" || key.name=="Down");
+            if (in_jwindow && (key.name=="Tab" || key.name=="ISO_Left_Tab" || vertical_tab)) {
                 if (!key.repeat) {
-                    actions.jwindow_nav(actions.jwindow.cycle(key.name=="ISO_Left_Tab"));
+                    const auto next=actions.jwindow.cycle(key.name=="ISO_Left_Tab" || key.name=="Up");
+                    if (next<0) actions.jwindow.back_focused=true;
+                    else actions.jwindow_nav(next);
                 }
+                return true;
+            }
+            if (in_jwindow && actions.jwindow.back_focused &&
+                (key.name=="Return" || key.name=="KP_Enter")) {
+                if (!key.repeat) actions.jwindow_nav(-1);
                 return true;
             }
             if (lock_tab && !preview.aod && (key.name == "space" || key.name == "Space")) {
@@ -1925,9 +1955,55 @@ int main() {
         // The surface already clips to its square bounds. Intersecting the
         // translated gradient clip again moves its rounding to the cut edge.
 
-        if (open) ui.keyboard([&](const vw::KeyEvent& key) {
-            if (actions.wallpaper.handle_theme_key(key)) return true;
+        std::shared_ptr<vw::TextFieldState> search;
+        for (const auto& field : ui.scene().text_fields)
+            if (field.id=="jes.wallpaper.search") { search=field.state; break; }
+        if (open && actions.wallpaper.take_grid_focus() && search) {
+            search->focused=false;
+            search->anchor.reset();
+        }
+        if (open) ui.keyboard([&,search](const vw::KeyEvent& key) {
+            auto& wall=actions.wallpaper;
+            if (wall.handle_theme_key(key)) return true;
             if (key.name == "Escape") { actions.wall_close(); return true; }
+            if (key.ctrl || key.alt || key.super) return false;
+            if (key.name=="Tab" || key.name=="ISO_Left_Tab") {
+                if (!key.repeat && search) {
+                    search->focused=!search->focused;
+                    search->anchor.reset();
+                    if (!search->focused && !wall.chosen_card()) wall.move_card(0,0);
+                }
+                return true;
+            }
+            if (search && search->focused) return false;
+            const int dx=(key.name=="Right")-(key.name=="Left");
+            const int dy=(key.name=="Down")-(key.name=="Up");
+            const auto change_parameter=[&](int direction, bool activate) {
+                if (wall.parameter.empty()) wall.cycle_parameter(1);
+                const auto& param=wall.parameter;
+                if (param=="media") wall.cycle_media(direction);
+                else if (param=="engine") actions.wall_engine();
+                else if (param=="style") actions.wall_accent();
+                else if (param=="theme") actions.wall_theme(direction);
+                else if (param=="hue") actions.wall_hue(direction);
+                else if (param=="catalog") actions.wall_catalog_mode();
+                else if (param=="collection") actions.wall_collection(activate?!wall.anime_mode():direction>0);
+                else if (activate && param=="scan") actions.wall_scan_themes();
+            };
+            if (dx || dy) {
+                if (key.shift) {
+                    if (dy) wall.cycle_parameter(dy);
+                    else if (!key.repeat) change_parameter(dx,false);
+                } else wall.move_card(dx,dy);
+                return true;
+            }
+            if (key.name=="Return" || key.name=="KP_Enter") {
+                if (!key.repeat) {
+                    if (key.shift) change_parameter(1,true);
+                    else if (auto entry=wall.chosen_card()) actions.wall_pick(std::move(*entry));
+                }
+                return true;
+            }
             return false;
         }, vw::Keyboard::exclusive);
         std::vector<std::array<std::int32_t, 4>> regions;
@@ -2039,7 +2115,7 @@ int main() {
                 osd.reload_plugins(true);
             }
             if (notification_service.running) notification_cards.set_quiet(current_cfg.do_not_disturb);
-            core_aura.quiet(current_cfg.do_not_disturb);
+            configure_aura();
             actions.wallpaper.enabled = !current_cfg.custom_wallpaper_engine;
             actions.wallpaper.double_matugen = current_cfg.user_matugen;
             if (actions.wallpaper.poll()) reload_theme();

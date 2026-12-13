@@ -1,7 +1,7 @@
 {
   description = "Just Enough Shell for Wayland";
 
-  inputs.vw.url = "github:binarylinuxx/vw/4263888dbcbd6cca513be9c6957e691f73bda43b";
+  inputs.vw.url = "github:binarylinuxx/vw/4c0984ac41168d15c7cf38914957b9e9fdf7b304";
   inputs.vw.inputs.nixpkgs.follows = "nixpkgs";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
@@ -12,15 +12,16 @@
         inherit system;
         overlays = [ vw.overlays.default ];
       };
-      vwPatched = pkgs.vw-static-facet.overrideAttrs (old: {
-        patches = (old.patches or []) ++ [ ./packaging/common/vw-jes.patch ];
+      vwCpu = pkgs.vw-static-facet.overrideAttrs (old: {
+        pname = old.pname + "-software-fallback";
+        cmakeFlags = (old.cmakeFlags or []) ++ [ "-DVW_ENABLE_SOFTWARE_FALLBACK=ON" ];
       });
       src = nixpkgs.lib.cleanSourceWith {
         src = nixpkgs.lib.cleanSource ./.;
         filter = path: _: !(builtins.elem (baseNameOf path) [ "build" "result" ]);
       };
       jes = pkgs.callPackage ./packaging/nix/package.nix {
-        vw-static-facet = vwPatched;
+        vw-static-facet = vwCpu;
         inherit src;
         version = "2026.12.12";
       };

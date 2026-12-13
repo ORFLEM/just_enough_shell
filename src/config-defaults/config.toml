@@ -9,3 +9,10 @@ minibar-size = 1920
 wtw = 6
 # weather_city = "Tomsk" # optional; otherwise inferred from the system time zone
 # See wallpaper.toml for wallpaper folders.
+
+
+[CoreAura]
+enabled = true
+enableNotifGlif = false # Show a glyph alongside notifications; respects doNotDisturb.
+red_over_25 = false   # Enable the optional battery outline above 25%.
+plugin_file = ""      # Optional absolute path or ~/… to the plugin glyph JSON.

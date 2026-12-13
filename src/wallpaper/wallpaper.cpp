@@ -419,6 +419,8 @@ Wallpaper::~Wallpaper() { stop(); if (picker_fd_ >= 0) ::close(picker_fd_); }
 void Wallpaper::set_shader_path(fs::path path) { bundled_ = std::move(path); load(); }
 void Wallpaper::close() {
     open = false;
+    cards_.clear(); parameter.clear(); grid_focus_=false;
+    clear_video_preview();
     theme_menu_ = false;
     query.clear();
     applied_query_.clear();
@@ -443,14 +445,11 @@ void Wallpaper::toggle() {
 void Wallpaper::select_tab(const std::string& value) {
     if (value != "image" && value != "video" && (value != "shader" || lock_picker_)) return;
     if (tab != value) {
+        cards_.clear();
+        clear_video_preview();
         reset_scroll();
         reset_picker();
-        if (theme_menu_ || theme_query_) {
-            theme_menu_ = false;
-            query.clear();
-            applied_query_.clear();
-            vw::reset_text_field("jes.wallpaper.search");
-        }
+        theme_menu_ = false;
     }
     tab = value;
     list();
@@ -465,6 +464,7 @@ void Wallpaper::reset_scroll() {
 
 WallpaperViewport Wallpaper::viewport(float height, float stride, float row_gap) {
     WallpaperViewport result;
+    card_view_height_=height; card_stride_=stride; card_gap_=row_gap;
     if (height <= 0 || stride <= 0) return result;
     const float content = rows.empty() ? 0.f : rows.size() * stride - row_gap;
     result.maximum = std::max(0.f, content - height);
@@ -482,6 +482,137 @@ WallpaperViewport Wallpaper::viewport(float height, float stride, float row_gap)
         result.thumb_y = (height - result.thumb_height) * result.offset / result.maximum;
     }
     return result;
+}
+
+bool Wallpaper::card_chosen(std::size_t row, std::size_t column) const {
+    return cards_.index==row*card_columns()+column;
+}
+
+std::optional<WallEntry> Wallpaper::chosen_card() const {
+    if (!cards_.index) return {};
+    const auto row=*cards_.index/card_columns(), col=*cards_.index%card_columns();
+    if (row>=rows.size() || col>=rows[row].size()) return {};
+    return rows[row][col];
+}
+
+bool Wallpaper::card_click(std::size_t row, std::size_t column) {
+    if (row>=rows.size() || column>=rows[row].size()) return false;
+    grid_focus_=true;
+    return cards_.click(row*card_columns()+column,card_count());
+}
+
+void Wallpaper::move_card(int dx, int dy) {
+    cards_.move(dx,dy,card_columns(),card_count());
+    if (!cards_.index || card_stride_<=0) return;
+    const float top=(*cards_.index/card_columns())*card_stride_;
+    const float bottom=top+card_stride_-card_gap_;
+    if (top<scroll_target_) scroll_target_=top;
+    else if (bottom>scroll_target_+card_view_height_) scroll_target_=bottom-card_view_height_;
+}
+
+void Wallpaper::prepare_parameters(bool scan_visible) {
+    parameter_options_={"media"};
+    if (!lock_picker_) {
+        parameter_options_.insert(parameter_options_.end(),{"engine","style","theme"});
+        if (has_accent_choice()) parameter_options_.push_back("hue");
+        if (tab=="image" && catalog_ready())
+            parameter_options_.insert(parameter_options_.end(),{"catalog","collection"});
+        if (scan_visible) parameter_options_.push_back("scan");
+    }
+    if (std::ranges::find(parameter_options_,parameter)==parameter_options_.end()) parameter.clear();
+}
+
+void Wallpaper::cycle_parameter(int delta) {
+    if (parameter_options_.empty()) return;
+    const auto it=std::ranges::find(parameter_options_,parameter);
+    const int count=static_cast<int>(parameter_options_.size());
+    const int index=it==parameter_options_.end() ? (delta<0?count-1:0) :
+        (static_cast<int>(it-parameter_options_.begin())+delta+count)%count;
+    parameter=parameter_options_[index];
+}
+
+void Wallpaper::cycle_media(int delta) {
+    constexpr std::array tabs{"image","video","shader"};
+    const int count=lock_picker_?2:3;
+    const int index=tab=="video"?1:tab=="shader"&&!lock_picker_?2:0;
+    select_tab(tabs[(index+delta+count)%count]);
+}
+
+void Wallpaper::clear_video_preview() { set_video_preview({}); }
+
+void Wallpaper::sync_video_preview(const WallpaperViewport& view,float width,float height) {
+    VideoPreviewTarget target;
+    if (open && tab=="video" && !theme_menu_ && width>0 && height>0) {
+        const auto wanted=chosen_card().value_or(WallEntry{}).path;
+        if (!wanted.empty()) for (const auto i : view.indices) {
+            if (i>=rows.size()) continue;
+            for (const auto& entry : rows[i])
+                if (entry.kind=="video" && entry.path==wanted) {
+                    const float scale=std::min(1.f,384.f/std::max(width,height));
+                    const auto even=[](float v) { return std::max(2u,2u*static_cast<unsigned>(std::lround(v*.5f))); };
+                    target={wanted,even(width*scale),even(height*scale)};
+                }
+        }
+    }
+    set_video_preview(std::move(target));
+}
+
+void Wallpaper::set_video_preview(VideoPreviewTarget target) {
+    {
+        std::lock_guard lock(hover_mutex_);
+        if (target==hover_target_) return;
+        hover_cancel_.request_stop();
+        hover_cancel_=std::stop_source{};
+        hover_target_=std::move(target);
+        hover_frame_={};
+        ++hover_generation_;
+        if (!hover_target_.path.empty() && !hover_worker_.joinable())
+            hover_worker_=std::jthread([this](std::stop_token stop){hover_loop(stop);});
+    }
+    hover_cv_.notify_all();
+}
+
+void Wallpaper::hover_loop(std::stop_token stop) {
+    std::uint64_t seen=0;
+    while (!stop.stop_requested()) {
+        VideoPreviewTarget target;
+        std::stop_token cancel;
+        {
+            std::unique_lock lock(hover_mutex_);
+            if (!hover_cv_.wait(lock,stop,[&]{return seen!=hover_generation_;})) return;
+            seen=hover_generation_;
+            if (hover_target_.path.empty()) continue;
+            if (hover_cv_.wait_for(lock,stop,std::chrono::seconds(3),[&]{return seen!=hover_generation_;})) continue;
+            if (stop.stop_requested()) return;
+            target=hover_target_; cancel=hover_cancel_.get_token();
+        }
+        const auto width=target.width,height=target.height;
+        const auto size=std::to_string(width)+":"+std::to_string(height);
+        const auto filter="fps=12,scale="+size+
+            ":force_original_aspect_ratio=increase:force_divisible_by=2:reset_sar=1:flags=area,crop="+size;
+        // Real-time input and a low frame rate keep card previews inexpensive.
+        Child decoder({"ffmpeg","-nostdin","-v","error","-re","-stream_loop","-1","-threads","1",
+                       "-i",target.path,"-map","0:v:0","-an","-sn","-filter_threads","1","-vf",filter,
+                       "-threads","1","-pix_fmt","rgba","-f","rawvideo","pipe:1"},true);
+        while (!stop.stop_requested() && !cancel.stop_requested()) {
+            auto pixels=std::make_shared<std::vector<std::uint32_t>>(width*height);
+            auto* next=reinterpret_cast<char*>(pixels->data());
+            std::size_t left=pixels->size()*sizeof(std::uint32_t);
+            while (left) {
+                const auto n=decoder.read_some(next,left,cancel);
+                if (n<=0) break;
+                left-=n; next+=n;
+            }
+            if (left) break;
+            {
+                std::lock_guard lock(hover_mutex_);
+                if (seen!=hover_generation_) break;
+                hover_frame_={width,height,std::move(pixels)};
+            }
+            const std::uint64_t one=1;
+            if (picker_fd_>=0) (void)::write(picker_fd_,&one,sizeof(one));
+        }
+    }
 }
 
 void Wallpaper::reset_picker() {
@@ -513,6 +644,7 @@ void Wallpaper::release_picker() {
 }
 
 void Wallpaper::prepare_picker(const WallpaperViewport& view, float width, float height) {
+    sync_video_preview(view,width,height);
     if (!open) return;
     if (tab == "shader" || view.indices.empty() || width < 1 || height < 1) { reset_picker(); return; }
     if (view.offset > last_picker_offset_ + .5f) picker_forward_ = true;
@@ -554,6 +686,10 @@ void Wallpaper::prepare_picker(const WallpaperViewport& view, float width, float
 }
 
 PickerPreview Wallpaper::picker_image(const std::string& path) {
+    {
+        std::lock_guard lock(hover_mutex_);
+        if (path==hover_target_.path && !hover_frame_.empty()) return {hover_frame_,1.f,true};
+    }
     std::lock_guard lock(picker_mutex_);
     const auto it = ready_.find(path);
     if (it == ready_.end() || it->second.bitmap.empty()) return {};
@@ -681,10 +817,9 @@ void Wallpaper::toggle_catalog() {
     if (tab!="image" || !catalog_.ready) return;
     prefer_catalog_=!prefer_catalog_;
     reset_picker();
-    query.clear();
-    vw::reset_text_field("jes.wallpaper.search");
+    theme_menu_=false;
     reset_scroll();
-    search("");
+    filter_entries();
 }
 void Wallpaper::select_collection(bool anime) {
     if (tab!="image" || !catalog_.ready || anime_scope_==anime) return;
@@ -803,6 +938,8 @@ void Wallpaper::search(const std::string& value) {
     filter_entries();
 }
 void Wallpaper::filter_entries() {
+    const auto previous=chosen_card();
+    cards_.clear();
     rows.clear();
     auto term = lower(applied_query_);
     const auto command=[&](std::string_view prefix) {
@@ -858,6 +995,9 @@ void Wallpaper::filter_entries() {
         if (rows.empty() || rows.back().size() == (tab == "shader" ? 1u : 3u)) rows.emplace_back();
         rows.back().push_back(std::move(match.entry));
     }
+    if (previous) for (std::size_t r=0; r<rows.size(); ++r)
+        for (std::size_t c=0; c<rows[r].size(); ++c)
+            if (rows[r][c].path==previous->path) cards_.index=r*card_columns()+c;
     vw::set_scroll_offset("jes.wallpaper.list", 0);
 }
 void Wallpaper::load() {
@@ -1025,11 +1165,11 @@ std::string Wallpaper::accent_choice_label() const {
     const auto choice=v?accent_choice_for(*v):0;
     return choice==1?"Accent: 1 ↻":choice==2?"Accent: 2 ↻":"Accent: Auto ↻";
 }
-bool Wallpaper::cycle_accent_choice() {
+bool Wallpaper::cycle_accent_choice(int direction) {
     if(!has_accent_choice())return false;
     const auto old_choice=accent_choice_;
     const auto old_wall=accent_choice_wall_;
-    accent_choice_=(accent_choice_for(*appearance())+1)%3;
+    accent_choice_=(accent_choice_for(*appearance())+(direction<0?2:1))%3;
     accent_choice_wall_=selected;
     save();
     if(error.empty())return true;
@@ -1059,10 +1199,11 @@ std::string Wallpaper::theme_label() const {
     if (value == "auto") return effective_light() ? "Auto · Light" : "Auto · Dark";
     return value == "light" ? "Light" : "Dark";
 }
-bool Wallpaper::cycle_theme() {
+bool Wallpaper::cycle_theme(int direction) {
     const auto previous = theme_mode;
     const auto value = theme_preference();
-    theme_mode = value == "auto" ? "light" : value == "light" ? "dark" : "auto";
+    const auto index=value=="auto"?0:value=="light"?1:2;
+    theme_mode=std::array{"auto","light","dark"}[(index+(direction<0?2:1))%3];
     save();
     if (error.empty()) return true;
     theme_mode = previous;
@@ -1368,6 +1509,9 @@ bool Wallpaper::poll() {
 }
 
 void Wallpaper::stop() {
+    hover_worker_.request_stop();
+    clear_video_preview();
+    if (hover_worker_.joinable()) hover_worker_.join();
     theme_worker_.request_stop();
     if (theme_worker_.joinable()) theme_worker_.join();
     backdrop_worker_.request_stop();

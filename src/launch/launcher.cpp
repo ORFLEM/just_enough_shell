@@ -77,7 +77,7 @@ void LauncherState::close() {
     decltype(tabs){}.swap(tabs);
     decltype(items){}.swap(items);
     active=0;
-    selected = first = 0; has_selection = false;
+    selection.clear();
     vw::reset_text_field("jes.launch.query");
 }
 void LauncherState::toggle() {
@@ -111,7 +111,7 @@ void LauncherState::reload_addons() {
 void LauncherState::select_tab(const std::string& id){auto it=std::find_if(tabs.begin(),tabs.end(),[&](auto& t){return t.id==id;});if(it==tabs.end())return;active=it-tabs.begin();for(size_t i=0;i<tabs.size();++i)tabs[i].color=i==active?"accent":"bg2";placeholder=tabs[active].placeholder;if(active==1)try{tabs[1].info=clipboard();}catch(const std::exception& e){std::cerr<<"[clipboard] "<<e.what()<<'\n';tabs[1].info=json::array();}search(query);}
 void LauncherState::switch_tab(int delta){if(tabs.empty())return;auto n=static_cast<int>(tabs.size());select_tab(tabs[(static_cast<int>(active)+delta+n)%n].id);}
 void LauncherState::search(const std::string& value) {
-    query = value; error.clear(); selected = first = 0; has_selection = false;
+    query = value; error.clear(); selection.clear();
     previews.reset();
     items.clear();
     vw::set_scroll_offset(list_id, 0);
@@ -148,7 +148,7 @@ void LauncherState::refresh_rows() {
     for (std::size_t i = 0; i < items.size(); ++i) {
         const auto& a = items[i];
         rows.push_back({std::to_string(i), str(a,"name"), safe_icon(str(a,"icon")),
-                        has_selection && i == selected ? "accent" : "bg2", 0.f,
+                        selection.index == i ? "accent" : "bg2", 0.f,
                         active == 1 && a.value("is_image",false),
                         active == 1 && a.value("is_image",false) ? str(a,"id") : std::string{},
                         active == 1 ? a.value("preview_height",150.f) : 0.f,
@@ -175,10 +175,9 @@ void LauncherState::scroll(double delta, float height) {
                                               std::max(0.f,total-3-height)));
 }
 void LauncherState::move(int delta) {
-    if (items.empty()) return;
-    if (!has_selection) { selected = 0; has_selection = true; }
-    else if (delta > 0 && selected + 1 < items.size()) ++selected;
-    else if (delta < 0 && selected > 0) --selected;
+    selection.move(0,delta,1,items.size());
+    if (!selection.index) return;
+    const auto selected=*selection.index;
     float top = 0;
     for (std::size_t i = 0; i < selected; ++i) top += row_height(i) + 3;
     const float bottom = top + row_height(selected);
@@ -187,7 +186,14 @@ void LauncherState::move(int delta) {
     else if (bottom > offset + 507.f) vw::set_scroll_offset(list_id, bottom - 507.f);
     refresh_rows();
 }
-void LauncherState::submit() { if (selected < items.size()) launch(std::to_string(selected)); }
+void LauncherState::click(std::size_t index) {
+    if (selection.click(index,items.size())) launch(std::to_string(index));
+    else refresh_rows();
+}
+void LauncherState::submit() {
+    const auto selected=selection.index.value_or(0);
+    if (selected<items.size()) launch(std::to_string(selected));
+}
 void LauncherState::launch(const std::string& id) {
     size_t index;try{index=std::stoull(id);}catch(...){return;}if(index>=items.size())return;
     auto item=items[index];auto item_id=str(item,"id");

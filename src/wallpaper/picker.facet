@@ -45,20 +45,29 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
     let viewport = state.viewport(gridHeight, stride, rowGap)
     let gridWidth = gridAreaWidth - (viewport.maximum > 0 ? 10 + gap : 0)
     let tileWidth = shaderTab ? gridWidth : (gridWidth - 2 * gap) / 3
-    cpp { state.prepare_picker(viewport, tileWidth - 2 * innerPad, previewHeight); }
+    let scopeW = bodyWidth < 325 ? 51 : 65
+    let scopeX = 80 + gap
+    let scopePanelW = 2 * scopeW + 2 * subInset + gap
+    let scanX = stillCatalog ? scopeX + scopePanelW + gap : 0
+    let wantScanW = !stillCatalog && !state.theme_index_ready() ? 146 : 92
+    let scanW = bodyWidth - scanX > wantScanW ? wantScanW : bodyWidth - scanX
+    cpp {
+        state.prepare_parameters(state.can_scan_themes() && (sidebar || (catalogControls && scanW >= 60)));
+        state.prepare_picker(viewport, tileWidth - 2 * innerPad, previewHeight);
+    }
     S.Rectangle(width: width, height: height, color: "bg1", opacity: 0.85, radius: shellRadius, depth: 0) {
         S.Rectangle(width: bodyWidth, height: headH, color: "bg2", opacity: 0.83, radius: frameRad, depth: 1, place: { x: pad, y: pad }) {
             S.Text(text: lockBackground ? "Фон локскрина" : "󰸉  Wallpaper picker", max_width: titleW, max_lines: 1, place: { x: 8, y: 4 })
             if hueChoice && !compact && !sidebar {
-                S.Button(id: "wall.hue.wide", width: 124, height: 26, depth: 2, variant: "basic", color: "bg1",
+                S.Button(id: "wall.hue.wide", width: 124, height: 26, depth: 2, variant: "basic", color: state.parameter == "hue" ? "selection" : "bg1",
                     place: { x: hueX, y: 2 }, on_click: () => actions.wall_hue()) {
-                    S.Text(text: state.accent_choice_label(), role: "caption")
+                    S.Text(text: state.accent_choice_label(), role: "caption", color: state.parameter == "hue" ? "selectionInk" : "font")
                 }
             }
             if !lockBackground && !sidebar {
-                S.Button(id: "wall.engine", width: engineWidth, height: 26, depth: 2, variant: "basic", color: "bg1",
+                S.Button(id: "wall.engine", width: engineWidth, height: 26, depth: 2, variant: "basic", color: state.parameter == "engine" ? "selection" : "bg1",
                     place: { x: engineX, y: 2 }, on_click: () => actions.wall_engine()) {
-                    S.Text(text: state.engine_label() + " ↻", role: "caption")
+                    S.Text(text: state.engine_label() + " ↻", role: "caption", color: state.parameter == "engine" ? "selectionInk" : "font")
                 }
             }
             if !lockBackground {
@@ -82,24 +91,24 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                     }
                     S.Button(id: "wall.tab." + choice, width: toolWidth, height: 28, radius: frameRad,
                         variant: active ? (S.lightMode() ? "selection-accent-hover" : "itransparent") : "transparent", on_click: () => actions.wall_tab(choice)) {
-                        S.Text(text: caption, role: "caption", color: active ? "selectionInk" : "font")
+                        S.Text(text: (active && state.parameter == "media" ? "› " : "") + caption, role: "caption", color: active ? "selectionInk" : "font")
                     }
                 }
             }
         }
         S.Row(spacing: gap, place: { x: controlsX, y: controlsY }) {
-            S.Button(id: "wall.accent", width: chipWidth, height: 28, radius: frameRad, variant: "basic", on_click: () => actions.wall_accent()) {
-                S.Text(text: state.scheme == "scheme-vibrant" ? "Vibrant ↻" : "Classic ↻", role: "caption")
+            S.Button(id: "wall.accent", width: chipWidth, height: 28, radius: frameRad, variant: "basic", color: state.parameter == "style" ? "selection" : "bg2", on_click: () => actions.wall_accent()) {
+                S.Text(text: state.scheme == "scheme-vibrant" ? "Vibrant ↻" : "Classic ↻", role: "caption", color: state.parameter == "style" ? "selectionInk" : "font")
             }
-            S.Button(id: "wall.theme", width: chipWidth, height: 28, radius: frameRad, variant: "basic", on_click: () => actions.wall_theme()) {
-                S.Text(text: state.theme_label() + " ↻", role: "caption")
+            S.Button(id: "wall.theme", width: chipWidth, height: 28, radius: frameRad, variant: "basic", color: state.parameter == "theme" ? "selection" : "bg2", on_click: () => actions.wall_theme()) {
+                S.Text(text: state.theme_label() + " ↻", role: "caption", color: state.parameter == "theme" ? "selectionInk" : "font")
             }
         }
         }
         if hueChoice && compact && !sidebar {
             S.Button(id: "wall.hue.compact", width: 124, height: 28, radius: frameRad, variant: "basic",
-                place: { x: pad, y: controlsY + toolH + gap }, on_click: () => actions.wall_hue()) {
-                S.Text(text: state.accent_choice_label(), role: "caption")
+                place: { x: pad, y: controlsY + toolH + gap }, color: state.parameter == "hue" ? "selection" : "bg2", on_click: () => actions.wall_hue()) {
+                S.Text(text: state.accent_choice_label(), role: "caption", color: state.parameter == "hue" ? "selectionInk" : "font")
             }
         }
         if lockBackground && !sidebar {
@@ -110,7 +119,7 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                     let chosen = state.tab == choice
                     S.Button(id: "wall.lock.tab." + choice, width: w, height: toolH, depth: 1,
                         color: chosen ? "selection" : "bg2", on_click: () => actions.wall_tab(choice)) {
-                        S.Text(text: i == 0 ? "Static" : "Video",
+                        S.Text(text: (chosen && state.parameter == "media" ? "› " : "") + (i == 0 ? "Static" : "Video"),
                             role: "caption", color: chosen ? "selectionInk" : "font")
                     }
                 }
@@ -139,28 +148,28 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                         variant: active ? (S.lightMode() ? "selection-accent-hover" : "ibasic") : "basic",
                         color: active ? "selection" : "bg1", place: { x: innerPad, y: mediaFirst + i * step },
                         on_click: () => actions.wall_tab(choice)) {
-                        S.Text(text: caption, role: "caption", color: active ? "selectionInk" : "font")
+                        S.Text(text: (active && state.parameter == "media" ? "› " : "") + caption, role: "caption", color: active ? "selectionInk" : "font")
                     }
                     }
                 }
                 if !lockBackground {
                 S.Text(text: "Appearance", color: "accent", role: "caption", place: { x: innerPad + gap, y: appearanceY })
-                S.Button(id: "wall.side.engine", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                S.Button(id: "wall.side.engine", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "engine" ? "selection" : "bg1",
                     place: { x: innerPad, y: appearanceFirst }, on_click: () => actions.wall_engine()) {
-                    S.Text(text: state.engine_label() + " ↻", role: "caption")
+                    S.Text(text: state.engine_label() + " ↻", role: "caption", color: state.parameter == "engine" ? "selectionInk" : "font")
                 }
-                S.Button(id: "wall.side.style", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                S.Button(id: "wall.side.style", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "style" ? "selection" : "bg1",
                     place: { x: innerPad, y: appearanceFirst + step }, on_click: () => actions.wall_accent()) {
-                    S.Text(text: state.scheme == "scheme-vibrant" ? "Vibrant ↻" : "Classic ↻", role: "caption")
+                    S.Text(text: state.scheme == "scheme-vibrant" ? "Vibrant ↻" : "Classic ↻", role: "caption", color: state.parameter == "style" ? "selectionInk" : "font")
                 }
-                S.Button(id: "wall.side.theme", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                S.Button(id: "wall.side.theme", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "theme" ? "selection" : "bg1",
                     place: { x: innerPad, y: appearanceFirst + 2 * step }, on_click: () => actions.wall_theme()) {
-                    S.Text(text: state.theme_label() + " ↻", role: "caption")
+                    S.Text(text: state.theme_label() + " ↻", role: "caption", color: state.parameter == "theme" ? "selectionInk" : "font")
                 }
                 if hueChoice {
-                    S.Button(id: "wall.side.hue", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                    S.Button(id: "wall.side.hue", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "hue" ? "selection" : "bg1",
                         place: { x: innerPad, y: appearanceFirst + 3 * step }, on_click: () => actions.wall_hue()) {
-                        S.Text(text: state.accent_choice_label(), role: "caption")
+                        S.Text(text: state.accent_choice_label(), role: "caption", color: state.parameter == "hue" ? "selectionInk" : "font")
                     }
                 }
                 }
@@ -168,9 +177,9 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                     S.Text(text: stillCatalog ? "Library" : "Theme index", color: "accent", role: "caption",
                         place: { x: innerPad + gap, y: indexY })
                     if stillCatalog {
-                        S.Button(id: "wall.side.catalog", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                        S.Button(id: "wall.side.catalog", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "catalog" ? "selection" : "bg1",
                             place: { x: innerPad, y: indexFirst }, on_click: () => actions.wall_catalog_mode()) {
-                            S.Text(text: state.catalog_mode() ? "Catalog ↻" : "A–Z ↻", role: "caption")
+                            S.Text(text: state.catalog_mode() ? "Catalog ↻" : "A–Z ↻", role: "caption", color: state.parameter == "catalog" ? "selectionInk" : "font")
                         }
                         S.Rectangle(width: ctl, height: sideButtonH, depth: 2, color: "bg1",
                             place: { x: innerPad, y: indexFirst + step }) {
@@ -187,7 +196,7 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                                     depth: 2.2,
                                     variant: chosen ? (S.lightMode() ? "selection-accent-hover" : "itransparent") : "transparent",
                                     place: { x: x, y: sub }, on_click: () => actions.wall_collection(i == 1)) {
-                                    S.Text(text: i == 1 ? "Anime" : "General", role: "caption",
+                                    S.Text(text: (chosen && state.parameter == "collection" ? "› " : "") + (i == 1 ? "Anime" : "General"), role: "caption",
                                         color: chosen ? "selectionInk" : "font")
                                 }
                             }
@@ -195,9 +204,9 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                     }
                     if state.can_scan_themes() {
                         let scanY = indexFirst + (stillCatalog ? 2 * step : 0)
-                        S.Button(id: "wall.side.index", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: "bg1",
+                        S.Button(id: "wall.side.index", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "scan" ? "selection" : "bg1",
                             place: { x: innerPad, y: scanY }, on_click: () => actions.wall_scan_themes()) {
-                            S.Text(text: state.scan_label(), role: "caption")
+                            S.Text(text: state.scan_label(), role: "caption", color: state.parameter == "scan" ? "selectionInk" : "font")
                         }
                         S.Text(text: state.scan_status(), role: "caption", max_width: ctl - 4, max_lines: 2,
                             place: { x: innerPad + gap, y: scanY + step })
@@ -216,13 +225,10 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
         if catalogControls {
             if stillCatalog {
                 S.Button(id: "wall.catalog.mode", width: 80, height: 28, radius: frameRad,
-                    variant: "basic", place: { x: pad, y: gridBaseY }, on_click: () => actions.wall_catalog_mode()) {
-                    S.Text(text: catalogMode ? "Catalog ↻" : "A–Z ↻", role: "caption")
+                    variant: "basic", place: { x: pad, y: gridBaseY }, color: state.parameter == "catalog" ? "selection" : "bg2", on_click: () => actions.wall_catalog_mode()) {
+                    S.Text(text: catalogMode ? "Catalog ↻" : "A–Z ↻", role: "caption", color: state.parameter == "catalog" ? "selectionInk" : "font")
                 }
             }
-            let scopeW = bodyWidth < 325 ? 51 : 65
-            let scopeX = 80 + gap
-            let scopePanelW = 2 * scopeW + 2 * subInset + gap
             if stillCatalog {
             S.Rectangle(width: scopePanelW, height: toolH, depth: 1,
                 color: "bg2", opacity: 0.83, place: { x: pad + scopeX, y: gridBaseY }) {
@@ -237,19 +243,16 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                         width: scopeW, height: toolH - 2 * subInset, depth: 1.2,
                         variant: chosen ? (S.lightMode() ? "selection-accent-hover" : "itransparent") : "transparent",
                         place: { x: sx, y: subInset }, on_click: () => actions.wall_collection(scope == 1)) {
-                        S.Text(text: scope == 1 ? "Anime" : "General", role: "caption",
+                        S.Text(text: (chosen && state.parameter == "collection" ? "› " : "") + (scope == 1 ? "Anime" : "General"), role: "caption",
                             color: chosen ? "selectionInk" : "font")
                     }
                 }
             }
             }
-            let scanX = stillCatalog ? scopeX + scopePanelW + gap : 0
-            let wantScanW = !stillCatalog && !state.theme_index_ready() ? 146 : 92
-            let scanW = bodyWidth - scanX > wantScanW ? wantScanW : bodyWidth - scanX
             if state.can_scan_themes() && scanW >= 60 {
                 S.Button(id: "wall.catalog.themes", width: scanW, height: toolH, depth: 1,
-                    variant: "basic", place: { x: pad + scanX, y: gridBaseY }, on_click: () => actions.wall_scan_themes()) {
-                    S.Text(text: state.scan_label(), role: "caption")
+                    variant: "basic", place: { x: pad + scanX, y: gridBaseY }, color: state.parameter == "scan" ? "selection" : "bg2", on_click: () => actions.wall_scan_themes()) {
+                    S.Text(text: state.scan_label(), role: "caption", color: state.parameter == "scan" ? "selectionInk" : "font")
                 }
             }
             let statusX = scanX + scanW + gap
@@ -266,14 +269,11 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                         for j in [0, 1, 2] key j {
                             if j < row.length {
                                 let item = row[j]
-                                S.Rectangle(width: tileWidth, height: rowHeight, color: "bg2", depth: 1, place: { x: 0, y: 0 }) {
-                                    // Place hover behind the preview and caption. Rounded hover
-                                    // borders in VW can paint inside the border on transparent fills.
-                                    let hoverInset = shaderTab ? 0.0 : subInset
-                                    S.Button(id: item.path, variant: S.lightMode() ? "preview-hover" : "transparent",
-                                        width: tileWidth - 2 * hoverInset, height: rowHeight - 2 * hoverInset,
-                                        depth: shaderTab ? 1 : 1.2,
-                                        place: { x: hoverInset, y: hoverInset }, on_click: () => actions.wall_pick(item)) {
+                                let chosen = state.card_chosen(index, j)
+                                S.Rectangle(width: tileWidth, height: rowHeight, color: chosen ? "selection" : "bg2", depth: 1, place: { x: 0, y: 0 }) {
+                                    S.Button(id: item.path, variant: "transparent", hover_style: false,
+                                        width: tileWidth, height: rowHeight, depth: 1,
+                                        place: { x: 0, y: 0 }, on_click: () => actions.wall_card(index, j, item)) {
                                         S.Text(text: "")
                                     }
                                     if !shaderTab {
@@ -291,10 +291,10 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                                     }
                                     if showCategory {
                                         S.Text(text: item.catalog_category + (item.catalog_review ? "  ·  review" : ""),
-                                            color: "accent", role: "caption", max_width: tileWidth - 14, max_lines: 1,
+                                            color: chosen ? "selectionInk" : "accent", role: "caption", max_width: tileWidth - 14, max_lines: 1,
                                             place: { x: 7, y: previewHeight + 24 })
                                     }
-                                    S.Text(text: (item.selected ? "●  " : shaderTab ? "󰔯  " : "󰋩  ") + item.name, color: item.selected ? "accent" : "font", max_width: tileWidth - 14, max_lines: 1, role: "caption", place: { x: 7, y: shaderTab ? 8 : previewHeight + 7 })
+                                    S.Text(text: (item.selected ? "●  " : shaderTab ? "󰔯  " : "󰋩  ") + item.name, color: chosen ? "selectionInk" : item.selected ? "accent" : "font", max_width: tileWidth - 14, max_lines: 1, role: "caption", place: { x: 7, y: shaderTab ? 8 : previewHeight + 7 })
                                 }
                             }
                         }

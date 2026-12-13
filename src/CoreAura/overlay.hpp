@@ -20,6 +20,7 @@ public:
     void stop();
     void test_flash();
     void notice(const std::string& output,float center_y);
+    void configure(bool enabled, bool notification, bool red_over_25, std::string plugin_path);
     void quiet(bool quiet);
     void draw(vw::Ui&, const vw::Output&, const std::vector<aura::EdgeInks>&, bool load_surface);
 
@@ -58,7 +59,7 @@ private:
     Power power_;
     int flashes_=0;
     bool cpu_=false, gpu_=false, quiet_=false;
-    bool red_over_25_=false, notification_=false;
+    bool enabled_=true, red_over_25_=false, notification_=false;
     void event(const std::string& line);
     void power_loop(std::stop_token);
 };
