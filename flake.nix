@@ -1,7 +1,7 @@
 {
   description = "Just Enough Shell for Wayland";
 
-  inputs.vw.url = "github:binarylinuxx/vw/4c0984ac41168d15c7cf38914957b9e9fdf7b304";
+  inputs.vw.url = "github:binarylinuxx/vw/e2d90b4e46a633c4741dd14e97d3010f31476b0b";
   inputs.vw.inputs.nixpkgs.follows = "nixpkgs";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
