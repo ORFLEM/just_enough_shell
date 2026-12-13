@@ -56,6 +56,21 @@
           "${jes}/bin/jes-cli" --help | grep -F start-daemon
           test -x "${jes}/bin/jes-daemon"
           test -x "${jes}/bin/jes-lock"
+          "${pkgs.bash}/bin/bash" -n "${jes}/share/bash-completion/completions/jes-cli"
+          mkdir -p "$HOME/.cache/JES" "$HOME/.config/JES/plugins/Sample Plugin"
+          printf '%s\n' 'Blocked Plugin' > "$HOME/.cache/JES/blacklist"
+          printf '%s\n' '{"name":"Sample Plugin"}' > "$HOME/.config/JES/plugins/Sample Plugin/manifest.json"
+          source "${jes}/share/bash-completion/completions/jes-cli"
+          COMP_WORDS=("${jes}/bin/jes-cli" blacklistRemove Blo)
+          COMP_CWORD=2
+          _jes_cli_completion
+          test "''${#COMPREPLY[@]}" -eq 1
+          test "''${COMPREPLY[0]}" = "Blocked Plugin"
+          COMP_WORDS=("${jes}/bin/jes-cli" makePlugin)
+          _jes_cli_completion
+          test "''${COMPREPLY[0]}" = "Sample Plugin"
+          test "$("${jes}/bin/jes-cli" __complete makePlugin "Sample Plugin" 7)" = 7
+          test "$("${jes}/bin/jes-cli" __complete blacklistAdd S)" = "Sample Plugin"
           test ! -e "${jes}/bin/my-widget"
           unset JES_BIN JES_IPC_BIN
           set --

@@ -205,6 +205,7 @@ action_get() {
 COMMAND="${1:-}"
 
 case "$COMMAND" in
+list-monitors) printf '%s\n' "${MONITOR_NAMES[@]}" ;;
 stream) stream "${2:-1}" ;;
 brightness-up) action_change_step "+" "${2:-}" ;;
 brightness-down) action_change_step "-" "${2:-}" ;;

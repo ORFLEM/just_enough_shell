@@ -427,6 +427,121 @@ blacklist_clear() {
     "$PLUGIN_LIST_SCRIPT" "$JES_PLUGIN_API_VERSION" list-json >/dev/null 2>&1 &
 }
 
+# ---------- completion (read-only; never refresh plugin cache or call the daemon) ----------
+
+completion_plugin_ids() {
+    local dir plugin
+    dir=$(get_plugin_dir)
+    for plugin in "$dir"/*/manifest.json "$HOME/.cache/JES/cached_plugins"/*/manifest.json; do
+        [[ -r "$plugin" ]] && printf '%s\0' "$plugin"
+    done | xargs -0r jq -r '
+        def clean: strings | select(length > 0 and (test("[[:cntrl:]]") | not));
+        . as $p | [$p.name | clean] + [($p.uuid | clean) // ""] | select(length == 2) | join("\t")
+    ' 2>/dev/null
+}
+
+completion_plugin_paths() {
+    local dir path name
+    dir=$(get_plugin_dir)
+    [[ -d "$dir" ]] || return 0
+    case "$1" in
+        folders)
+            for path in "$dir"/*/; do
+                [[ -d "$path" ]] || continue
+                path=${path%/}
+                printf '%s\n' "${path##*/}"
+            done ;;
+        archives)
+            for path in "$dir"/*.jes.pb; do
+                [[ -f "$path" ]] || continue
+                name=${path##*/}
+                printf '%s\n' "${name%.jes.pb}"
+            done ;;
+    esac
+}
+
+completion_shaders() {
+    local custom dir path name
+    custom=$(awk '
+        /^[[:space:]]*\[/ { in_dirs = ($0 ~ /^[[:space:]]*\[dirs\][[:space:]]*(#.*)?$/) }
+        in_dirs && /^[[:space:]]*shader_dir[[:space:]]*=/ {
+            sub(/^[^=]*=[[:space:]]*/, "")
+            if (match($0, /^"[^"]*"/)) print substr($0, 2, RLENGTH-2)
+            else if (substr($0,1,1) == "\047" && match($0, /^\047[^\047]*\047/))
+                print substr($0, 2, RLENGTH-2)
+            exit
+        }' "$HOME/.config/JES/wallpaper.toml" 2>/dev/null)
+    [[ "$custom" == "~/"* ]] && custom="$HOME/${custom:2}"
+    for dir in "$custom" "$SCRIPT_DIR/wallpaper-shaders" \
+               "$(dirname "$BRIGHTNESS_SCRIPT")/../wallpaper-shaders" "$SCRIPT_DIR/shaders/wallpaper"; do
+        [[ -d "$dir" ]] || continue
+        for path in "$dir"/*.{vws,comp}; do
+            [[ -f "$path" ]] || continue
+            name=${path##*/}
+            case "$name" in
+                *.frag.comp) name=${name%.frag.comp} ;;
+                *.farg.comp) name=${name%.farg.comp} ;;
+                *) name=${name%.*} ;;
+            esac
+            printf '%s\n' "$name"
+        done
+    done
+}
+
+completion_candidates() {
+    local subcmd="${1:-}" prev="${2:-}" name uuid
+    case "$#" in
+        0|1)
+            show_help | awk '/^  [[:alpha:]]/ { print $1 }'
+            printf '%s\n' -h --help -v --version toggleLauncher
+            ;;
+        2)
+            case "$subcmd" in
+                start-daemon|reload-daemon|coreaura-start) printf '%s\n' -l --log ;;
+                getPlugin) printf '%s\n' --json ;;
+                pluginBuild) printf '%s\n' --force ;;
+                lockPreview) printf '%s\n' aod edit ;;
+                toggleJwindow) printf '%s\n' about lock close ;;
+                wallType) printf '%s\n' 1 2 3 ;;
+                wallShader) completion_shaders ;;
+                brightness-up|brightness-down|brightness-get)
+                    "$BRIGHTNESS_SCRIPT" list-monitors ;;
+                brightness-set) printf '%s\n' {0..100} ;;
+                makePlugin) completion_plugin_paths folders ;;
+                debuildPlugin) completion_plugin_paths archives ;;
+                blacklistRemove)
+                    [[ ! -r "$BLACKLIST_FILE" ]] || cat -- "$BLACKLIST_FILE"
+                    ;;
+                blacklistAdd)
+                    while IFS=$'\t' read -r name uuid; do
+                        if [[ ! -r "$BLACKLIST_FILE" ]] || { ! grep -Fxq -- "$name" "$BLACKLIST_FILE" &&
+                            { [[ -z "$uuid" ]] || ! grep -Fxq -- "$uuid" "$BLACKLIST_FILE"; }; }; then
+                            printf '%s\n' "$name"
+                        fi
+                    done < <(completion_plugin_ids)
+                    ;;
+            esac
+            ;;
+        3)
+            case "$subcmd" in
+                makePlugin) [[ -n "$prev" ]] && printf '%s\n' {0..9} ;;
+                brightness-set)
+                    if [[ "$prev" =~ ^([0-9]{1,2}|100)$ ]]; then "$BRIGHTNESS_SCRIPT" list-monitors; fi ;;
+            esac
+            ;;
+    esac
+    return 0
+}
+
+complete_cli() {
+    local prefix="" item
+    if (( $# )); then prefix="${!#}"; fi
+    while IFS= read -r item || [[ -n "$item" ]]; do
+        [[ -n "$item" && "$item" != *[[:cntrl:]]* && "$item" == "$prefix"* ]] && printf '%s\n' "$item"
+    done < <(completion_candidates "$@" | LC_ALL=C sort -u)
+    return 0
+}
+
 # ---------- help ----------
 
 show_help() {
@@ -445,6 +560,12 @@ Available commands:
   wallType <number>            - Switch the wallpaper type (static, live, etc.)
   fixWalls                     - Legacy Quickshell helper (requires the old installation)
 
+  toggleNetwork                - Toggle the network panel
+  toggleBluetooth              - Toggle the Bluetooth panel
+  togglePlugin                 - Toggle the plugin center
+  toggleAudio                  - Toggle the audio panel
+  toggleWeather                - Toggle the weather panel
+  testCoreAura                 - Test the CoreAura effect
   togglePlayer                 - Toggle the rmpc media player widget visibility
   toggleCal                    - Toggle the calendar widget visibility
   togglePower                  - Toggle the power menu overlay visibility
@@ -496,6 +617,7 @@ if [ $# -gt 0 ]; then
     cmd="$1"
     shift
     case "$cmd" in
+        __complete)       complete_cli "$@" ;;
         start-daemon)
             case "${1:-}" in
                 -l|--log) start_daemon -l ;;

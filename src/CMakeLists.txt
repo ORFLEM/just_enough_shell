@@ -198,6 +198,10 @@ install(TARGETS jes-daemon jes-ipc jes-theme-index
 )
 
 install(PROGRAMS jes-cli DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(FILES completions/jes-cli.bash
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/bash-completion/completions"
+    RENAME jes-cli
+)
 
 # Package the same scripts, native helpers and assets on every distro.
 # Deliberately exclude accidental text files and checked-in ELF artifacts.
