@@ -5,6 +5,7 @@
 ### 14.12.2026
 **[c]** Verify the merged VW session-lock hotfix with both DMA-BUF and shared-memory presentation<br>
 **[c]** Sample CoreAura load natively, share its battery reading with the bar and expose independent glyph options<br>
+**[c]** Read CoreAura journal events in process, remove Quickshell helper autostart and rotate the launch log by inode<br>
 **[c]** Animate whole screenpicker triangles from both sides and use a longer selection fade controlled by animation settings<br>
 **[c]** Keep output from launched applications out of the JES daemon log<br>
 **[c]** Bundle Mononoki Nerd Font Propo and bring back Faux Hanamin for the Btime desktop clock<br>

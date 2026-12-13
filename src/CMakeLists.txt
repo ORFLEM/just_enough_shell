@@ -383,6 +383,11 @@ target_link_libraries(jes-external-addons-test PRIVATE jes_lib vw::facet)
 # Native Jwindow modules are separately built and installed, never included by default.
 set_target_properties(jes-daemon PROPERTIES ENABLE_EXPORTS ON)
 target_link_libraries(jes-daemon PRIVATE ${CMAKE_DL_LIBS})
+set(JES_SYSTEMD_LIBRARY "" CACHE FILEPATH "Optional runtime path to libsystemd")
+if(JES_SYSTEMD_LIBRARY)
+    target_compile_definitions(jes-daemon PRIVATE JES_SYSTEMD_LIBRARY="${JES_SYSTEMD_LIBRARY}")
+endif()
+
 set(JES_EXTERNAL_NATIVE "" CACHE PATH "Optional external module source")
 set(JES_EXTERNAL_NATIVE_OUTPUT "" CACHE PATH "Separate install destination for an external module")
 if(JES_EXTERNAL_NATIVE AND JES_EXTERNAL_NATIVE_OUTPUT)

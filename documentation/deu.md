@@ -32,7 +32,7 @@
 	<li>Wetter-Widget</li>
 	<li>VW/Facet-Plugins und Plugin Center; alte QML-Plugins sind inkompatibel</li>
 	<li>jes-cli — Shell-Verwaltung vom Terminal aus</li>
-	<li>CoreAura-Overlay und optionaler externer Ereignisdienst</li>
+	<li>CoreAura-Overlay mit optionalen Journal-Ereignissen</li>
 	</ul>
 	<p>
 	Die Oberfläche wurde vor allem für Desktop-Bildschirme entwickelt. FHD und größer waren der ursprüngliche Bezugspunkt. Das VW-Verhalten hängt von der Umgebung ab und wurde nicht für alle Laptop-, Bildschirm- und Mehrmonitor-Konfigurationen geprüft.<br>
@@ -104,7 +104,7 @@ CoreAura zeichnet Anzeigen an den Bildschirmrändern, ohne Mausereignisse abzufa
 
 - **Energie:** Aufblinken und Eckmarkierung bei voller Ladung, Seitenmarkierungen bei schlechtem Akkuzustand oder weniger als 60 % der Auslegungskapazität sowie ein unterer Streifen nur beim aktiven Profil `power-saver` von power-profiles-daemon, nicht bei `balanced` oder einem Firmware-Hinweis. Der optionale Rahmen erscheint **über** 25 %, solange der Akku nicht voll ist.
 - **Benachrichtigungen:** Eine kurze Markierung rechts auf Höhe der Benachrichtigung. Standardmäßig aus; „Nicht stören“ unterdrückt sie.
-- **Last und Fehler:** JES misst die CPU-Last und die Last unterstützter GPUs selbst. Drei Blitze bei einem Kernel-Fehler oder zwei bei einem ausgefallenen Dienst erfordern einen separat installierten CoreAura-Ereignisdienst. Last-, Energie- und Benachrichtigungsanzeigen funktionieren ohne ihn.
+- **Last und Fehler:** JES misst die CPU-Last und die Last unterstützter GPUs selbst. Drei Blitze zeigen einen Kernel-Fehler an, zwei den Ausfall eines überwachten Dienstes. Dafür muss das systemd-Journal lesbar sein.
 - **Eigene Markierungen:** Eine JSON-Datei legt Markierungen an Kanten und Ecken fest. Systemanzeigen haben Vorrang.
 
 In `~/.config/JES/config.toml`:
@@ -119,7 +119,10 @@ gpu_threshold = 85
 battery_health = true
 full_charge = true
 power_saver = true
-errors = true
+errors = true         # Kernel-/Dienstfehler aus dem systemd-Journal
+kernel_priority_max = 3 # 0–7: höchste angezeigte Prioritätsnummer
+services = []         # überwachte Dienste, z. B. ["pipewire", "sshd.service"]
+dedup_window_sec = 30 # 0–600 Sekunden: Wiederholungen unterdrücken
 enableNotifGlif = false
 red_over_25 = false
 plugin_file = ""  # absoluter Pfad oder ~/…; leer deaktiviert eigene Markierungen
@@ -127,7 +130,7 @@ plugin_file = ""  # absoluter Pfad oder ~/…; leer deaktiviert eigene Markierun
 
 Beispiel für `plugin_file`: `{"glyphs":[{"zone":"top-left","length":44,"thickness":4,"color":"accent","layer":"overlay"}]}`. Zonen: `top-left`, `top`, `top-right`, `right`, `bottom-right`, `bottom`, `bottom-left`, `left`. Optional setzt `output` den Monitornamen für die gesamte Datei oder eine einzelne Markierung. Länge: 8–96; Dicke: 2–12 logische Pixel. Ebenen: `top` und `overlay`. Farben: `accent`, `accent2`, `font`, `base05`, `base09`, `base10`, `base12`, `base15`. Höchstens 16 Markierungen in einer regulären Datei bis 4 KiB; keine symbolischen Links.
 
-`jes-cli testCoreAura` testet das Aufblinken. `jes-cli coreaura-start`, `coreaura-stop` und `coreaura-status` steuern das separate Backend.
+`jes-cli testCoreAura` testet das Aufblinken. Ein separater CoreAura-Prozess ist nicht nötig.
 
 ## -- Wie *JES* aussieht --:
 

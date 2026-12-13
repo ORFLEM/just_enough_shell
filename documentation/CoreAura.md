@@ -14,13 +14,16 @@ gpu_threshold = 85     # range 1–100%
 battery_health = true # sysfs health, or remaining capacity below 60% of design
 full_charge = true    # green flash and persistent corner on Full
 power_saver = true    # authoritative UPower power-saver profile, not a firmware hint
-errors = true         # kernel/service events when the provider is available
+errors = true         # kernel/service events when systemd journal access is available
+kernel_priority_max = 3 # 0–7: highest journal priority number to display
+services = []         # systemd services to watch, e.g. ["pipewire", "sshd.service"]
+dedup_window_sec = 30 # 0–600: suppress repeated errors within this interval
 enableNotifGlif = false # opt-in: one flash for each new visible notification; suppressed by DND
 red_over_25 = false   # opt-in: literal >25% red ring
 plugin_file = ""      # optional absolute path or ~/path to a bounded JSON glyph feed
 ```
 
-As before, real kernel/service events require a separately installed CoreAura event provider at `~/.local/JES/quickshell/CoreAura/CoreAura` and whatever access its backend needs. Without it, the shell still runs; `jes-cli testCoreAura` previews a manually triggered error flash. It does not create an error. When supported by your compositor, fullscreen obscures the `top` layer (CPU/GPU); other system glyphs are drawn on `overlay`. No WM-specific fullscreen service is required. There is no shell command execution in the plugin feed.
+JES reads accessible kernel/service events through the systemd journal, in process, without Quickshell or a listener binary. On systems without the journal or without read access, the other glyphs still work; `jes-cli testCoreAura` previews a manually triggered error flash. It does not create an error. When supported by your compositor, fullscreen obscures the `top` layer (CPU/GPU); other system glyphs are drawn on `overlay`. No WM-specific fullscreen service is required. There is no shell command execution in the plugin feed.
 
 Example plugin file (`top` is default; `overlay` is optional):
 

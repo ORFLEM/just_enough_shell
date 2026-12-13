@@ -19,7 +19,7 @@ _jes_cli_completion() {
         candidates+=(-h --help -v --version)
     elif (( COMP_CWORD == 2 )); then
         case "${COMP_WORDS[1]}" in
-            start-daemon|coreaura-start) candidates=(-l --log) ;;
+            start-daemon|reload-daemon) candidates=(-l --log) ;;
             getPlugin) candidates=(--json) ;;
             pluginBuild) candidates=(--force) ;;
             lockPreview) candidates=(aod edit) ;;

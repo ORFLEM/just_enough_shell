@@ -17,12 +17,14 @@ struct CoreAuraOptions {
     bool enabled=true, cpu=true, gpu=true, battery_health=true, full_charge=true, power_saver=true;
     bool errors=true, notification=false, red_over_25=false;
     unsigned cpu_threshold=85, gpu_threshold=85;
+    int kernel_priority_max=3, dedup_window_sec=30;
+    std::vector<std::string> services;
     std::string plugin_path;
 };
 
 class CoreAuraOverlay {
 public:
-    CoreAuraOverlay(int update_fd, std::string backend, std::string border_shader);
+    CoreAuraOverlay(int update_fd, std::string border_shader);
     ~CoreAuraOverlay();
     void stop();
     void test_flash();
@@ -59,7 +61,7 @@ private:
     int update_fd_;
     std::string border_shader_;
     std::mutex mutex_;
-    std::jthread listener_, power_worker_;
+    std::jthread power_worker_;
     std::map<std::string,Motion> motion_;
     CoreAuraOptions options_;
     std::vector<Glyph> glyphs_;
@@ -69,7 +71,6 @@ private:
     int flashes_=0;
     bool cpu_=false, gpu_=false, quiet_=false;
 
-    void event(const std::string& line);
     void power_loop(std::stop_token);
 };
 

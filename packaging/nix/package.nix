@@ -14,6 +14,7 @@
   tomlplusplus,
   cava,
   sdbus-cpp,
+  systemd,
   coreutils,
   findutils,
   gawk,
@@ -60,7 +61,7 @@ clangStdenv.mkDerivation {
     sdbus-cpp
   ];
 
-  cmakeFlags = [ "-DJES_BUILD_LOCKSCREEN=ON" ];
+  cmakeFlags = [ "-DJES_BUILD_LOCKSCREEN=ON" "-DJES_SYSTEMD_LIBRARY=${lib.getLib systemd}/lib/libsystemd.so.0" ];
 
   postFixup = ''
     wrapProgram "$out/bin/jes-cli" --prefix PATH : ${

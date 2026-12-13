@@ -219,10 +219,18 @@ std::optional<AppConfig> load_app_config() {
         cfg.core_aura.full_charge=aura["full_charge"].value_or(true);
         cfg.core_aura.power_saver=aura["power_saver"].value_or(true);
         cfg.core_aura.errors=aura["errors"].value_or(true);
+        cfg.core_aura.kernel_priority_max=std::clamp(aura["kernel_priority_max"].value_or(3),0,7);
+        cfg.core_aura.dedup_window_sec=std::clamp(aura["dedup_window_sec"].value_or(30),0,600);
+        if (const auto* units=aura["services"].as_array())
+            for (const auto& entry : *units) {
+                if (cfg.core_aura.services.size()>=64) break;
+                if (auto unit=entry.value<std::string>();unit && !unit->empty() && unit->size()<=256)
+                    cfg.core_aura.services.push_back(std::move(*unit));
+            }
         cfg.core_aura.notification=aura["enableNotifGlif"].value_or(false);
         cfg.core_aura.red_over_25=aura["red_over_25"].value_or(false);
-        cfg.core_aura.cpu_threshold=static_cast<unsigned>(std::clamp(aura["cpu_threshold"].value_or(85),1,100));
-        cfg.core_aura.gpu_threshold=static_cast<unsigned>(std::clamp(aura["gpu_threshold"].value_or(85),1,100));
+        cfg.core_aura.cpu_threshold=static_cast<unsigned>(std::clamp(aura["cpu_threshold"].value_or(aura["cpu_threshold_percent"].value_or(85)),1,100));
+        cfg.core_aura.gpu_threshold=static_cast<unsigned>(std::clamp(aura["gpu_threshold"].value_or(aura["gpu_threshold_percent"].value_or(85)),1,100));
         cfg.core_aura.plugin_path=aura["plugin_file"].value_or(std::string{});
         cfg.plugins = JES::PluginConfig::parse(tbl);
         try { cfg.user_gen = JES::external_themes::parse(tbl,home); }
@@ -888,11 +896,10 @@ int main(int argc, char** argv) {
     const int ui_update_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     vars_rt.update_fd = bar_rt.update_fd = cava_rt.update_fd = ui_update_fd;
     const int aura_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-    const auto aura_binary = home ? (std::filesystem::path(home) / ".local/JES/quickshell/CoreAura/CoreAura").string() : std::string{};
     auto aura_shader = std::filesystem::path(JES::get_exe_dir()) / "coreaura-border.vws";
     if (!std::filesystem::is_regular_file(aura_shader))
         aura_shader = std::filesystem::path(actions.scripts_path).parent_path() / "shaders/coreaura-border.vws";
-    JES::CoreAuraOverlay core_aura(aura_fd, aura_binary,
+    JES::CoreAuraOverlay core_aura(aura_fd,
         std::filesystem::is_regular_file(aura_shader) ? aura_shader.string() : std::string{});
     const auto configure_aura=[&] {
         auto options=current_cfg.core_aura;

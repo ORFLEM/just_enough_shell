@@ -32,7 +32,7 @@
 	<li>Weather widget</li>
 	<li>VW/Facet plugins and Plugin Center; old QML plugins do not run</li>
 	<li>jes-cli — shell management from the terminal</li>
-	<li>CoreAura overlay and optional external event feed</li>
+	<li>CoreAura overlay with optional systemd journal events</li>
 	</ul>
 	<p>
 	The interface was designed primarily for desktop displays. FHD and above were the original reference; VW behavior on smaller screens, laptops and multi-output setups depends on the environment and has not been verified across all configurations.<br>
@@ -104,7 +104,7 @@ CoreAura draws mouse-transparent indicators along each screen's edges. System in
 
 - **Power:** a flash and corner mark on full charge, side marks for poor battery health or capacity below 60% of design, and a bottom stripe only when power-profiles-daemon reports the active `power-saver` profile, not `balanced` or a firmware hint. The optional outline appears **above** 25% while the battery is not full.
 - **Notifications:** a brief mark on the right, aligned with the notification card. Off by default; Do Not Disturb suppresses it.
-- **Load and errors:** JES samples CPU load and supported GPU counters itself. Three flashes for a kernel error or two for a failed service require a separately installed CoreAura event provider. Power, load and notification indicators work without it.
+- **Load and errors:** JES samples CPU load and supported GPU counters itself. Three flashes indicate a kernel error; two indicate a watched service failure. These use the systemd journal when readable.
 - **Custom marks:** a JSON file can place marks on edges and corners. Built-in effects take priority.
 
 In `~/.config/JES/config.toml`:
@@ -119,7 +119,10 @@ gpu_threshold = 85
 battery_health = true
 full_charge = true
 power_saver = true
-errors = true
+errors = true         # kernel/service events when systemd journal access is available
+kernel_priority_max = 3 # 0–7: highest journal priority number to display
+services = []         # systemd services to watch, e.g. ["pipewire", "sshd.service"]
+dedup_window_sec = 30 # 0–600: suppress repeated errors within this interval
 enableNotifGlif = false
 red_over_25 = false
 plugin_file = ""  # absolute path or ~/…; empty disables custom marks
@@ -127,7 +130,7 @@ plugin_file = ""  # absolute path or ~/…; empty disables custom marks
 
 Example `plugin_file`: `{"glyphs":[{"zone":"top-left","length":44,"thickness":4,"color":"accent","layer":"overlay"}]}`. Zones: `top-left`, `top`, `top-right`, `right`, `bottom-right`, `bottom`, `bottom-left`, `left`. Set `output` to a monitor name for the whole file or an individual mark. Length is 8–96 and thickness 2–12 logical pixels. Layers: `top` and `overlay`. Colors: `accent`, `accent2`, `font`, `base05`, `base09`, `base10`, `base12`, `base15`. Up to 16 marks in a regular file of up to 4 KiB; symlinks are not accepted.
 
-Use `jes-cli testCoreAura` to try the flash. `jes-cli coreaura-start`, `coreaura-stop` and `coreaura-status` control the separate backend.
+Use `jes-cli testCoreAura` to try the flash. No separate CoreAura process is needed.
 
 ## -- What *JES* looks like --:
 

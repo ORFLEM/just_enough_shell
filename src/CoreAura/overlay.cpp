@@ -1,4 +1,6 @@
 #include "CoreAura/overlay.hpp"
+#include "CoreAura/journal.hpp"
+#include <memory>
 #include "CoreAura/resources.hpp"
 #include <vw/upower.hpp>
 #include "jes_theme.hpp"
@@ -38,13 +40,9 @@ unsigned long long read_num(const std::filesystem::path& path) {
 constexpr std::array<std::string_view,8> zones{"top-left","top","top-right","right","bottom-right","bottom","bottom-left","left"};
 constexpr std::array<std::string_view,8> roles{"accent","accent2","font","base05","base09","base10","base12","base15"};
 }
-CoreAuraOverlay::CoreAuraOverlay(int update_fd, std::string backend, std::string border_shader)
+CoreAuraOverlay::CoreAuraOverlay(int update_fd, std::string border_shader)
     : update_fd_(update_fd), border_shader_(std::move(border_shader)) {
     power_worker_=std::jthread([this](std::stop_token stop){power_loop(stop);});
-    if (backend.empty() || !std::filesystem::is_regular_file(backend)) return;
-    const auto quoted = "'" + backend + "'";
-    listener_ = spawn_stream(quoted + " subscribe", [this](const std::string& line) { event(line); });
-
 }
 
 CoreAuraOverlay::~CoreAuraOverlay() { stop(); }
@@ -52,8 +50,6 @@ CoreAuraOverlay::~CoreAuraOverlay() { stop(); }
 void CoreAuraOverlay::stop() {
     power_worker_.request_stop();
     if (power_worker_.joinable()) power_worker_.join();
-    listener_.request_stop();
-    if (listener_.joinable()) listener_.join();
 }
 
 int CoreAuraOverlay::battery_percent() {
@@ -70,24 +66,7 @@ void CoreAuraOverlay::test_flash() {
     wake_ui(update_fd_);
 }
 
-void CoreAuraOverlay::event(const std::string& line) {
-    const auto data = nlohmann::json::parse(line, nullptr, false);
-    if (!data.is_object()) return;
-    const auto signal = data.value("signal", "");
-    const auto body = data.value("body", nlohmann::json::array());
-    if (!body.is_array()) return;
-    {
-        std::lock_guard lock(mutex_);
-        if (signal == "KernelError") {
-            flash_ = Clock::now();
-            flashes_ = 3;
-        } else if (signal == "ServiceStateChanged" && body.size() > 1 && body[1] == "failed") {
-            flash_ = Clock::now();
-            flashes_ = 2;
-        } else return;
-    }
-    wake_ui(update_fd_);
-}
+
 
 std::vector<CoreAuraOverlay::Glyph> CoreAuraOverlay::plugin_glyphs(const std::string& path) {
     if(path.empty())return {};
@@ -156,6 +135,7 @@ std::vector<CoreAuraOverlay::Glyph> CoreAuraOverlay::plugin_glyphs(const std::st
 void CoreAuraOverlay::power_loop(std::stop_token stop) {
     namespace fs=std::filesystem;
     aura::ResourceSensors sensors;
+    std::unique_ptr<aura::Journal> journal;
     bool cpu_hot=false,gpu_hot=false;
     unsigned cpu_threshold=0,gpu_threshold=0;
     std::condition_variable_any wait;
@@ -190,6 +170,11 @@ void CoreAuraOverlay::power_loop(std::stop_token stop) {
             std::lock_guard lock(mutex_);
             options=options_;
         }
+        int error_flash=0;
+        if (options.enabled && options.errors) {
+            if (!journal) journal=std::make_unique<aura::Journal>();
+            error_flash=journal->sample(options.kernel_priority_max,options.services,options.dedup_window_sec);
+        } else journal.reset();
         // CPU and GPU samples are independent; an unsupported device never appears overloaded.
         cpu_hot=options.enabled && options.cpu &&
             aura::overload(sensors.cpu(),options.cpu_threshold,cpu_hot&&cpu_threshold==options.cpu_threshold);
@@ -202,6 +187,11 @@ void CoreAuraOverlay::power_loop(std::stop_token stop) {
         {
             std::lock_guard lock(mutex_);
             changed=next!=power_||cpu_!=cpu_hot||gpu_!=gpu_hot;
+            if(error_flash && options_.enabled && options_.errors) {
+                flash_=Clock::now();
+                flashes_=error_flash;
+                changed=true;
+            }
             cpu_=cpu_hot;
             gpu_=gpu_hot;
             if (options_.plugin_path==options.plugin_path && requests!=glyphs_) {

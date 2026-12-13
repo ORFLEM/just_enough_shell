@@ -9,20 +9,6 @@ while [ -h "$SOURCE" ]; do
 done
 SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
 
-# --- ищем корень JES: dev-репо (.local/JES), store (../JES), FHS (share/jes) ---
-JES_ROOT=""
-for cand in \
-  "$SCRIPT_DIR/../JES" \
-  "$SCRIPT_DIR/../share/jes" \
-  "$SCRIPT_DIR/../../JES" \
-  "$SCRIPT_DIR/../../share/jes"; do
-  if [ -f "$cand/quickshell/shell.qml" ]; then
-    JES_ROOT="$(cd "$cand" && pwd)"
-    break
-  fi
-done
-[ -z "$JES_ROOT" ] && JES_ROOT="$SCRIPT_DIR/../JES"
-
 helper_script() {
     local name="$1" dir
     for dir in "$SCRIPT_DIR/scripts" "$SCRIPT_DIR/../share/my-widget/scripts" \
@@ -32,35 +18,16 @@ helper_script() {
             return
         fi
     done
-    printf '%s\n' "$JES_ROOT/quickshell/scripts/$name"
+    printf '%s\n' "$SCRIPT_DIR/scripts/$name"
 }
 
 BRIGHTNESS_SCRIPT="$(helper_script brightness.sh)"
 MUSIC_SCRIPT="$(helper_script music)"
-WALLS_SCRIPT="$JES_ROOT/quickshell/wallpaper/wallpaper-picker"
 PLUGIN_LIST_SCRIPT="$(helper_script plugin_list.sh)"
-CRASH_WATCH="$(helper_script jes-crash-watch.sh)"
 
 BLACKLIST_FILE="$HOME/.cache/JES/blacklist"
 
-# CoreAura: живёт в общем конфиге JES, секция [CoreAura]
-CORE_CONFIG="$HOME/.config/JES/config.toml"
-
-# Бинарь: приоритет — env override, потом store-раскладка flake,
-# потом ручная сборка в /etc/nixos. Пустая строка = нет бинаря,
-# start_coreaura это переварит и мягко скипнет.
-if [[ -z "${CORE_BIN:-}" ]]; then
-    if   [[ -x "$HOME/.local/JES/quickshell/CoreAura/CoreAura" ]]; then
-        CORE_BIN="$HOME/.local/JES/quickshell/CoreAura/CoreAura"
-    elif [[ -x "$JES_ROOT/quickshell/CoreAura/CoreAura" ]]; then
-        CORE_BIN="$JES_ROOT/quickshell/CoreAura/CoreAura"
-    elif [[ -x /etc/nixos/CoreAura ]]; then
-        CORE_BIN="/etc/nixos/CoreAura"
-    else
-        CORE_BIN=""
-    fi
-fi
-
+# Only for migration of a previously launched standalone listener.
 CORE_PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/coreaura.pid"
 
 source "$(helper_script plugin_api.sh)" || exit 1
@@ -201,63 +168,23 @@ getPlugin() {
 
 getLog() { cat "$HOME/.cache/JES/jes.log"; }
 
-# ---------- coreaura (user process) ----------
-
-coreaura_alive() {
-    [[ -f "$CORE_PID_FILE" ]] || return 1
-    local pid; pid=$(cat "$CORE_PID_FILE" 2>/dev/null)
-    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
-}
-
-start_coreaura() {
-    local log_mode="${1:-}"
-    if coreaura_alive; then
-        echo "CoreAura already running (pid $(cat "$CORE_PID_FILE"))"
-        return 0
-    fi
-    if [[ -z "$CORE_BIN" || ! -x "$CORE_BIN" ]]; then
-        echo "CoreAura: binary not found (looked in $JES_ROOT/quickshell/CoreAura/ and /etc/nixos/), skipping"
-        return 0
-    fi
-    if [[ ! -r "$CORE_CONFIG" ]]; then
-        echo "CoreAura: config not readable at $CORE_CONFIG, skipping" >&2
-        return 0
-    fi
-
-    # Без setsid: он может форкнуть и $! укажет на родителя.
-    # disown отвязывает от job control шелла — этого достаточно.
-    if [[ "$log_mode" == "-l" || "$log_mode" == "--log" ]]; then
-        "$CORE_BIN" -config "$CORE_CONFIG" < /dev/null &
-    else
-        "$CORE_BIN" -config "$CORE_CONFIG" >/dev/null 2>&1 < /dev/null &
-    fi
-    local pid=$!
-    disown "$pid" 2>/dev/null || disown
-    echo "$pid" > "$CORE_PID_FILE"
-
-    sleep 0.3
-    if ! kill -0 "$pid" 2>/dev/null; then
-        echo "CoreAura: failed to start (check $CORE_CONFIG)" >&2
-        rm -f "$CORE_PID_FILE"
-        return 1
-    fi
-    echo "CoreAura started (pid $pid)"
-}
-
-stop_coreaura() {
-    if ! coreaura_alive; then
-        rm -f "$CORE_PID_FILE"
-        return 0
-    fi
-    local pid; pid=$(cat "$CORE_PID_FILE")
-    kill -TERM "$pid" 2>/dev/null
-    for _ in {1..10}; do
-        kill -0 "$pid" 2>/dev/null || break
-        sleep 0.1
-    done
-    kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null
-    rm -f "$CORE_PID_FILE"
-    echo "CoreAura stopped (pid $pid)"
+# Only stop a verified old JES helper, never an unrelated PID from a stale file.
+stop_legacy_coreaura() {
+    local pid exe
+    [[ -n "${XDG_RUNTIME_DIR:-}" ]] || return 0
+    read -r pid 2>/dev/null < "$CORE_PID_FILE" || return 0
+    [[ "$pid" =~ ^[0-9]+$ && "$pid" -gt 1 && -O "/proc/$pid" ]] || return 0
+    exe=$(readlink -- "/proc/$pid/exe") || return 0
+    case "$exe" in
+        "$HOME/.local/JES/quickshell/CoreAura/CoreAura"|/etc/nixos/CoreAura|/nix/store/*-jes-shell*/JES/quickshell/CoreAura/CoreAura) ;;
+        *) return 0 ;;
+    esac
+    local -a argv=()
+    mapfile -d '' -t argv < "/proc/$pid/cmdline" || return 0
+    [[ "${argv[1]:-}" == "-config" && "${argv[2]:-}" == "$HOME/.config/JES/config.toml" ]] || return 0
+    [[ "$(readlink -- "/proc/$pid/exe")" == "$exe" ]] || return 0
+    kill -TERM "$pid" 2>/dev/null && rm -f -- "$CORE_PID_FILE"
+    return 0
 }
 
 # ---------- daemon control ----------
@@ -268,7 +195,7 @@ start_daemon() {
         echo "JES daemon is already running."
         return 0
     fi
-    if ! mkdir -p -- "${log%/*}" || ! : > "$log"; then
+    if ! mkdir -p -- "${log%/*}" || { [[ -e "$log" ]] && ! mv -fT -- "$log" "$log.1"; } || ! : > "$log"; then
         printf 'Cannot create JES startup log: %s\n' "$log" >&2
         return 1
     fi
@@ -285,7 +212,7 @@ start_daemon() {
         tail -n 25 -- "$log" >&2
         return 1
     fi
-    start_coreaura "$log_mode"
+    stop_legacy_coreaura
     if [[ "$log_mode" == -l || "$log_mode" == --log ]]; then
         "$bin" </dev/null > >(tee -a --output-error=warn-nopipe "$log") 2>&1 &
     else
@@ -342,7 +269,7 @@ stop_shell() {
     rm -f -- "$SHELL_PID_FILE"
 }
 
-stop_daemon() { stop_shell && stop_coreaura; }
+stop_daemon() { stop_shell && stop_legacy_coreaura; }
 
 config_template() {
     local file="$1" dir
@@ -617,7 +544,7 @@ completion_candidates() {
             ;;
         2)
             case "$subcmd" in
-                start-daemon|reload-daemon|coreaura-start) printf '%s\n' -l --log ;;
+                start-daemon|reload-daemon) printf '%s\n' -l --log ;;
                 getPlugin) printf '%s\n' --json ;;
                 pluginBuild) printf '%s\n' --force ;;
                 editConf) printf '%s\n' config wallpaper ;;
@@ -679,7 +606,6 @@ Available commands:
   toggleWallPicker             - Open/close the wallpaper picker menu
   cycleThemeEngine             - Switch between Matugen and Spectralium
   wallType <number>            - Switch the wallpaper type (static, live, etc.)
-  fixWalls                     - Legacy Quickshell helper (requires the old installation)
 
   toggleNetwork                - Toggle the network panel
   toggleBluetooth              - Toggle the Bluetooth panel
@@ -727,9 +653,7 @@ Available commands:
   blacklistList                - Show blacklisted plugins
   blacklistClear               - Wipe the whole blacklist
 
-  coreaura-start [-l|--log]    - Manually start CoreAura listen daemon
-  coreaura-stop                - Stop CoreAura listen daemon
-  coreaura-status              - Show CoreAura process + D-Bus service info
+  coreaura-status              - Show whether JES (with integrated CoreAura) is running
 
   -h, --help                   - Show this help manual
 EOF
@@ -752,12 +676,7 @@ if [ $# -gt 0 ]; then
         toggleWallPicker) toggleWallPicker ;;
         cycleThemeEngine) cycleThemeEngine ;;
         wallType)         wallType "$1" ;;
-        fixWalls)
-            if [[ ! -x "$WALLS_SCRIPT" ]]; then
-                echo "fixWalls requires the Quickshell wallpaper helper; use the VW picker for wallpapers." >&2
-                exit 1
-            fi
-            exec "$WALLS_SCRIPT" fix-walls ;;
+        fixWalls) echo "Use the JES wallpaper picker or run fixWalls from your Quickshell checkout." >&2; exit 1 ;;
 
         togglePlayer)     togglePlayer ;;
         toggleNetwork) toggleNetwork ;;
@@ -810,24 +729,14 @@ if [ $# -gt 0 ]; then
         blacklistList)    blacklist_list ;;
         blacklistClear)   blacklist_clear ;;
 
-        coreaura-start)
-            case "${1:-}" in
-                -l|--log) start_coreaura -l ;;
-                *)        start_coreaura ;;
-            esac
-            ;;
-        coreaura-stop)    stop_coreaura ;;
+        coreaura-start) echo "CoreAura is built in; use jes-cli start-daemon." ;;
+        coreaura-stop) stop_legacy_coreaura; echo "The built-in module is controlled by [CoreAura] enabled." ;;
         coreaura-status)
-            if coreaura_alive; then
-                echo "CoreAura: running (pid $(cat "$CORE_PID_FILE"))"
+            if ping >/dev/null 2>&1; then
+                echo "JES running; CoreAura is built in (see [CoreAura] in config.toml)."
             else
-                echo "CoreAura: not running"
-            fi
-            if [[ -n "$CORE_BIN" && -x "$CORE_BIN" && -r "$CORE_CONFIG" ]]; then
-                echo "--- D-Bus status ---"
-                "$CORE_BIN" -config "$CORE_CONFIG" status 2>&1 || true
-            fi
-            ;;
+                echo "JES is not running."
+            fi ;;
 
         "--help"|"-h")    show_help ;;
         "--version"|"-v") echo "v12.12.2026" ;;
