@@ -166,23 +166,26 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
         }
         const float ws_pad=std::min(2.f,std::max(0.f,(w-1.f)*.5f));
         const float square=w-2*ws_pad,stride=square+2.f;
+        const auto active=std::find_if(workspaces.begin(),workspaces.end(),[&](int i){return s.bar.get_ws_class(i)=="active";});
+        const float extra=active!=workspaces.end()?square:0.f;
         const auto count=std::min<int>(workspaces.size(),
-            int(std::max(0.f,top_end-first-2*ws_pad+2.f)/stride));
+            int(std::max(0.f,top_end-first-2*ws_pad+2.f-extra)/stride));
         if(count>0) {
             // When compact, keep the active desktop visible even past slot five.
-            const auto active=std::find_if(workspaces.begin(),workspaces.end(),[&](int i){return s.bar.get_ws_class(i)=="active";});
             if(active!=workspaces.end() && active-workspaces.begin()>=count)workspaces[count-1]=*active;
-            const float size=count*stride-2.f;
+            const float size=count*stride-2.f+extra;
             const float at=take_top(size+2*ws_pad);
             ui.hit_area({.width=w,.height=size+2*ws_pad,.place={.x=cx,.y=at},
                 .input={.on_hover=[&actions](bool over){actions.set_workspace_hover(over);},
                         .hover_key="vbar.workspaces"}});
             const facet::Children tiles([&](vw::Ui& ui){
                 std::vector<vw::Widget> out;
+                float y=0.f;
                 for(int n=0;n<count;++n){
                     const int i=workspaces[n];
-                    out.push_back(adaptive_bar::workspace_tile(ui,s.bar,i,0.f,stride*n,square,
+                    out.push_back(adaptive_bar::workspace_tile(ui,s.bar,i,0.f,y,square,
                         "vbar.ws."+std::to_string(i),[&actions,i]{actions.change_workspace(i);},true));
+                    y+=stride+(s.bar.get_ws_class(i)=="active"?square:0.f);
                 }
                 return out;
             },ui);

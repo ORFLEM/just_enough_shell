@@ -176,23 +176,21 @@ inline vw::Widget workspace_tile(vw::Ui& ui,const BarData& bar,int workspace,
                                  std::function<void()> click,bool vertical=false) {
     namespace S=JES::spectralium;
     const auto ink=bar.workspace_text_color(workspace);
-    const auto label=vertical?std::to_string(workspace):bar.get_ws_icon(workspace);
+    const auto label=bar.get_ws_icon(workspace);
+    const bool active=bar.get_ws_class(workspace)=="active";
+    const float width=active&&!vertical?size*2.f:size;
+    const float height=active&&vertical?size*2.f:size;
     const facet::Children contents([&](vw::Ui& ui) {
         std::vector<vw::Widget> out;
         if(label.empty())return out;
-        const int lines=vertical?int(label.size()):1;
-        const float row=size/float(lines);
-        const auto font=std::min(S::fontSize(),row*.84f);
-        for(int i=0;i<lines;++i){
-            const auto part=vertical?label.substr(i,1):label;
-            out.push_back(S::Text(ui,{.text=part,
-                .place={.x=0.f,.y=float(i)*row+(row-font)*.5f,.clip=vw::Clip{0,0,size,size,0}},
-                .color=ink,.size=font,.icon_font=!vertical,.width=size,.max_lines=1,.align="center"}));
-        }
+        const auto font=std::min(S::fontSize(),size*.84f);
+        out.push_back(S::Text(ui,{.text=label,
+            .place={.x=0.f,.y=(height-font)*.5f,.clip=vw::Clip{0,0,width,height,0}},
+            .color=ink,.size=font,.icon_font=true,.width=width,.max_lines=1,.align="center"}));
         return out;
     },ui);
-    return S::Button(ui,{.id=std::move(id),.color=bar.workspace_color(workspace),
-        .place={.x=x,.y=y},.depth=1,.width=size,.height=size,.on_click=std::move(click)},contents);
+    return S::Button(ui,{.id=std::move(id),.variant="workspace",.color=bar.workspace_color(workspace),
+        .place={.x=x,.y=y},.radius=0,.depth=1,.width=width,.height=height,.on_click=std::move(click)},contents);
 }
 
 inline void player_backdrop(vw::Ui& ui,const std::string& artwork,float x,float y,float width,float height) {
@@ -276,7 +274,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         for(int i=1;i<=10;++i) {
             const auto cls=s.bar.get_ws_class(i);
             if(cls=="invisible" || (i>5 && !s.workspace_hover && cls!="active"))continue;
-            workspaces.push_back(i);in.workspaces.push_back(ws_square+(in.workspaces.empty()?ws_pad:0));
+            workspaces.push_back(i);in.workspaces.push_back(ws_square*(cls=="active"?2.f:1.f)+(in.workspaces.empty()?ws_pad:0));
         }
     }
     for(std::size_t k=0;k<power.size();++k)in.power[k]=pill(power[k]);

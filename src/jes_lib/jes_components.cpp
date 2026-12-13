@@ -319,8 +319,11 @@ vw::Widget Button(vw::Ui& ui, const ButtonProps& props,
         }));
     }
 
+    // A tile has no clip of its own: intersecting that clip with the outer
+    // workspace mask would apply the group's radius to every individual tile.
     return ui.stack(items, {
-        .width = props.width, .height = props.height, .place = final_place
+        .width = props.width, .height = props.height, .place = final_place,
+        .clip = v != "workspace"
     });
 }
 

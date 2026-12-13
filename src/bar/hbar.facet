@@ -25,14 +25,17 @@ view BaseBar(state, actions) {
                 }
             }
             if (state.bar.wm_type == "workspaces") {
+                let size = if (inner_h > 4) then inner_h - 4 else 1
                 S.Rectangle(color: "bg2", type: 2, width: workspaces.width + 4, height: inner_h, on_hover: (inside) => actions.set_workspace_hover(inside)) {
-                    S.Row(id: workspaces, spacing: 2, place: { x: 2, y: 2 }) {
-                        for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] key "ws_" + i {
-                            if ((i <= 5 || state.workspace_hover) && state.bar.get_ws_class(i) != "invisible") {
-                                let size = inner_h - 4
-                                let width = if (state.bar.get_ws_class(i) == "active") then size * 2 else size
-                                S.Button(id: "ws_" + i, color: state.bar.workspace_color(i), width: width, height: size, depth: 1, on_click: () => actions.change_workspace(i)) {
-                                    S.Text(text: state.bar.get_ws_icon(i), role: "body", color: state.bar.workspace_text_color(i), place: { x: 2, y: 0 })
+                    S.Clip(width: workspaces.width, height: size, depth: 1.2, place: { x: 2, y: 2 }) {
+                        S.Row(id: workspaces, spacing: 2) {
+                            for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] key "ws_" + i {
+                                let cls = state.bar.get_ws_class(i)
+                                if ((i <= 5 || state.workspace_hover || cls == "active") && cls != "invisible") {
+                                    let tile_w = if (cls == "active") then size * 2 else size
+                                    S.Button(id: "ws_" + i, variant: "workspace", color: state.bar.workspace_color(i), width: tile_w, height: size, radius: 0, depth: 1, on_click: () => actions.change_workspace(i)) {
+                                        S.Text(text: state.bar.get_ws_icon(i), role: "body", color: state.bar.workspace_text_color(i), width: tile_w, max_lines: 1, align: "center", place: { x: 0, y: 0 })
+                                    }
                                 }
                             }
                         }
