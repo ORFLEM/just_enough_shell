@@ -1,4 +1,4 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
 # Настраиваемые иконки
 : "${ICON_ACTIVE:=}"
 : "${ICON_URGENT:=}"
@@ -12,12 +12,10 @@ generate_json() {
         ([ .[].num ])                                  as $nums
         | ([ .[] | select(.focused) | .num ] | first // 1) as $active
         | ([ .[] | select(.urgent)  | .num ])          as $urgent
-        | ([ .[].num ] | max // 10)                    as $maxRaw
-        | (if $maxRaw < 10 then 10 else $maxRaw end)   as $max
-        | reduce range(1; $max + 1) as $i ({};
+        | reduce ([range(1; 16), ($active | select(.>15))][]) as $i ({};
             .["ws\($i)"] =
-                if ($urgent | index($i)) then { class: "urgent",    icon: ($ENV.ICON_URGENT   // "") }
-                elif $i == $active       then { class: "active",    icon: ($ENV.ICON_ACTIVE   // "") }
+                if $i == $active         then { class: "active",    icon: ($ENV.ICON_ACTIVE   // "") }
+                elif ($urgent | index($i)) then { class: "urgent",  icon: ($ENV.ICON_URGENT   // "") }
                 elif ($nums | index($i))  then { class: "occupied",  icon: ($ENV.ICON_OCCUPIED // "") }
                 else                           { class: "empty",     icon: ($ENV.ICON_EMPTY    // "") }
                 end)

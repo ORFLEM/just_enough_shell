@@ -12,7 +12,14 @@ case "$op" in
     configure)
         shift 2
         root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
-        cmake -S "$root" -B "$builddir" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr "$@"
+        args=()
+        if [[ -n ${JES_PACKAGE_VERSION:-} ]]; then
+            args+=("-DJES_RELEASE_VERSION=$JES_PACKAGE_VERSION")
+        fi
+        if [[ ${JES_BUNDLED_VW:-0} == 1 ]]; then
+            args+=(-DJES_BUNDLE_VW_SHADERC=ON)
+        fi
+        cmake -S "$root" -B "$builddir" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr "${args[@]}" "$@"
         ;;
     build)
         [[ $# == 2 ]] || exit 2

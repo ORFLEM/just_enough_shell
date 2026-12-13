@@ -39,7 +39,21 @@ target_link_libraries(jes_lib PUBLIC
     nlohmann_json::nlohmann_json
 )
 
-target_compile_definitions(jes_lib PRIVATE JES_SHADERC_PATH="$<TARGET_FILE:vw::shaderc>")
+if(JES_BUNDLE_VW_SHADERC)
+    get_target_property(vw_includes vw::vw INTERFACE_INCLUDE_DIRECTORIES)
+    find_file(JES_VW_SHADER_HEADER NAMES vw/shader.glsl HINTS ${vw_includes} NO_DEFAULT_PATH REQUIRED)
+    file(RELATIVE_PATH JES_PRIVATE_ASSETS "${CMAKE_INSTALL_FULL_BINDIR}"
+        "${CMAKE_INSTALL_FULL_DATADIR}/my-widget")
+    target_compile_definitions(jes_lib PRIVATE JES_PRIVATE_ASSETS="${JES_PRIVATE_ASSETS}")
+    install(PROGRAMS "$<TARGET_FILE:vw::shaderc>" DESTINATION "${JES_ASSET_DIR}/tools")
+    install(FILES "${JES_VW_SHADER_HEADER}" DESTINATION "${JES_ASSET_DIR}/shader-include/vw")
+    get_filename_component(vw_prefix "${JES_VW_SHADER_HEADER}/../../.." ABSOLUTE)
+    install(FILES "${vw_prefix}/share/licenses/jes-shell/vw"
+        "${vw_prefix}/share/licenses/jes-shell/zwwm"
+        "${vw_prefix}/share/licenses/jes-shell/quickjs" DESTINATION "${JES_LICENSE_DIR}/sdk")
+else()
+    target_compile_definitions(jes_lib PRIVATE JES_SHADERC_PATH="$<TARGET_FILE:vw::shaderc>")
+endif()
 find_program(JES_GLSLC_EXECUTABLE NAMES glslc HINTS ENV VW_GLSLC)
 if(JES_GLSLC_EXECUTABLE)
     target_compile_definitions(jes_lib PRIVATE JES_GLSLC_PATH="${JES_GLSLC_EXECUTABLE}")
@@ -207,7 +221,20 @@ install(TARGETS jes-daemon jes-ipc jes-theme-index
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
 
-install(PROGRAMS jes-cli DESTINATION "${CMAKE_INSTALL_BINDIR}")
+set(JES_RELEASE_VERSION "" CACHE STRING "Version label for a tagged JES installation")
+if(JES_RELEASE_VERSION)
+    if(NOT JES_RELEASE_VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
+        message(FATAL_ERROR "Invalid JES_RELEASE_VERSION: ${JES_RELEASE_VERSION}")
+    endif()
+    # Keep the source CLI runnable; stamp only the staged copy for release builds.
+    file(READ jes-cli jes_cli)
+    string(REGEX REPLACE "echo \"v[0-9]+[.][0-9]+[.][0-9]+\"" "echo \"v${JES_RELEASE_VERSION}\""
+        jes_cli "${jes_cli}")
+    file(WRITE "${PROJECT_BINARY_DIR}/jes-cli" "${jes_cli}")
+    install(PROGRAMS "${PROJECT_BINARY_DIR}/jes-cli" DESTINATION "${CMAKE_INSTALL_BINDIR}")
+else()
+    install(PROGRAMS jes-cli DESTINATION "${CMAKE_INSTALL_BINDIR}")
+endif()
 foreach(config config.toml wallpaper.toml)
     configure_file("config-defaults/${config}" "${JES_BUILD_ASSETS}/config-defaults/${config}" COPYONLY)
     install(FILES "config-defaults/${config}" DESTINATION "${JES_ASSET_DIR}/config-defaults")
@@ -250,7 +277,7 @@ function(jes_add_go_helper target command)
             "GOWORK=off" "GOFLAGS=" "GOCACHE=${CMAKE_CURRENT_BINARY_DIR}/go-cache"
             "GOMODCACHE=${CMAKE_CURRENT_BINARY_DIR}/go-module-cache"
             "${JES_GO_EXECUTABLE}" build -p=2 -mod=vendor -trimpath -buildvcs=false
-            -ldflags=-buildid= -o "${out}" "./cmd/${command}"
+            "-ldflags=-B gobuildid" -o "${out}" "./cmd/${command}"
         WORKING_DIRECTORY "${JES_GO_SOURCE}"
         DEPENDS "${JES_GO_SOURCE}/go.mod" "${JES_GO_SOURCE}/go.sum" ${JES_GO_INPUTS}
         VERBATIM)

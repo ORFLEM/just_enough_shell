@@ -11,6 +11,8 @@
 
 namespace JES {
 
+inline constexpr int max_workspace_slots = 15;
+
 struct BarData {
     nlohmann::json workspacesData;
     std::string activeWindow, kbLayout, user_avatar, username;

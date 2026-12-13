@@ -133,7 +133,8 @@ vw::Widget Rectangle(vw::Ui& ui, const RectangleProps& props,
         .color  = color,
         .place  = final_place,
         .input  = {.on_drag_start = props.on_drag_start, .on_drag = props.on_drag, .on_drag_end = props.on_drag_end,
-                   .on_scroll = props.on_scroll, .on_scroll_x = props.on_scroll_x, .on_hover = props.on_hover}
+                   .on_scroll = props.on_scroll, .on_scroll_x = props.on_scroll_x,
+                   .on_hover = props.on_hover, .hover_key = props.hover_key}
     });
 
     const float px = final_place.x.value_or(0.0f);

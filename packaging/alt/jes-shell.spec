@@ -8,10 +8,13 @@ Url: https://github.com/ORFLEM/just_enough_shell
 Source0: %name-%version.tar.xz
 ExclusiveArch: x86_64
 
-BuildRequires: cmake gcc-c++ golang ninja-build pkg-config
-BuildRequires: /usr/bin/glslc nlohmann-json-devel libtomlplusplus-devel fontconfig-devel vw-devel
+BuildRequires: cmake gcc-c++ golang ninja-build pkg-config binutils
+BuildRequires: /usr/bin/glslc nlohmann-json-devel libtomlplusplus-devel fontconfig-devel
+%if ! 0%{?jes_bundled_vw}
+BuildRequires: vw-devel
+%endif
 
-Requires: bash cava dbus ffmpeg /usr/bin/glslc jq pulseaudio-utils python3 unzip wl-clipboard zip
+Requires: bash cava dbus ffmpeg /usr/bin/glslc jq mesa-vulkan-drivers pulseaudio-utils python3 unzip wl-clipboard zip
 
 %description
 Just Enough Shell for Wayland, rendered by VW/Facet.
@@ -25,6 +28,7 @@ packaging/common/build-vw.sh build build
 
 %install
 packaging/common/build-vw.sh install build "%buildroot"
-packaging/common/rpm-manifest.sh "%buildroot" > jes-files
+packaging/alt/relocate-elf.sh "%buildroot" "%{_libexecdir}"
+JES_RPM_LEGACY_LICENSE=1 packaging/common/rpm-manifest.sh "%buildroot" > jes-files
 
 %files -f jes-files

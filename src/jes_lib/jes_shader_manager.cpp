@@ -25,8 +25,17 @@ void write(const fs::path& p,const std::string& s) { std::ofstream f(p,std::ios:
 std::string hash(const std::string& s) { uint64_t h=14695981039346656037ULL; for(unsigned char c:s) {h^=c;h*=1099511628211ULL;} std::ostringstream o;o<<std::hex<<h;return o.str(); }
 std::string fingerprint(const fs::path& p) { try {return hash(read(p));} catch(...) {return "missing";} }
 fs::path cache_dir() { const char* x=std::getenv("XDG_CACHE_HOME"); if(x && fs::path(x).is_absolute()) return fs::path(x)/"JES/shaders"; const char* h=std::getenv("HOME"); if(!h) throw std::runtime_error("HOME unavailable"); return fs::path(h)/".cache/JES/shaders"; }
+#ifdef JES_PRIVATE_ASSETS
+fs::path private_assets() {
+    std::error_code ec;
+    auto bin = fs::read_symlink("/proc/self/exe", ec);
+    return ec ? fs::path{} : bin.parent_path() / JES_PRIVATE_ASSETS;
+}
+#endif
 std::string compiler() { if(const char* p=std::getenv("JES_SHADERC")) if(*p) return p;
-#ifdef JES_SHADERC_PATH
+#ifdef JES_PRIVATE_ASSETS
+ return (private_assets() / "tools/vw-shaderc").string();
+#elif defined(JES_SHADERC_PATH)
  return JES_SHADERC_PATH;
 #else
  return "vw-shaderc";
@@ -43,6 +52,9 @@ std::string glslc() {
 void compile(const fs::path& src, const fs::path& out, const fs::path& dep, const fs::path& include) {
     std::vector<std::string> args{compiler(), "--glslc", glslc(), "-I", include.string(),
         "--depfile", dep.string(), src.string(), "-o", out.string()};
+#ifdef JES_PRIVATE_ASSETS
+    args.insert(args.begin() + 5, {"-I", (private_assets() / "shader-include").string()});
+#endif
     std::vector<char*> argv;
     for (auto& arg : args) argv.push_back(arg.data());
     argv.push_back(nullptr);

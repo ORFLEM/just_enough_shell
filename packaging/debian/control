@@ -11,7 +11,7 @@ Homepage: https://github.com/ORFLEM/just_enough_shell
 Package: jes-shell
 Architecture: amd64
 Depends: ${shlibs:Depends}, ${misc:Depends}, bash, cava, dbus, ffmpeg, glslc,
- jq, pulseaudio-utils, python3, unzip, wl-clipboard, zip
+ jq, mesa-vulkan-drivers, pulseaudio-utils, python3, unzip, wl-clipboard, zip
 Recommends: bluez, brightnessctl, ddcutil, grim, network-manager
 Description: Just Enough Shell for Wayland using native VW/Facet
  A desktop shell for wlroots-style and other compatible Wayland compositors.

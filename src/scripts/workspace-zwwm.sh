@@ -4,10 +4,8 @@
 # (1..9), а не битовая маска (см. CompositorServer::tags() -> output->active_tag).
 # wsN = "active", если тег N смотрит хотя бы на один выход.
 #
-# Вместо `zwwmctl listen` (полный снапшот на каждое событие window, которое
-# летит на каждый commit любого клиента -> флод и зависание пайпа) слушаем
-# тонкие сигналы `zwwmctl events` и пересобираем вывод из `states -j`
-# с троттлингом, дедупом и flush по таймауту.
+# Subscribe to small notifications and fetch tag/window state at most
+# once per throttle interval (not a full state dump for every event).
 set -u
 
 if ! command -v zwwmctl &>/dev/null || ! command -v jq &>/dev/null; then
@@ -22,21 +20,26 @@ PREV=""
 
 JQ_FILTER='
   ([.tags[]?.active] | unique) as $viewed
-  | reduce range(1; 10) as $i ({};
+  | ($windows | [.windows[]?.tag] | unique) as $occupied
+  | reduce range(1; 16) as $i ({};
       . + {("ws" + ($i | tostring)): {
-          class: (if ($viewed | index($i)) then "active" else "empty" end),
+          class: (if $i > 9 then "invisible"
+                  elif ($viewed | index($i)) then "active"
+                  elif ($occupied | index($i)) then "occupied"
+                  else "empty" end),
           icon: "" }})
 '
 
 emit() {
-    local out now
+    local out now windows
     now=$(date +%s%3N)
     if (( now - LAST_EMIT < THROTTLE_MS )); then
         PENDING=1
         return
     fi
     LAST_EMIT=$now
-    if ! out=$(zwwmctl states -j 2>/dev/null | jq -c "$JQ_FILTER" 2>/dev/null); then
+    windows=$(zwwmctl windows -j 2>/dev/null) || windows='{}'
+    if ! out=$(zwwmctl tags -j 2>/dev/null | jq -c --argjson windows "$windows" "$JQ_FILTER" 2>/dev/null); then
         PENDING=1
         return
     fi
@@ -61,7 +64,7 @@ stream_tags() {
                     break
                 fi
             fi
-        done < <(stdbuf -oL zwwmctl events tag output -j 2>/dev/null)
+        done < <(stdbuf -oL zwwmctl events tag output window -j 2>/dev/null)
         sleep 1
     done
 }

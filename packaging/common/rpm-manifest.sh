@@ -12,7 +12,7 @@ while IFS= read -r -d '' file; do
     esac
     if [[ -d "$file" && ! -L "$file" ]]; then
         printf '%%dir "/%s"\n' "$file"
-    elif [[ "$file" == usr/share/licenses/* ]]; then
+    elif [[ "${JES_RPM_LEGACY_LICENSE:-0}" != 1 && "$file" == usr/share/licenses/* ]]; then
         printf '%%license "/%s"\n' "$file"
     else
         printf '"/%s"\n' "$file"

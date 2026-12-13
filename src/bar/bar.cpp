@@ -55,7 +55,7 @@ std::string detect_wm() {
 }
 
 void change_workspace(const std::string& wm, int id) {
-    if (id < 1 || id > 10) return;
+    if (id < 1 || id > max_workspace_slots || (wm == "zwwm" && id > 9)) return;
     const auto suffix = std::to_string(id);
     if (wm == "hyprland") vw::spawn({"hyprctl", "dispatch", "workspace", suffix});
     if (wm == "sway") vw::spawn({"swaymsg", "workspace", "number", suffix});
@@ -91,9 +91,11 @@ Json read_json(const std::filesystem::path& path) {
 }
 
 void BarRuntime::change_workspace(int id) {
-    if (id < 1 || id > 10) return;
+    if (id < 1 || id > max_workspace_slots) return;
     if (workspace_action.empty()) {
-        if (!external_profile) JES::change_workspace(wm, id);
+        if (!external_profile)
+            if (const auto* profile = find_wm_profile(wm))
+                JES::change_workspace(profile->name, id);
         return;
     }
     auto args = workspace_action;

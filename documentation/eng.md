@@ -85,6 +85,7 @@ File: `~/.config/JES/config.toml` ([settings]).
 - `mainRad / barHeight / barOnTop` — `10 / 30 / true`: radius, panel height and position.
 - `minibar / minibar-size` — `false / 1920`: centered compact bar and its width in logical pixels (limited by the screen and its margins).
 - `bar-position`: screen edge (`top`, `bottom`, `left`, `right`). If unset, falls back to `barOnTop`. For a vertical bar, `barHeight` sets thickness and `minibar-size` the vertical length.
+- `autoWS / showWS / maxWS` — `false / 5 / 10`: manually show `showWS` slots (1 to `maxWS`), or show occupied workspaces, the active one and one empty slot if there is room. More slide out on hover. `maxWS` (1–15) limits slots, but the active workspace stays visible beyond it. Nonexistent Niri slots and ZWWM tags above 9 are hidden. If space runs out, the expanded strip overlays its neighbors without moving them. In a tight bar the clock drops seconds.
 - `fontSize / fontFamily / iconFamily` — `17 / Mononoki Nerd Font Propo / fontFamily`: text and icons.
 - `wtw / spacing / margins` — `6 / 3 / 3`: widget separation, block gaps and nested insets.
 - `animation / disableCorners / doNotDisturb` — `1.0 / false / false`: animation speed, screen corners and quiet mode.
@@ -94,7 +95,31 @@ File: `~/.config/JES/config.toml` ([settings]).
 - `disableCava / cava_type` — `false / stereospec`: equalizer; widespect is the alternative.
 - `user_matugen` — `false`: separate Matugen run for apps.
 
+
 Set `image_dirs` and `video_dirs` under `[dirs]` in `wallpaper.toml`. `[state].theme_engine` defaults to `matugen`; choose `spectralium` for the native engine. `templates.toml` configures [external templates](./spectralium_eng.md#templates). `jes-cli start-daemon` and `jes-cli initConf` create missing configs. Use `jes-cli editConf wallpaper` to edit wallpaper folders, or `jes-cli editConf` for general settings. The command uses `$VISUAL` / `$EDITOR`, or an available editor.
+
+## CoreAura
+
+CoreAura draws mouse-transparent indicators along each screen's edges. System indicators adapt to the wallpaper edges when palette data is available.
+
+- **Power:** a flash and corner mark on full charge, side marks for poor battery health or capacity below 60% of design, and a bottom stripe only when power-profiles-daemon reports the active `power-saver` profile, not `balanced` or a firmware hint. The optional outline appears **above** 25% while the battery is not full.
+- **Notifications:** a brief mark on the right, aligned with the notification card. Off by default; Do Not Disturb suppresses it.
+- **External backend:** side bars for CPU/GPU overload, three flashes for a kernel error, two when a service enters the `failed` state. These events require the separately installed CoreAura backend; power and notification indicators do not.
+- **Custom marks:** a JSON file can place marks on edges and corners. Built-in effects take priority.
+
+In `~/.config/JES/config.toml`:
+
+```toml
+[CoreAura]
+enabled = true
+enableNotifGlif = false
+red_over_25 = false
+plugin_file = ""  # absolute path or ~/…; empty disables custom marks
+```
+
+Example `plugin_file`: `{"glyphs":[{"zone":"top-left","length":44,"thickness":4,"color":"accent","layer":"overlay"}]}`. Zones: `top-left`, `top`, `top-right`, `right`, `bottom-right`, `bottom`, `bottom-left`, `left`. Set `output` to a monitor name for the whole file or an individual mark. Length is 8–96 and thickness 2–12 logical pixels. Layers: `top` and `overlay`. Colors: `accent`, `accent2`, `font`, `base05`, `base09`, `base10`, `base12`, `base15`. Up to 16 marks in a regular file of up to 4 KiB; symlinks are not accepted.
+
+Use `jes-cli testCoreAura` to try the flash. `jes-cli coreaura-start`, `coreaura-stop` and `coreaura-status` control the separate backend.
 
 ## -- What *JES* looks like --:
 

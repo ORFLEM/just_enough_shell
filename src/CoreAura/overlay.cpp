@@ -1,4 +1,5 @@
 #include "CoreAura/overlay.hpp"
+#include <vw/upower.hpp>
 #include "jes_theme.hpp"
 #include "utils/utils.hpp"
 
@@ -186,8 +187,9 @@ void CoreAuraOverlay::power_loop(std::stop_token stop) {
             if(actual && design) next.bad |= (static_cast<long double>(actual)/design)<.60L;
             break;
         }
-        const auto profile=read_line("/sys/firmware/acpi/platform_profile");
-        next.saver=profile=="low-power" || profile=="power-saver";
+        // A firmware low-power hint can be active even while the desktop selected
+        // Balanced. Only the user's authoritative power profile lights the mark.
+        next.saver=vw::upower::profile()=="power-saver";
         std::string plugin_path;
         {
             std::lock_guard lock(mutex_);

@@ -6,146 +6,192 @@ view BaseBar(state, actions) {
     let keyboardIcon = "󰌏"
     let keyboardWidth = S.textWidth(keyboardIcon, true) + S.textWidth(state.bar.kbLayout, false) + 2 + S.mar(2.0) + 8
     let avatar_size = inner_h > S.mar(2.0) ? inner_h - S.mar(2.0) : 1
+    let gap = S.spacing()
 
     S.Rectangle(id: bar, color: "bg1", type: 1, width: screen.width - S.wtw() * 2, height: bar_h, depth: 0, place: { x: S.wtw(), y: S.barOnTop() ? S.wtw() : 0 }) {
+        let clock_icon = state.show_date ? "" : "󱑎"
+        let weather_width = S.textWidth(state.vars.get_wthr_icon(), false) +
+                            S.textWidth(state.vars.get_wthr_str(), false) + gap + S.mar(2.0) + 6
+        let full_clock = state.show_date ? state.current_date : state.current_time
+        let clock_padding = S.textWidth(clock_icon, false) + 2 * gap + 12
+        let full_clock_width = clock_padding + S.textWidth(full_clock, false)
+        let full_lane = (bar.width - weather_width - full_clock_width - gap) / 2
+        let launch_width = avatar_size + S.textWidth(state.bar.username, false) + gap + S.mar(2.0)
+        let wall_width = S.textWidth("󰸉", false) + S.mar(2.0) + 6
+        let ws_x = S.mar(1.0) + launch_width + wall_width + 2 * gap
+        let ws_size = if (inner_h > 4) then inner_h - 4 else 1
+        let full_left_need = ws_x + gap + (state.bar.wm_type == "coordinates" ? 64 :
+                             state.preferred_workspace_extent(ws_size) + 4)
+        let volume_width = S.textWidth(state.vars.get_vol_icon(), false) +
+                           S.textWidth(state.vars.get_vol_str(), false) + 4 + S.mar(2.0) + 6
+        let power_width = S.textWidth(state.vars.get_bat_str(screen.width >= 2560), false) + S.mar(2.0) + 6
+        let full_right_need = volume_width + keyboardWidth + power_width + S.mar(1.0) + 4 * gap + 18
+        let short_time = !state.show_date && (full_lane < full_left_need || full_lane < full_right_need)
+        let clock_text = short_time ? state.short_clock() : full_clock
+        let clock_width = clock_padding + S.textWidth(clock_text, false)
+        let center_start = (bar.width - weather_width - clock_width - gap) / 2
+        let left_room = center_start - ws_x - gap
+        let strip = state.horizontal_workspaces(ws_size, left_room - 4, bar.width - S.mar(1.0) - ws_x - 4)
+        let right_room = center_start - S.mar(1.0) - gap
+        let for_media = right_room - volume_width - keyboardWidth - power_width - 3 * gap
+        let artwork_text = S.textWidth(state.vars.get_plr_status(), false) + S.textWidth("  ", false)
+        let track_width = state.vars.get_plr_needs_marquee(screen.width >= 2560) ?
+                          (screen.width >= 2560 ? 380 : 220) : S.textWidth(state.vars.get_plr_title(), false)
+        let natural_player = artwork_text + 12 + (state.nano_player ? state.nano_player_size :
+                             S.textWidth(state.vars.get_plr_artist_short(), false) +
+                             S.textWidth("       ", false) + track_width)
+        let player_width = natural_player < for_media * 0.79 ? natural_player : for_media * 0.79
+
         // ── ЛЕВАЯ ГРУППА ─────────────────────────────────
         S.Row(place: { x: S.mar(1.0), y: S.mar(1.0) }) {
-            S.Button(id: btn_launch, width: bt_row.width + S.mar(2.0), height: inner_h, depth: 1, on_click: () => actions.toggle_launcher()) {
-                S.Row(id: bt_row) {
+            S.Button(id: btn_launch, width: launch_width, height: inner_h, depth: 1, on_click: () => actions.toggle_launcher()) {
+                S.Row(id: bt_row, height: inner_h) {
                     S.Image(path: state.bar.user_avatar, width: avatar_size, height: avatar_size, depth: 2)
                     S.Text(text: state.bar.username, role: "body", color: "accent",)
                 }
             }
-            S.Button(id: btn_wall, width: wallText.width + S.mar(2.0) + 6, height: inner_h, depth: 1, on_click: () => actions.wall_toggle()) {
-                S.Text(id: wallText, text: "󰸉", role: "body")
-            }
-            if (state.bar.wm_type == "coordinates") {
-                S.Rectangle(color: "bg2", type: 2, width: camText.width + S.mar(2) + 6, height: inner_h) {
-                    S.Text(id: camText, text: state.bar.get_camera_str(), role: "body", color: "font", place: { x: S.mar(1.0) + 3, y: S.mar(1.0) })
+            S.Button(id: btn_wall, width: wall_width, height: inner_h, depth: 1, on_click: () => actions.wall_toggle()) {
+                S.Row(height: inner_h, place: { x: S.mar(1.0) + 3, y: 0 }) {
+                    S.Text(id: wallText, text: "󰸉", role: "body")
                 }
             }
-            if (state.bar.wm_type == "workspaces") {
-                let size = if (inner_h > 4) then inner_h - 4 else 1
-                S.Rectangle(color: "bg2", type: 2, width: workspaces.width + 4, height: inner_h, on_hover: (inside) => actions.set_workspace_hover(inside)) {
-                    S.Clip(width: workspaces.width, height: size, depth: 1.2, place: { x: 2, y: 2 }) {
-                        S.Row(id: workspaces, spacing: 2) {
-                            for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] key "ws_" + i {
-                                let cls = state.bar.get_ws_class(i)
-                                if ((i <= 5 || state.workspace_hover || cls == "active") && cls != "invisible") {
-                                    let tile_w = if (cls == "active") then size * 2 else size
-                                    S.Button(id: "ws_" + i, variant: "workspace", color: state.bar.workspace_color(i), width: tile_w, height: size, radius: 0, depth: 1, on_click: () => actions.change_workspace(i)) {
-                                        S.Text(text: state.bar.get_ws_icon(i), role: "body", color: state.bar.workspace_text_color(i), width: tile_w, max_lines: 1, align: "center", place: { x: 0, y: 0 })
+            if (state.bar.wm_type == "coordinates" && left_room >= 38) {
+                S.Rectangle(id: cam_panel, color: "bg2", type: 2, width: camText.width + S.mar(2) + 6, height: inner_h, center_children: true) {
+                    S.Text(id: camText, text: state.bar.get_camera_str(), role: "body", color: "font", max_width: left_room - S.mar(2.0) - 6, max_lines: 1, ellipsize: "end")
+                }
+            }
+            if (strip.base_extent > 0) {
+                // Space reservation only: the tiles are painted above the bar last.
+                S.Rectangle(color: "transparent", type: 0, width: strip.base_extent + 4, height: inner_h)
+            }
+            let camera_width = S.textWidth(state.bar.get_camera_str(), false) + S.mar(2.0) + 6
+            let camera_taken = camera_width < left_room ? camera_width : left_room
+            let used = state.bar.wm_type == "coordinates" ? camera_taken + gap : strip.base_extent > 0 ? strip.base_extent + 4 + gap : 0
+            let title_room = left_room - used
+            if (state.bar.get_active_window_str() != "" && title_room >= 38) {
+                S.Rectangle(color: "bg2", type: 2, width: awText.width + S.mar(2.0) + 6, height: inner_h, center_children: true) {
+                    S.Text(id: awText, text: state.bar.get_active_window_str(), role: "body", max_width: title_room - S.mar(2.0) - 6, max_lines: 1, ellipsize: "end")
+                }
+            }
+        }
+
+        // ── ЦЕНТР ─────────────────────────────────────────
+        S.Row(spacing: gap, place: { x: center_start, y: S.mar(1.0) }) {
+            S.Button(id: btn_weather, width: weather_width, height: inner_h, depth: 1, on_click: () => actions.show_panel("weather")) {
+                S.Row(id: wthrRow, height: inner_h) {
+                    S.Text(text: state.vars.get_wthr_icon(), role: "body", color: "accent")
+                    S.Text(text: state.vars.get_wthr_str(), role: "body",)
+                }
+            }
+            S.Button(id: btn_clock, width: clock_width, height: inner_h, depth: 1, on_click: () => actions.toggle_clock(), on_right_click: () => actions.show_panel("calendar")) {
+                S.Row(id: clockRow, height: inner_h, spacing: gap * 2) {
+                    S.Text(text: state.show_date ? "" : "󱑎", role: "body", color: "accent")
+                    S.Text(text: clock_text, role: "body")
+                }
+            }
+        }
+
+        // Keep the original media strip, but Cava may only use the
+        // remaining space outside the centered weather/clock group.
+        S.Row(right_edge: bar.width - S.mar(1.0), spacing: gap, place: { y: S.mar(1.0) }) {
+            let room = player_width > 18 ? for_media - player_width : for_media + gap
+            let cava = state.horizontal_cava(room, inner_h - 4)
+            if (cava.width > 0) {
+                S.Rectangle(color: "bg2", type: 2, width: cava.width + 4, height: inner_h) {
+                    S.Clip(width: cava.width, height: inner_h - 4, depth: 1.2, place: { x: 2, y: 2 }) {
+                        S.Row(spacing: 2, height: inner_h - 4, align: "end") {
+                            for band in cava.bands {
+                                S.Rectangle(color: "font", type: 1, width: cava.band_width, height: band, radius: 0)
+                            }
+                        }
+                    }
+                }
+            }
+
+            S.Row(spacing: gap, height: inner_h) {
+                if (player_width > 18) {
+                    // Плеер
+                    S.Rectangle(color: "transparent", width: player_width, height: inner_h) {
+                        S.Image(path: state.vars.get_plr_art(), width: player_width, height: inner_h, fit: "cover", depth: 1)
+                        S.Rectangle(color: "bg2", type: 2, width: player_width - 4, height: inner_h - 4, depth: 1.2)
+
+                        S.Button(
+                            id: btn_player,
+                            variant: S.lightMode() ? "bar-media-hover" : "transparent",
+                            width: player_width,
+                            height: inner_h,
+                            depth: 1,
+                            on_click: () => actions.run_script("music play-pause"),
+                            on_right_click: () => actions.toggle_player(),
+                            on_scroll: (event) => actions.scroll_player(event.delta)
+                        ) {
+                            S.Row(id: plrRow, spacing: 0, height: inner_h) {
+                                S.Text(text: state.vars.get_plr_status(), role: "body", color: "accent")
+                                S.Text(text: "  ", role: "body")
+                                if (state.nano_player) {
+                                    S.MarqueeText(
+                                        mid: "plrMarqueeNano",
+                                        text: state.vars.get_plr_artist() + "       " + state.vars.get_plr_title(),
+                                        width: state.nano_player_size,
+                                        role: "body",
+                                        depth: 1
+                                    )
+                                } else {
+                                    S.Text(text: state.vars.get_plr_artist_short(), role: "body")
+                                    S.Text(text: "       ", role: "body")
+                                    if (state.vars.get_plr_needs_marquee(screen.width >= 2560)) {
+                                        S.MarqueeText(
+                                            mid: "plrMarquee",
+                                            text: state.vars.get_plr_title(),
+                                            width: screen.width >= 2560 ? 380 : 220,
+                                            role: "body",
+                                            depth: 1
+                                        )
+                                    } else {
+                                        S.Text(id: plrText, text: state.vars.get_plr_title(), role: "body")
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
-            if (state.bar.get_active_window_str() != "") {
-                S.Rectangle(color: "bg2", type: 2, width: awText.width + S.mar(2.0) + 6, height: inner_h) {
-                    S.Text(id: awText, text: state.bar.get_active_window_str(), role: "body", place: { x: S.mar(1.0) + 3, y: S.mar(1.0) })
+
+                S.Button(id: btn_vol, width: volume_width, height: inner_h, depth: 1, on_click: () => actions.show_panel("audio"), on_scroll: (event) => actions.scroll_volume(event.delta)) {
+                    S.Row(id: volRow, spacing: 4, height: inner_h, place: { x: S.mar(1.0) + 3, y: 0 }) {
+                        S.Text(text: state.vars.get_vol_icon(), role: "body", color: "accent")
+                        S.Text(text: state.vars.get_vol_str(), role: "body")
+                    }
+                }
+
+                S.Rectangle(color: "bg2", type: 2, width: keyboardWidth, height: inner_h, depth: 1, place: { x: 0, y: 0 }, center_children: true) {
+                    S.Row(spacing: 2) {
+                        S.Text(text: keyboardIcon, role: "body", color: "accent", icon_font: true)
+                        S.Text(text: state.bar.kbLayout, role: "body")
+                    }
+                }
+
+                S.Button(id: "btn_power", width: power_width, height: inner_h, depth: 1, on_click: () => actions.show_panel("power"), on_right_click: () => actions.show_panel("plugin")) {
+                    S.Row(height: inner_h, place: { x: S.mar(1.0) + 3, y: 0 }) {
+                        S.Text(id: batText, text: state.vars.get_bat_str(screen.width >= 2560), role: "body")
+                    }
                 }
             }
         }
-
-        // ── ЦЕНТР ─────────────────────────────────────────
-        S.Row(spacing: 3, place: { x: (bar.width - btn_weather.width - btn_clock.width - S.spacing()) / 2, y: S.mar(1.0) }) {
-            S.Button(id: btn_weather, width: wthrRow.width + S.mar(2.0) + 6, height: inner_h, depth: 1, on_click: () => actions.show_panel("weather")) {
-                S.Row(id: wthrRow) {
-                    S.Text(text: state.vars.get_wthr_icon(), role: "body", color: "accent")
-                    S.Text(text: state.vars.get_wthr_str(), role: "body",)
-                }
-            }
-            S.Button(id: btn_clock, width: clockRow.width + 12, height: inner_h, depth: 1, on_click: () => actions.toggle_clock(), on_right_click: () => actions.show_panel("calendar")) {
-                S.Row(id: clockRow, spacing: S.spacing() * 2) {
-                    S.Text(text: state.show_date ? "" : "󱑎", role: "body", color: "accent")
-                    S.Text(text: state.show_date ? state.current_date : state.current_time, role: "body")
-                }
-            }
-        }
-
-        // ── ПРАВАЯ ГРУППА ─────────────────────────────────
-        S.Row(right_edge: bar.width - S.mar(1.0), place: { y: S.mar(1.0) }) {
-            
-            if (state.show_cava) {
-                S.Rectangle(color: "bg2", type: 2, width: cavaRow.width + 4, height: inner_h) {
-                    S.Clip(width: cavaRow.width, height: inner_h - 4, depth: 1.2, place : { x: 2, y: 2 } ){
-                        S.Row(id: cavaRow, spacing: 2, height: inner_h - 4, align: "end") {
-                            for bar in state.bar.cava_bars {
-                                S.Rectangle(color: "font", type: 1, width: 10, height: bar > 0 ? bar : 1, radius: 0)
+        // Expansion covers blocks only after crossing the available lane.
+        if (strip.extent > 0) {
+            S.Rectangle(id: workspace_strip, color: "bg2", type: 2, opacity: 1, width: strip.extent + 4, height: inner_h,
+                        place: { x: ws_x, y: S.mar(1.0) }, hover_key: "jes.hbar.workspaces", on_hover: (inside) => actions.set_workspace_hover(inside)) {
+                S.Clip(width: strip.extent, height: ws_size, depth: 1.2, place: { x: 2, y: 2 }) {
+                    for tile in strip.tiles key "ws_" + tile.id {
+                        if (tile.offset < strip.extent) {
+                            let tile_w = tile.extent < strip.extent - tile.offset ? tile.extent : strip.extent - tile.offset
+                            S.Button(id: "ws_" + tile.id, variant: "workspace", color: state.bar.workspace_color(tile.id), width: tile_w, height: ws_size,
+                                     radius: 0, depth: 1, place: { x: tile.offset, y: 0 }, on_click: () => actions.change_workspace(tile.id)) {
+                                S.Text(text: state.bar.get_ws_icon(tile.id), role: "body", color: state.bar.workspace_text_color(tile.id), width: tile_w, max_lines: 1, align: "center", place: { x: 0, y: 0 })
                             }
                         }
                     }
                 }
-            }
-
-            // Плеер
-            S.Rectangle(color: "transparent", width: plrRow.width + 12, height: inner_h) {
-                S.Image(path: state.vars.get_plr_art(), width: plrRow.width + 12, height: inner_h, fit: "cover", depth: 1)
-                S.Rectangle(color: "bg2", type: 2, width: plrRow.width + 8, height: inner_h - 4, depth: 1.2)
-            
-                S.Button(
-                    id: btn_player,
-                    variant: S.lightMode() ? "bar-media-hover" : "transparent",
-                    width: plrRow.width + 12,
-                    height: inner_h,
-                    depth: 1,
-                    on_click: () => actions.run_script("music play-pause"),
-                    on_right_click: () => actions.toggle_player(),
-                    on_scroll: (event) => actions.scroll_player(event.delta)
-                ) {
-                    S.Row(id: plrRow, spacing: 0) {
-                        S.Text(text: state.vars.get_plr_status(), role: "body", color: "accent")
-                        S.Text(text: "  ", role: "body")
-                        if (state.nano_player) {
-                            S.MarqueeText(
-                                mid: "plrMarqueeNano",
-                                text: state.vars.get_plr_artist() + "       " + state.vars.get_plr_title(),
-                                width: state.nano_player_size,
-                                role: "body",
-                                depth: 1
-                            )
-                        } else {
-                            S.Text(text: state.vars.get_plr_artist_short(), role: "body")
-                            S.Text(text: "       ", role: "body")
-                            if (state.vars.get_plr_needs_marquee(screen.width >= 2560)) {
-                                S.MarqueeText(
-                                    mid: "plrMarquee",
-                                    text: state.vars.get_plr_title(),
-                                    width: screen.width >= 2560 ? 380 : 220,
-                                    role: "body",
-                                    depth: 1
-                                )
-                            } else {
-                                S.Text(id: plrText, text: state.vars.get_plr_title(), role: "body")
-                            }
-                        }
-                    }
-                }
-            }
-            
-            S.Button(id: "btn_vol", width: volRow.width + S.mar(2.0) + 6, height: inner_h, depth: 1, on_click: () => actions.show_panel("audio"), on_scroll: (event) => actions.scroll_volume(event.delta)) {
-                S.Row(id: volRow, spacing: 4, place: { x: S.mar(1.0) + 3, y: S.mar(1.0) }) {
-                    S.Text(text: state.vars.get_vol_icon(), role: "body", color: "accent")
-                    S.Text(text: state.vars.get_vol_str(), role: "body")
-                }
-            }
-
-            S.Rectangle(color: "bg2", type: 2, width: keyboardWidth, height: inner_h, depth: 1, place: { x: 0, y: 0 }, center_children: true) {
-                S.Row(spacing: 2) { 
-                    S.Text(text: keyboardIcon, role: "body", color: "accent", icon_font: true)
-                    S.Text(text: state.bar.kbLayout, role: "body")
-                }
-            }
-
-            S.Button(id: "btn_power", width: batText.width + S.mar(2.0) + 6, height: inner_h, depth: 1, on_click: () => actions.show_panel("power"), on_right_click: () => actions.show_panel("plugin")) {
-                S.Text(
-                    id: batText,
-                    text: state.vars.get_bat_str(screen.width >= 2560),
-                    role: "body",
-                    place: { x: S.mar(1.0) + 3, y: S.mar(1.0) }
-                )
             }
         }
     }

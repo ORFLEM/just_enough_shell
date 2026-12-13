@@ -3,6 +3,7 @@
 #include "bar/adaptive_bar_layout.hpp"
 #include "bar/hbar.facet.hpp"
 #include "bar/bar.hpp"
+#include "bar/workspace_strip.hpp"
 #include "bar/popups/center_plugins.hpp"
 #include "jes_lib/jes_components.hpp"
 #include "vars.hpp"
@@ -172,14 +173,13 @@ inline std::array<std::string,5> camera_text(const BarData& b) {
 }
 
 inline vw::Widget workspace_tile(vw::Ui& ui,const BarData& bar,int workspace,
-                                 float x,float y,float size,std::string id,
+                                 float x,float y,float size,float extent,std::string id,
                                  std::function<void()> click,bool vertical=false) {
     namespace S=JES::spectralium;
     const auto ink=bar.workspace_text_color(workspace);
     const auto label=bar.get_ws_icon(workspace);
-    const bool active=bar.get_ws_class(workspace)=="active";
-    const float width=active&&!vertical?size*2.f:size;
-    const float height=active&&vertical?size*2.f:size;
+    const float width=vertical?size:extent;
+    const float height=vertical?extent:size;
     const facet::Children contents([&](vw::Ui& ui) {
         std::vector<vw::Widget> out;
         if(label.empty())return out;
@@ -247,7 +247,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         title.resize(end);
     }
     const auto status=s.vars.is_plr_playing()?"󰏤":"󰐊";
-    const auto time=s.show_date?s.current_date:s.current_time;
+    auto time=s.show_date?s.current_date:s.current_time;
     const std::string time_icon=s.show_date?"":"󱑎";
     const auto weather=s.vars.get_wthr_str(), weather_icon=s.vars.get_wthr_icon();
     const auto volume=s.vars.get_vol_str(), volume_icon=s.vars.get_vol_icon();
@@ -267,16 +267,8 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         .title=pill(title_win)
     };
     if(s.bar.wm_type=="coordinates")for(std::size_t k=0;k<coords.size();++k)in.coordinates[k]=pill(coords[k]);
-    std::vector<int> workspaces;
     const float ws_pad=std::min(2.f,std::max(0.f,(inner-1.f)*.5f));
     const float ws_square=inner-2*ws_pad;
-    if(s.bar.wm_type=="workspaces"){
-        for(int i=1;i<=10;++i) {
-            const auto cls=s.bar.get_ws_class(i);
-            if(cls=="invisible" || (i>5 && !s.workspace_hover && cls!="active"))continue;
-            workspaces.push_back(i);in.workspaces.push_back(ws_square*(cls=="active"?2.f:1.f)+(in.workspaces.empty()?ws_pad:0));
-        }
-    }
     for(std::size_t k=0;k<power.size();++k)in.power[k]=pill(power[k]);
     in.volume=pieces(volume_icon,volume);in.volume_icon=pieces(volume_icon,{});
     in.keyboard=pieces(kb_icon,kb);
@@ -287,7 +279,27 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
     in.arrow=carousel.can_scroll()?std::max(13.f,px*2):0;
     in.widget_min=std::max(24.f,2*px+12);
     for(const auto& widget:widgets)in.widgets.push_back(std::max(in.widget_min,std::min(widget.cap,pieces(widget.icon,widget.label))));
-    const auto l=solve(in);
+    auto l=solve(in);
+    const bool workspace_mode=s.bar.wm_type=="workspaces";
+    const auto navigation_width=workspace_mode
+        ? workspace_strip::preferred_extent(s.bar,s.workspace_options,ws_square)+2.f*ws_pad
+        : s.bar.wm_type=="coordinates"?in.coordinates[3]:0.f;
+    if(!s.show_date && (l.workspace_room+.01f<navigation_width ||
+        !l.power || !l.volume || !l.keyboard || l.clock.w+.01f<in.clock)) {
+        time=s.current_time.substr(0,5);
+        in.clock=pieces(time_icon,time);
+        l=solve(in);
+    }
+    workspace_strip::Layout strip;
+    if(workspace_mode) {
+        const auto start=l.wallpaper?l.wallpaper.right()+l.gap:l.launch.right()+l.gap;
+        strip=workspace_strip::layout(s.bar,s.workspace_options,s.workspace_hover,ws_square,
+            l.workspace_room-2.f*ws_pad,width-start-m-2.f*ws_pad,"jes.adaptive.ws",.2f*theme.animations);
+        if(strip.base_extent>0.f) {
+            in.workspaces.push_back(strip.base_extent+2.f*ws_pad);
+            l=solve(in);
+        }
+    }
     const float yy=y+m, ty=yy+std::max(0.f,(inner-S::fontSize())*.42f);
     const facet::Children empty([](vw::Ui&){return std::vector<vw::Widget>{};},ui);
     auto label=[&](std::string value,float at,float cap,std::string color="font",bool icon=false){
@@ -349,26 +361,6 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
     ink(l.wallpaper,"󰸉",{});
     box(l.coordinates);
     ink(l.coordinates,{},coords[l.coordinate_mode]);
-    if(!l.workspaces.empty()){
-        const auto start=l.workspaces.front().x;
-        const auto end=l.workspaces.back().right();
-        vw::HitAreaProps zone{.width=end-start,.height=inner,.place={.x=x+start,.y=yy},
-            .input={.on_hover=[&actions](bool inside){actions.set_workspace_hover(inside);},
-                    .hover_key="bar.adaptive.workspaces"}};
-        ui.hit_area(zone);
-        const facet::Children tiles([&](vw::Ui& ui){
-            std::vector<vw::Widget> out;
-            for(std::size_t n=0;n<l.workspaces.size();++n){
-                const auto cell=l.workspaces[n];
-                const auto i=workspaces[n];
-                out.push_back(workspace_tile(ui,s.bar,i,n?cell.x-start-ws_pad:0.f,0.f,ws_square,
-                    "bar.adaptive.ws."+std::to_string(i),[&actions,i]{actions.change_workspace(i);}));
-            }
-            return out;
-        },ui);
-        S::Clip(ui,{.depth=1.2f,.width=end-start-ws_pad,.height=ws_square,
-            .place={.x=x+start+ws_pad,.y=yy+ws_pad}},tiles);
-    }
     if(l.wheel){
         auto scroll=[&carousel](const vw::ScrollEvent& e){carousel.scroll(e);};
         box(l.wheel,"bg2",scroll);
@@ -457,6 +449,25 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
     ink(l.keyboard,kb_icon,kb);
     button("power",l.power,[&actions]{actions.show_panel("power");},[&actions]{actions.show_panel("plugin");});
     ink(l.power,{},power[l.power_mode]);
+    if(!l.workspaces.empty()){
+        const auto cell=l.workspaces.front();
+        S::Rectangle(ui,{.color="bg2",.opacity=1.f,.width=strip.extent+2.f*ws_pad,.height=inner,
+            .place={.x=x+cell.x,.y=yy},.hover_key="bar.adaptive.workspaces",
+            .on_hover=[&actions](bool inside){actions.set_workspace_hover(inside);}});
+        const facet::Children tiles([&](vw::Ui& ui){
+            std::vector<vw::Widget> out;
+            for(const auto& item:strip.tiles) {
+                if(item.offset>=strip.extent) break;
+                const int id=item.id;
+                out.push_back(workspace_tile(ui,s.bar,id,item.offset,0.f,ws_square,
+                    std::min(item.extent,strip.extent-item.offset),"bar.adaptive.ws."+std::to_string(id),
+                    [&actions,id]{actions.change_workspace(id);}));
+            }
+            return out;
+        },ui);
+        S::Clip(ui,{.depth=1.2f,.width=strip.extent,.height=ws_square,
+            .place={.x=x+cell.x+ws_pad,.y=yy+ws_pad}},tiles);
+    }
     background.end=ui.scene().rectangles.size();
     return background;
 }

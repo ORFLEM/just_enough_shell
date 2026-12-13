@@ -110,6 +110,7 @@ namespace JES::spectralium {
         float depth  = -1.0f; // Поддержка 0, 1, 2... и 0.2, 1.2, 2.2...
         vw::Placement place{};
         bool center_children = false;
+        std::string hover_key;
         vw::HoverHandler on_hover;
         vw::ScrollHandler on_scroll;
         vw::ScrollHandler on_scroll_x;

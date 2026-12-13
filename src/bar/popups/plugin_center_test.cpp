@@ -1,4 +1,5 @@
 #include "bar/popups/plugin_center.hpp"
+#include "jes_lib/jes_bundled_fonts.hpp"
 #include <iostream>
 #include <stdexcept>
 using Center = JES::PluginCenter;
@@ -11,6 +12,7 @@ struct Fixture {
     void toggle_jwindow(std::string v) { opened=std::move(v); }
 };
 int main() {
+    JES::register_bundled_fonts();
     const auto t=Center::geometry(1280,720,32,8,true,1,true);
     const auto b=Center::geometry(1280,720,32,8,false,1,true);
     check(t.width==700 && t.height==500 && t.y==8 && t.begin==8 && t.end==508 && t.interactive,"top geometry");

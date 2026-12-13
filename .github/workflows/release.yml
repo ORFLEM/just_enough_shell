@@ -1,0 +1,100 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Test package version (D.M.YYYY or DD.MM.YYYY); artifacts stay in Actions'
+        type: string
+        required: true
+      upload_release_assets:
+        description: 'Upload artifacts to the selected tag release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jes-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: debian
+            image: docker.io/library/debian:sid
+          - target: fedora
+            image: docker.io/library/fedora:latest
+          - target: alt
+            image: docker.io/library/alt:sisyphus
+          - target: arch
+            image: docker.io/library/archlinux:base-devel
+          - target: void
+            image: ghcr.io/void-linux/void-glibc:latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build native package
+        env:
+          TARGET: ${{ matrix.target }}
+          IMAGE: ${{ matrix.image }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == v* ]]
+            export JES_PACKAGE_VERSION="${GITHUB_REF_NAME#v}"
+          else
+            export JES_PACKAGE_VERSION="$INPUT_VERSION"
+          fi
+          [[ "$JES_PACKAGE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          export SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+          mkdir -p artifacts
+          docker run --rm \
+            -e JES_PACKAGE_VERSION -e SOURCE_DATE_EPOCH -e TARGET -e CMAKE_BUILD_PARALLEL_LEVEL=2 \
+            -v "$PWD:/input:ro" -v "$PWD/artifacts:/out" "$IMAGE" sh -ec '
+              sh /input/packaging/common/release-deps.sh "$TARGET"
+              if [ "$TARGET" = void ]; then
+                bash /input/packaging/void/package.sh /out
+              else
+                bash /input/packaging/common/release-package.sh "$TARGET" /out
+              fi
+            '
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: jes-shell-${{ matrix.target }}-x86_64
+          path: artifacts/*
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag' && (github.event_name == 'push' || inputs.upload_release_assets)
+    needs: packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: jes-shell-*
+          path: artifacts
+          merge-multiple: true
+      - name: Attach packages to the tag release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" artifacts/*
+          else
+            gh release create "$GITHUB_REF_NAME" artifacts/* \
+              --verify-tag --draft --title "JES $GITHUB_REF_NAME"
+          fi

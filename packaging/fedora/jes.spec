@@ -16,7 +16,9 @@ BuildRequires:  glslc
 BuildRequires:  json-devel
 BuildRequires:  tomlplusplus-devel
 BuildRequires:  fontconfig-devel
+%if ! 0%{?jes_bundled_vw}
 BuildRequires:  cmake(vw)
+%endif
 
 Requires:       bash
 Requires:       cava
@@ -24,6 +26,7 @@ Requires:       dbus
 Requires:       ffmpeg-free
 Requires:       glslc
 Requires:       jq
+Requires:       mesa-vulkan-drivers
 Requires:       pulseaudio-utils
 Requires:       python3
 Requires:       unzip

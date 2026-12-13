@@ -3,6 +3,14 @@
 ## c = completed; n = not completed; i = in progress; p = planned.
 
 ### 14.12.2026
+**[c]** Bundle Mononoki Nerd Font Propo and bring back Faux Hanamin for the Btime desktop clock<br>
+**[c]** Animate workspace resizing and hover expansion in both orientations; add automatic and manual workspace visibility<br>
+**[c]** Use battery percentage without a desktop placeholder on the laptop-only vertical power button<br>
+**[c]** Expand workspace tiles over neighbors when needed without shifting the bar; omit seconds in a tight clock<br>
+**[c]** Restore GitHub Actions packaging for Debian, Fedora, ALT and Arch and add a Void glibc package<br>
+**[c]** Document CoreAura effects, configuration and custom edge marks<br>
+**[c]** Keep Cava and media out of the centered clock lane and center bar labels at taller heights<br>
+**[c]** Show the CoreAura power-saving stripe only for the active power-saver profile<br>
 **[c]** Keep inactive workspace indicators square and stretch the active one 2:1 along either bar, with one shared clip  
 **[c]** Add keyboard selection to the wallpaper grid and use a first click to select and a second click to apply or launch in the picker and launcher  
 **[c]** Keep wallpaper search text when switching media, and make Media, Appearance and Library controls accessible with Shift+arrow keys  

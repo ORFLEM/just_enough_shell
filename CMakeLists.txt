@@ -8,4 +8,5 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
 
 include(GNUInstallDirs)
 option(JES_BUILD_LOCKSCREEN "Build the standalone Wayland session lock" ON)
+option(JES_BUNDLE_VW_SHADERC "Install the private VW shader compiler with JES" OFF)
 add_subdirectory(src)

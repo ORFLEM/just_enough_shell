@@ -80,9 +80,24 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
                   .color=std::move(color),.size=fs,.icon_font=icon,.width=padded?ink:w,
                   .max_lines=1,.align="center"});
     };
-    auto clock_chars=glyphs(s.show_date?s.current_date:s.current_time,s.show_date?10:8);
-    const auto clock_separators=s.show_date?0:std::erase(clock_chars,std::string(":"));
+    const auto weather_chars=glyphs(s.vars.get_wthr_str(),6);
+    const auto weather_icon=s.vars.get_wthr_icon();
+    const float icon_step=weather_icon.empty()?0.f:step;
+    const float weather_h=float(weather_chars.size())*step+pad_y+icon_step;
+    const float ws_pad=std::min(2.f,std::max(0.f,(w-1.f)*.5f));
+    const float ws_square=w-2*ws_pad;
     const float clock_gap=step*.26f;
+    const float full_clock_height=7.f*step+pad_y+2.f*clock_gap;
+    const float full_lane=(length-full_clock_height)*.5f-m;
+    const float navigation=s.bar.wm_type=="workspaces"
+        ? workspace_strip::preferred_extent(s.bar,s.workspace_options,ws_square)+2.f*ws_pad
+        : s.bar.wm_type=="coordinates"?2.f*item:0.f;
+    const float upper_need=w+item+weather_h+navigation+4.f*spacing;
+    const float lower_need=3.f*item+player_item+3.f*spacing;
+    const bool compact_time=!s.show_date && full_lane<std::max(upper_need,lower_need);
+    const auto clock_text=s.show_date?s.current_date:compact_time?s.current_time.substr(0,5):s.current_time;
+    auto clock_chars=glyphs(clock_text,s.show_date?10:8);
+    const auto clock_separators=s.show_date?0:std::erase(clock_chars,std::string(":"));
     clock_chars.insert(clock_chars.begin(),s.show_date?"":"󱑎");
     const float clock_h=float(clock_chars.size())*step+pad_y+float(clock_separators)*clock_gap;
     const float clock=y+(length-clock_h)*.5f;
@@ -111,10 +126,6 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
             text(clock_chars[n],clock+pad_y*.5f+float(n)*step+group_gap,step,font);
         }
     }
-    const auto weather_chars=glyphs(s.vars.get_wthr_str(),6);
-    const auto weather_icon=s.vars.get_wthr_icon();
-    const float icon_step=weather_icon.empty()?0.f:step;
-    const float weather_h=float(weather_chars.size())*step+pad_y+icon_step;
     const float weather_at=top_end-weather_h;
     if(weather_at-y>70.f){
         button("weather",weather_at,weather_h,[&actions]{actions.show_panel("weather");});
@@ -157,41 +168,13 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
         button("wallpaper",at,item,[&actions]{actions.wall_toggle();});
         text("󰸉",at,item,font,"accent",true);
     }
+    workspace_strip::Layout ws_strip;
+    float workspace_at=-1.f;
     if(s.bar.wm_type=="workspaces"){
-        std::vector<int> workspaces;
-        for(int i=1;i<=10;++i){
-            const auto cls=s.bar.get_ws_class(i);
-            if(cls!="invisible"&&(i<=5||s.workspace_hover||cls=="active"))
-                workspaces.push_back(i);
-        }
-        const float ws_pad=std::min(2.f,std::max(0.f,(w-1.f)*.5f));
-        const float square=w-2*ws_pad,stride=square+2.f;
-        const auto active=std::find_if(workspaces.begin(),workspaces.end(),[&](int i){return s.bar.get_ws_class(i)=="active";});
-        const float extra=active!=workspaces.end()?square:0.f;
-        const auto count=std::min<int>(workspaces.size(),
-            int(std::max(0.f,top_end-first-2*ws_pad+2.f-extra)/stride));
-        if(count>0) {
-            // When compact, keep the active desktop visible even past slot five.
-            if(active!=workspaces.end() && active-workspaces.begin()>=count)workspaces[count-1]=*active;
-            const float size=count*stride-2.f+extra;
-            const float at=take_top(size+2*ws_pad);
-            ui.hit_area({.width=w,.height=size+2*ws_pad,.place={.x=cx,.y=at},
-                .input={.on_hover=[&actions](bool over){actions.set_workspace_hover(over);},
-                        .hover_key="vbar.workspaces"}});
-            const facet::Children tiles([&](vw::Ui& ui){
-                std::vector<vw::Widget> out;
-                float y=0.f;
-                for(int n=0;n<count;++n){
-                    const int i=workspaces[n];
-                    out.push_back(adaptive_bar::workspace_tile(ui,s.bar,i,0.f,y,square,
-                        "vbar.ws."+std::to_string(i),[&actions,i]{actions.change_workspace(i);},true));
-                    y+=stride+(s.bar.get_ws_class(i)=="active"?square:0.f);
-                }
-                return out;
-            },ui);
-            S::Clip(ui,{.depth=1.2f,.width=square,.height=size,
-                .place={.x=cx+ws_pad,.y=at+ws_pad}},tiles);
-        }
+        ws_strip=workspace_strip::layout(s.bar,s.workspace_options,s.workspace_hover,ws_square,
+            top_end-first-2.f*ws_pad,y+length-m-first-2.f*ws_pad,"jes.vbar.ws",.2f*theme.animations);
+        if(ws_strip.base_extent>0.f)
+            workspace_at=take_top(ws_strip.base_extent+2*ws_pad);
     } else if(s.bar.wm_type=="coordinates") {
         std::array<std::string,3> values{"0","0","1"};
         if(s.bar.cameraData && s.bar.cameraData->is_object()){
@@ -265,20 +248,22 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
     };
     const bool need_phone=!phone_name.empty()&&phone_name!="null"&&percent_value(phone);
     const bool need_host=s.vars.lbat.is_object()&&s.vars.lbat.value("its_laptop",false)&&percent_value(host_charge);
-    const auto battery_icon=need_phone?s.vars.safe_str(s.vars.bat,"icon",""):std::string("");
+    std::string battery_icon=need_phone?s.vars.safe_str(s.vars.bat,"icon"):std::string{};
     auto power_chars=glyphs(need_phone?phone+"%":need_host?host_charge+"%":"",4);
     if(need_phone&&need_host&&last-bottom_start>9*step+4*item){
         auto host=glyphs(" L:"+host_charge+"%",7);
         power_chars.insert(power_chars.end(),host.begin(),host.end());
     }
     if(float(power_chars.size())*step+4*item>last-bottom_start)power_chars.clear();
-    const float power_h=(1.f+float(power_chars.size()))*step+pad_y;
+    if(power_chars.empty()&&battery_icon.empty())
+        battery_icon=need_host?"󰁹":need_phone?"󰄜":"";
+    const float power_h=(float(power_chars.size())+(battery_icon.empty()?0.f:1.f))*step+pad_y;
     if(const float at=take_bottom(power_h);at>=0){
         button("power",at,power_h,[&actions]{actions.show_panel("power");},
               [&actions]{actions.show_panel("plugin");});
         column(power_chars,at+pad_y*.5f,step);
-        text(battery_icon.empty()?"":battery_icon,at+pad_y*.5f+float(power_chars.size())*step,
-             step,font,"accent",true);
+        if(!battery_icon.empty())
+            text(battery_icon,at+pad_y*.5f+float(power_chars.size())*step,step,font,"accent",true);
     }
     if(!s.bar.kbLayout.empty()){
         const auto layout=glyphs(s.bar.kbLayout,3);
@@ -349,6 +334,24 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
                 .align=on_right?"right":"left"},bands)};
         },ui);
         S::Clip(ui,{.depth=1.2f,.width=w-4.f,.height=float(grid.pixels)/grid.scale,.place={.x=cx+2,.y=band_y}},col);
+    }
+    if(workspace_at>=0.f && ws_strip.extent>0.f) {
+        S::Rectangle(ui,{.color="bg2",.opacity=1.f,.width=w,.height=ws_strip.extent+2.f*ws_pad,
+            .place={.x=cx,.y=workspace_at},.hover_key="vbar.workspaces",
+            .on_hover=[&actions](bool over){actions.set_workspace_hover(over);}});
+        const facet::Children tiles([&](vw::Ui& ui){
+            std::vector<vw::Widget> out;
+            for(const auto& item:ws_strip.tiles) {
+                if(item.offset>=ws_strip.extent) break;
+                const int id=item.id;
+                out.push_back(adaptive_bar::workspace_tile(ui,s.bar,id,0.f,item.offset,ws_square,
+                    std::min(item.extent,ws_strip.extent-item.offset),"vbar.ws."+std::to_string(id),
+                    [&actions,id]{actions.change_workspace(id);},true));
+            }
+            return out;
+        },ui);
+        S::Clip(ui,{.depth=1.2f,.width=ws_square,.height=ws_strip.extent,
+            .place={.x=cx+ws_pad,.y=workspace_at+ws_pad}},tiles);
     }
     bg.end=ui.scene().rectangles.size();
     return bg;

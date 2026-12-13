@@ -6,8 +6,8 @@ The default Mononoki Nerd Font Propo (text and icon glyphs) is bundled under
 SIL OFL 1.1 along with Faux Hanamin for Btime. JES registers these fonts in
 its own processes. No system font setup
 or cache refresh is required. Custom font families still use the host's fonts.
-Nix runs its CMake hooks; the Arch, Fedora, ALT and Debian/Ubuntu adapters all
-run `packaging/common/build-vw.sh`. RPM ownership is generated from CMake's
+Nix runs its CMake hooks; the Arch, Fedora, ALT, Debian/Ubuntu and Void
+adapters all run `packaging/common/build-vw.sh`. RPM ownership is generated from CMake's
 staged installation rather than copied into each spec. Nix has private wrappers
 for locating its runtime dependencies; those are not a second application
 payload. Version `0.1.0` in package metadata is a packaging revision, not the
@@ -59,6 +59,30 @@ before public distribution. For Debian/Ubuntu, extract the archive, copy
 `dpkg-buildpackage -us -uc -b` in a matching distro build environment. For a
 Debian source package, provide the same archive in the parent directory as
 `jes-shell_0.1.0.orig.tar.xz`. Do not repackage Nix ELF files for other distros.
+
+## GitHub releases
+
+`.github/workflows/release.yml` builds native x86_64 packages in their target
+distributions: Debian sid (.deb), Fedora and ALT Sisyphus (.rpm), Arch Linux
+(.pkg.tar.zst) and Void glibc (.xbps). Binary compatibility follows the build
+image; this does not promise that the Debian sid artifact works on old Debians
+or Ubuntu releases. Use the existing source adapter to build for those systems.
+
+The package jobs bootstrap VW/Facet from the exact revisions in `flake.lock`,
+with software Vulkan fallback enabled. They statically link the private SDK;
+only the private shader compiler and its header are included at runtime.
+A manual run on a branch builds artifacts without publishing anything. A tag
+run attaches packages to the matching release, or creates a draft if it does
+not exist yet; review the draft before publishing. Release assets are not
+overwritten. Nix remains available via the flake.
+
+To build Void inside its glibc environment after installing the dependencies:
+
+```sh
+JES_PACKAGE_VERSION=14.12.2026 packaging/void/package.sh /absolute/path/artifacts
+xbps-rindex -a /absolute/path/artifacts/*.xbps
+sudo xbps-install -R /absolute/path/artifacts jes-shell
+```
 
 ## NixOS integration and Nixpkgs handoff
 

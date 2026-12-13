@@ -85,6 +85,7 @@ Datei: `~/.config/JES/config.toml` ([settings]).
 - `mainRad / barHeight / barOnTop` — `10 / 30 / true`: Radius, Höhe und Position der Leiste.
 - `minibar / minibar-size` — `false / 1920`: zentrierte kompakte Leiste und ihre Breite in logischen Pixeln (begrenzt durch Bildschirm und Ränder).
 - `bar-position`: Bildschirmkante (`top`, `bottom`, `left`, `right`). Ohne Angabe gilt `barOnTop`. Bei einer vertikalen Leiste bestimmt `barHeight` die Dicke und `minibar-size` die vertikale Länge.
+- `autoWS / showWS / maxWS` — `false / 5 / 10`: manuell `showWS` Plätze (1 bis `maxWS`); automatisch erscheinen belegte Arbeitsflächen, die aktive und bei Platz eine leere. Weitere fahren beim Darüberfahren aus. `maxWS` (1–15) begrenzt die Plätze; die aktive bleibt auch darüber hinaus sichtbar. Nicht vorhandene Niri-Plätze und ZWWM-Tags über 9 bleiben verborgen. Fehlt Platz, legt sich die ausgeklappte Leiste über benachbarte Blöcke, ohne sie zu verschieben. Bei Platzmangel blendet die Uhr die Sekunden aus.
 - `fontSize / fontFamily / iconFamily` — `17 / Mononoki Nerd Font Propo / fontFamily`: Text und Symbole.
 - `wtw / spacing / margins` — `6 / 3 / 3`: Widget-Abstand, Blockabstand und Einzüge.
 - `animation / disableCorners / doNotDisturb` — `1.0 / false / false`: Animationstempo, Bildschirmecken und Ruhemodus.
@@ -94,7 +95,31 @@ Datei: `~/.config/JES/config.toml` ([settings]).
 - `disableCava / cava_type` — `false / stereospec`: Equalizer; widespect als Alternative.
 - `user_matugen` — `false`: separater Matugen-Lauf für Anwendungen.
 
+
 `image_dirs` und `video_dirs` unter `[dirs]` in `wallpaper.toml` setzen. `[state].theme_engine` ist standardmäßig `matugen`; `spectralium` aktiviert die native Engine. `templates.toml` steuert [externe Vorlagen](./spectralium_deu.md#templates). `jes-cli start-daemon` und `jes-cli initConf` legen fehlende Konfigurationen an. `jes-cli editConf wallpaper` bearbeitet die Hintergrundordner, `jes-cli editConf` die allgemeinen Einstellungen. Der Editor folgt `$VISUAL` / `$EDITOR`.
+
+## CoreAura
+
+CoreAura zeichnet Anzeigen an den Bildschirmrändern, ohne Mausereignisse abzufangen. Sofern Palettendaten vorliegen, passen sich die Systemanzeigen an die Ränder des Hintergrundbilds an.
+
+- **Energie:** Aufblinken und Eckmarkierung bei voller Ladung, Seitenmarkierungen bei schlechtem Akkuzustand oder weniger als 60 % der Auslegungskapazität sowie ein unterer Streifen nur beim aktiven Profil `power-saver` von power-profiles-daemon, nicht bei `balanced` oder einem Firmware-Hinweis. Der optionale Rahmen erscheint **über** 25 %, solange der Akku nicht voll ist.
+- **Benachrichtigungen:** Eine kurze Markierung rechts auf Höhe der Benachrichtigung. Standardmäßig aus; „Nicht stören“ unterdrückt sie.
+- **Externes Backend:** Seitenbalken bei CPU-/GPU-Überlastung, drei Blitze bei einem Kernel-Fehler, zwei beim Wechsel eines Dienstes in den Zustand `failed`. Dafür ist das separat installierte CoreAura-Backend erforderlich; die Energie- und Benachrichtigungsanzeigen funktionieren ohne es.
+- **Eigene Markierungen:** Eine JSON-Datei legt Markierungen an Kanten und Ecken fest. Systemanzeigen haben Vorrang.
+
+In `~/.config/JES/config.toml`:
+
+```toml
+[CoreAura]
+enabled = true
+enableNotifGlif = false
+red_over_25 = false
+plugin_file = ""  # absoluter Pfad oder ~/…; leer deaktiviert eigene Markierungen
+```
+
+Beispiel für `plugin_file`: `{"glyphs":[{"zone":"top-left","length":44,"thickness":4,"color":"accent","layer":"overlay"}]}`. Zonen: `top-left`, `top`, `top-right`, `right`, `bottom-right`, `bottom`, `bottom-left`, `left`. Optional setzt `output` den Monitornamen für die gesamte Datei oder eine einzelne Markierung. Länge: 8–96; Dicke: 2–12 logische Pixel. Ebenen: `top` und `overlay`. Farben: `accent`, `accent2`, `font`, `base05`, `base09`, `base10`, `base12`, `base15`. Höchstens 16 Markierungen in einer regulären Datei bis 4 KiB; keine symbolischen Links.
+
+`jes-cli testCoreAura` testet das Aufblinken. `jes-cli coreaura-start`, `coreaura-stop` und `coreaura-status` steuern das separate Backend.
 
 ## -- Wie *JES* aussieht --:
 

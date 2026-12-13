@@ -182,6 +182,7 @@ struct AppConfig {
     std::string bar_position = "top";
     bool side_bar() const { return bar_position=="left" || bar_position=="right"; }
     bool right_bar() const { return bar_position=="right"; }
+    JES::workspace_strip::Options workspaces;
     bool minibar = false;
     float minibarSize = 1920.f;
     bool nanoPlayer = false;
@@ -243,6 +244,9 @@ std::optional<AppConfig> load_app_config() {
             else if (cava_type != "stereospec")
                 std::cerr << "[config] unknown cava_type; using stereospec\n";
             cfg.disableCava = (*settings)["disableCava"].value_or(false);
+            cfg.workspaces.automatic = (*settings)["autoWS"].value_or(false);
+            cfg.workspaces.maximum = std::clamp((*settings)["maxWS"].value_or(10), 1, JES::max_workspace_slots);
+            cfg.workspaces.shown = std::clamp((*settings)["showWS"].value_or(5), 1, cfg.workspaces.maximum);
             cfg.minibar = (*settings)["minibar"].value_or(false);
             cfg.nanoPlayer = (*settings)["nanoPlayer"].value_or(false);
             cfg.enable_base16 = (*settings)["enable_base16"].value_or(false);
@@ -1036,6 +1040,40 @@ int main() {
         JES::BarData bar;
         int clicks = 0;
         bool workspace_hover = false;
+        JES::workspace_strip::Options workspace_options;
+
+        JES::workspace_strip::Layout horizontal_workspaces(float square,float room,float overlay_room) const {
+            if (bar.wm_type != "workspaces") return {};
+            return JES::workspace_strip::layout(bar,workspace_options,workspace_hover,square,
+                room,overlay_room,"jes.hbar.ws",.2f*JES::theme.animations);
+        }
+        float preferred_workspace_extent(float square) const {
+            return bar.wm_type=="workspaces"
+                ? JES::workspace_strip::preferred_extent(bar,workspace_options,square) : 0.f;
+        }
+        std::string short_clock() const { return current_time.substr(0,5); }
+        struct CavaBand {
+            float width = 0.f, band_width = 0.f;
+            std::vector<float> bands;
+        };
+
+        CavaBand horizontal_cava(float room, float height) const {
+            constexpr float gap=2.f, pad=4.f, max_pitch=12.f, min_pitch=4.f;
+            constexpr std::size_t min_bands=5;
+            if (!show_cava || height < 1.f || room < pad+min_bands*min_pitch-gap ||
+                bar.cava_bars.size() < min_bands) return {};
+            const float available=std::min(room-pad, max_pitch*float(bar.cava_bars.size())-gap);
+            const auto count=std::min(bar.cava_bars.size(),std::size_t((available+gap)/min_pitch));
+            if (count < min_bands) return {};
+            CavaBand out{.width=available,.band_width=(available+gap)/float(count)-gap};
+            out.bands.reserve(count);
+            for (std::size_t i=0;i<count;++i) {
+                const auto first=bar.cava_bars.begin()+i*bar.cava_bars.size()/count;
+                const auto last=bar.cava_bars.begin()+(i+1)*bar.cava_bars.size()/count;
+                out.bands.push_back(std::clamp(*std::max_element(first,last),1.f,height));
+            }
+            return out;
+        }
         bool show_date = false;
         bool nano_player = false;
         float nano_player_size = 200;
@@ -1081,6 +1119,7 @@ int main() {
     
         snapshot.clicks       = state.clicks;
         snapshot.workspace_hover = state.workspace_hover;
+        snapshot.workspace_options = current_cfg.workspaces;
         snapshot.show_date = state.show_date;
         snapshot.nano_player = current_cfg.nanoPlayer;
         snapshot.nano_player_size = current_cfg.nanoPlrSize;

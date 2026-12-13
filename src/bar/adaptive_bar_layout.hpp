@@ -69,7 +69,7 @@ struct Layout {
     Cell launch, wallpaper, coordinates, title, weather, clock, cava, player, volume, keyboard, power, wheel;
     std::vector<Cell> workspaces, widgets;
     int coordinate_mode=4, power_mode=3;
-    float gap=0, arrow=0;
+    float gap=0, arrow=0, workspace_room=0;
     bool show_name=false, volume_full=false, compact_widget=false;
 };
 
@@ -147,8 +147,10 @@ inline Layout solve(const Input& i) {
         const float extra=title_reserve+(k<3?wheel_reserve:0);
         if(spare_fixed(i.coordinates[k],extra)) {p.coordinates=left(i.coordinates[k]);p.coordinate_mode=k;break;}
     }
+    // Workspace navigation takes priority over optional titles/widgets.
+    p.workspace_room=std::max(0.f,L-l);
     for(float ws : i.workspaces) {
-        if(!spare_fixed(ws,title_reserve+wheel_reserve)) break;
+        if(!spare_fixed(ws,0.f)) break;
         p.workspaces.push_back(left(ws));
     }
     const float desired_title=std::min(i.title,std::max(useful_title,w*.10f));
