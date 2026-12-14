@@ -112,7 +112,8 @@ view BaseBar(state, actions) {
                 if (player_width > 18) {
                     // Плеер
                     S.Rectangle(color: "transparent", width: player_width, height: inner_h) {
-                        S.Image(path: state.vars.get_plr_art(), width: player_width, height: inner_h, fit: "cover", depth: 1)
+                        S.Image(path: state.vars.get_plr_art(), width: player_width, height: inner_h,
+                            fit: "cover", depth: 1, media_fallback: true)
                         S.Rectangle(color: "bg2", type: 2, width: player_width - 4, height: inner_h - 4, depth: 1.2)
 
                         S.Button(

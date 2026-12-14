@@ -44,6 +44,8 @@ struct SpatialWallpaperLayout {
     bool operator==(const SpatialWallpaperLayout&) const = default;
 };
 struct WallAppearance {
+    std::vector<uint8_t> btime_view; // center-cover sample for the primary output
+    int btime_output_w=0, btime_output_h=0;
     std::vector<aura::EdgeInks> coreaura_inks;
     float lightness = -1.f;
     std::optional<::spectralium::Seed> native_seed;
@@ -112,7 +114,8 @@ struct Wallpaper {
     void clear_video_preview();
     void sync_video_preview(const WallpaperViewport&,float width,float height);
     void cancel_theme_menu();
-    bool anime_mode() const { return tab=="image" && catalog_.ready && anime_scope_; }
+    bool library_ready() const { return !lock_picker_ && (tab=="image" ? catalog_.ready : tab=="video" && catalog_.video_guarded); }
+    bool anime_mode() const { return tab=="video" ? library_ready() && video_anime_scope_ : tab=="image" && catalog_.ready && anime_scope_; }
     bool theme_search() const { return tab!="shader" && theme_query_; }
     void select_theme(std::string value);
     void scan_themes();
@@ -153,10 +156,10 @@ private:
     std::vector<std::string> images_, videos_;
     std::vector<WallEntry> entries_;
     wall_catalog::Catalog catalog_;
-    std::filesystem::path catalog_file_, catalog_root_, catalog_public_file_, theme_index_file_;
+    std::filesystem::path catalog_file_, catalog_root_, catalog_public_file_, theme_index_file_, video_catalog_file_;
     wall_catalog::PublicPaths known_public_;
     bool loaded_catalog_visibility_ = false;
-    bool prefer_catalog_ = true, anime_scope_ = false, theme_query_ = false;
+    bool prefer_catalog_ = true, anime_scope_ = false, video_anime_scope_ = false, theme_query_ = false;
     bool lock_picker_ = false, desktop_anime_scope_ = false, desktop_prefer_catalog_ = true;
     std::string desktop_picker_tab_, lock_picker_path_, lock_picker_kind_;
     bool theme_menu_ = false;

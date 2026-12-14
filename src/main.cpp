@@ -20,6 +20,7 @@
 #include "jwindow/system.hpp"
 #include "jwindow/window.facet.hpp"
 #include "btime/btime.facet.hpp"
+#include "btime/regional_ink.hpp"
 #include "minimap/minimap.facet.hpp"
 #include "power/power.hpp"
 #include "power/power.facet.hpp"
@@ -726,43 +727,49 @@ void reload_config() {
     }
 }
 
-void handle_inotify_events() {
+bool handle_inotify_events() {
     alignas(inotify_event) char buffer[8192];
+    bool config_changed=false, theme_changed=false, wallpaper_changed=false;
+    const auto theme_filename=std::filesystem::path(theme_path).filename().string();
 
     for (;;) {
         const ssize_t len = read(inotify_fd, buffer, sizeof(buffer));
         if (len < 0) {
             if (errno == EINTR) continue;
-            break; // EAGAIN: очередь событий прочитана полностью
+            break;
         }
         if (len == 0) break;
 
         ssize_t offset = 0;
         while (offset < len) {
             const auto* event = reinterpret_cast<const inotify_event*>(buffer + offset);
-
-            if ((event->wd == watch_desc || event->wd == templates_watch_desc) && event->len > 0 &&
-                (event->mask & (IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE))) {
-                const std::string_view filename(event->name);
-                if (filename == "templates.toml" || (event->wd == watch_desc && filename == "config.toml")) reload_config();
-                if (event->wd == watch_desc && filename == "base16.json") reload_theme();
-            }
-
-            if (!current_cfg.enable_base16 && event->wd == theme_watch_desc && event->len > 0) {
-                const std::string filename(event->name);
-                if (filename == std::filesystem::path(theme_path).filename().string() &&
-                    (event->mask & (IN_CLOSE_WRITE | IN_MOVED_TO))) {
-                    reload_theme();
-                }
-            }
-
-            if (event->wd == weather_watch_desc && event->len > 0 &&
-                (event->mask & (IN_CLOSE_WRITE | IN_MOVED_TO)) &&
-                std::string_view(event->name) == "JES_weather_cache.json")
-                weather_cache_changed = true;
             offset += sizeof(inotify_event) + event->len;
+            if (event->mask & IN_Q_OVERFLOW) {
+                config_changed=theme_changed=wallpaper_changed=weather_cache_changed=true;
+                continue;
+            }
+            if (!event->len) continue;
+
+            const std::string_view filename(event->name);
+            const bool written=event->mask & (IN_CLOSE_WRITE | IN_MOVED_TO);
+            if ((written || (event->mask & IN_DELETE)) &&
+                (event->wd == watch_desc || event->wd == templates_watch_desc)) {
+                if (filename == "templates.toml" || (event->wd == watch_desc && filename == "config.toml")) config_changed=true;
+                if (event->wd == watch_desc && filename == "base16.json") theme_changed=true;
+                if (event->wd == watch_desc && filename == "wallpaper.toml") wallpaper_changed=true;
+            }
+            if (written && !current_cfg.enable_base16 && event->wd == theme_watch_desc && filename == theme_filename)
+                theme_changed=true;
+            if (written && event->wd == weather_watch_desc && filename == "JES_weather_cache.json")
+                weather_cache_changed=true;
         }
     }
+
+    // Only named inputs reach the global refresh. State, image caches and
+    // unrelated app writes in the same directories are not UI changes.
+    if (config_changed) reload_config();
+    else if (theme_changed) reload_theme();
+    return config_changed || theme_changed || wallpaper_changed || weather_cache_changed;
 }
 
 int main(int argc, char** argv) {
@@ -811,6 +818,8 @@ int main(int argc, char** argv) {
     launcher.icons_path = (std::filesystem::path(actions.scripts_path).parent_path() / "launcher-icons").string();
     launcher.mono_icons = true; // Use the approved accent-outline launcher by default.
     if (const char* mono = std::getenv("JES_LAUNCHER_LUCIDE")) launcher.mono_icons = std::string_view(mono) == "1";
+    actions.minimap.icons_path=launcher.icons_path;
+    actions.minimap.outline_icons=launcher.mono_icons;
     actions.plugin_center.init();
     auto wall_assets = std::filesystem::path(JES::get_exe_dir()) / "wallpaper-shaders";
     if (!std::filesystem::is_directory(wall_assets))
@@ -959,7 +968,8 @@ int main(int argc, char** argv) {
             {"jwindow",tab}, {"jwindow_group_open",actions.jwindow.inside_group}, {"player",state.player.open}, {"player_image",state.player.show_image},
             {"calendar",actions.calendar.open}, {"weather",actions.weather_open},
             {"weather_last",actions.weather_last}, {"minimap",actions.minimap.open},
-            {"minimap_full",actions.minimap.full}, {"plugin_center",actions.plugin_center.open},
+            {"minimap_full",actions.minimap.full}, {"minimap_outline_icons",actions.minimap.outline_icons},
+            {"plugin_center",actions.plugin_center.open},
             {"wall_picker",actions.wallpaper.open && !actions.picking_lock_background},
             {"wall_tab",actions.wallpaper.tab}, {"wall_anime",actions.wallpaper.remembers_anime()}, {"launcher",launcher.open},
             {"clock_date",state.show_date}});
@@ -981,6 +991,8 @@ int main(int argc, char** argv) {
             if (tab=="image" || tab=="video" || tab=="shader") actions.wall_tab(tab);
         }
         if (Memory::yes(prior,"launcher")) actions.toggle_launcher(); // no query or clipboard mode restored
+        if (const auto i=prior.find("minimap_outline_icons"); i!=prior.end() && i->is_boolean())
+            actions.minimap.outline_icons=i->get<bool>();
         if (Memory::yes(prior,"minimap")) {
             actions.toggle_map();
             if (Memory::yes(prior,"minimap_full")) actions.minimap.expand();
@@ -1181,8 +1193,20 @@ int main(int argc, char** argv) {
         actions.wallpaper.draw(ui, output);
     });
 
-    // QS Btime: mouse-transparent writing on the desktop, behind normal windows.
-    app.surface([](vw::Ui& ui) {
+    namespace bt=JES::btime;
+    const auto ui_state_path=JES::UiState::location();
+    JES::UiState btime_memory(ui_state_path.empty()?std::filesystem::path{}:
+                             ui_state_path.parent_path()/"btime-state.json");
+    bt::Ink btime_ink;
+    const auto btime_restored=JES::UiState::text(btime_memory.load(),"btimeInk");
+    if (const auto i=std::ranges::find(bt::roles,btime_restored);i!=bt::roles.end())
+        btime_ink.index=int(i-bt::roles.begin());
+    bool btime_repaint=false, btime_save=false;
+    std::shared_ptr<const JES::WallAppearance> btime_last_sample;
+    std::array<bt::Rect,2> btime_last_zones{};
+    bt::Palette btime_last_palette{};
+    // Mouse-transparent writing, behind normal windows; color belongs only to Btime.
+    app.surface([&](vw::Ui& ui) {
         const auto outputs = vw::outputs();
         if (outputs.empty()) return;
         auto output = std::find_if(outputs.begin(), outputs.end(),
@@ -1196,16 +1220,45 @@ int main(int argc, char** argv) {
         if (!std::strftime(date, sizeof date, "%d-%m-%y", &local) ||
             !std::strftime(weekday, sizeof weekday, "%A", &local)) return;
 
-        auto accent = JES::theme.color("accent");
-        accent[3] = .45f;
+        const auto& wall=actions.wallpaper;
+        const bool adaptive=wall.enabled && wall.theme_engine=="spectralium" &&
+            (wall.mode=="image" || wall.mode=="video");
+        const auto sample=adaptive ? wall.appearance() : nullptr;
+        const bool usable=sample && !sample->btime_view.empty() &&
+            sample->native_source==wall.selected && sample->native_video==(wall.mode=="video") &&
+            sample->btime_output_w==int(output->width) && sample->btime_output_h==int(output->height);
+        const auto current=usable ? btime_ink : bt::Ink{};
+        auto accent=JES::theme.color(std::string(bt::roles[current.index]));
+        accent[3]=current.alpha(0);
         const std::string date_text(date), weekday_text(weekday);
         const auto day = views::BtimeDate(ui, date_text, accent);
-        accent[3] = .60f;
+        accent[3]=current.alpha(1);
         const auto week = views::BtimeWeekday(ui, weekday_text, accent);
         const float width = std::max(day.width, week.width);
+        const float height=std::max(120.f,day.height+3.f+week.height);
+        if (usable && !theme_motion.running && output->width && output->height) {
+            const float ow=output->width, oh=output->height;
+            const auto zone=[&](float w,float h,float top) {
+                return bt::Rect{(ow-15.f-w)/ow,(oh-height+top)/oh,w/ow,h/oh};
+            };
+            const std::array zones{zone(day.width,day.height,0),zone(week.width,week.height,day.height+3.f)};
+            bt::Palette colors{};
+            for(std::size_t i=0;i<colors.size();++i) {
+                const auto c=JES::theme.color(std::string(bt::roles[i]));
+                colors[i]={c[0],c[1],c[2]};
+            }
+            if(sample!=btime_last_sample || colors!=btime_last_palette || zones!=btime_last_zones) {
+                btime_last_sample=sample; btime_last_palette=colors; btime_last_zones=zones;
+                if(const auto ink=bt::choose(sample->btime_view,zones,colors)) {
+                    if(*ink!=btime_ink) btime_repaint=true;
+                    if(ink->index!=btime_ink.index || btime_restored.empty()) btime_save=true;
+                    btime_ink=*ink;
+                }
+            }
+        }
         ui.move(day, width - day.width, 0.f);
         ui.move(week, width - week.width, day.height + 3.f);
-        ui.surface({.width = width, .height = std::max(120.f, day.height + 3.f + week.height),
+        ui.surface({.width = width, .height = height,
                     .anchor = vw::anchor::bottom_right, .layer = vw::Layer::bottom,
                     .margin = {0, 15, 0, 0},
                     .surface_namespace = "time", .output = output->name,
@@ -2167,18 +2220,21 @@ int main(int argc, char** argv) {
         std::uint64_t count;
         if (read(timer_fd, &count, sizeof(count)) != sizeof(count)) return false;
         save_ui();
+        if (std::exchange(btime_save,false))
+            btime_memory.save({{"btimeInk",std::string(bt::roles[btime_ink.index])}});
+        const bool btime_changed=std::exchange(btime_repaint,false);
         osd.reload_plugins();
         const bool native_changed = actions.jwindow.addons.tick();
         const bool map_changed = actions.minimap.poll();
         const bool changed = actions.wallpaper.poll();
         if (changed) reload_theme();
-        return (ui_update_fd < 0 && producer_changed()) || changed || map_changed || native_changed;
+        return (ui_update_fd < 0 && producer_changed()) || changed || map_changed || native_changed || btime_changed;
     });
 
     if (inotify_fd >= 0) {
         app.on_event(inotify_fd, [&]() {
             const auto previous = current_cfg;
-            handle_inotify_events();
+            if (!handle_inotify_events()) return false;
             const bool plugins_changed = previous.plugins != current_cfg.plugins;
             if (plugins_changed) {
                 bar_carousel.reload();

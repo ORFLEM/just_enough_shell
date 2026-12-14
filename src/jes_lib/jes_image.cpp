@@ -4,6 +4,13 @@
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <vector>
 
 namespace JES::spectralium {
 
@@ -55,6 +62,54 @@ float imageRatio(const std::string& path) {
     return 1.0f;
 }
 
+namespace {
+
+// A single square is shared by the popup and both bars. Crop in texture
+// coordinates so animated popup sizes do not resample or allocate pixels.
+vw::Bitmap cover_slices_bitmap() {
+    constexpr unsigned side = 192;
+    const auto byte = [](float c) {
+        return static_cast<unsigned>(std::lround(255 * std::clamp(c, 0.f, 1.f)));
+    };
+    const auto pack = [&](vw::Color c) -> std::uint32_t {
+        return byte(c[0]) | (byte(c[1]) << 8) | (byte(c[2]) << 16);
+    };
+    const std::array<std::uint32_t, 3> key{pack(JES::theme.bg2),
+        pack(JES::theme.accent), pack(JES::theme.accent2)};
+    static std::array<std::uint32_t, 3> last{};
+    static vw::Bitmap bitmap;
+    if (!bitmap.empty() && key == last) return bitmap;
+    auto pixels = std::make_shared<std::vector<std::uint32_t>>(side * side);
+    const auto blend = [&](unsigned tone, float mix) {
+        std::uint32_t pixel = 0xff000000u;
+        for (unsigned shift : {0u, 8u, 16u}) {
+            const auto c = std::lerp(float((key[0] >> shift) & 255u),
+                                     float((key[tone] >> shift) & 255u), mix);
+            pixel |= static_cast<std::uint32_t>(std::lround(c)) << shift;
+        }
+        return pixel;
+    };
+    for (unsigned y = 0; y < side; ++y) {
+        for (unsigned x = 0; x < side; ++x) {
+            const float u = (float(x) + .5f) / side, v = (float(y) + .5f) / side;
+            const float t = v - u * .68f;
+            unsigned tone = 2;
+            float mix = .04f;
+            if (t > -.31f && t < -.11f) { tone = 1; mix = .34f; }
+            if (t >= .12f && t < .40f) mix = .23f;
+            if (t >= .42f && t < .67f) mix = .33f;
+            if (std::abs(t + .22f) < .0035f || std::abs(t - .34f) < .0035f)
+                { tone = 1; mix = .48f; }
+            (*pixels)[y * side + x] = blend(tone, mix);
+        }
+    }
+    last = key;
+    bitmap = {.width = side, .height = side, .rgba = std::move(pixels)};
+    return bitmap;
+}
+
+} // namespace
+
 vw::Widget Image(vw::Ui& ui, const ImageProps& props) {
     const float r = resolve_radius(props.radius, props.depth, 1);
     const bool sub = is_sub_depth(props.depth, 1);
@@ -71,7 +126,31 @@ vw::Widget Image(vw::Ui& ui, const ImageProps& props) {
             .place  = final_place
         });
     };
-    if (props.path.empty()) return placeholder();
+    const auto trace = [&](const char* kind, const vw::Widget& widget) {
+        if (!props.media_fallback || !std::getenv("JES_TEST_MEDIA_GEOMETRY")) return;
+        const auto& box = ui.scene().rectangles[widget.begin];
+        std::cerr << "[jes-cover-geometry] " << kind << ' ' << props.depth << ' '
+                  << widget.width << ' ' << widget.height << ' ' << box.x << ' '
+                  << box.y << ' ' << box.width << ' ' << box.height << ' ' << box.radius << '\n';
+    };
+    const auto media_placeholder = [&] {
+        if (!props.media_fallback || props.width < 1.f || props.height < 1.f ||
+            props.width > 8192.f || props.height > 8192.f) return placeholder();
+        auto& rasters = ui.scene().rasters;
+        const auto before = rasters.size();
+        // File-backed VW artwork truncates its final draw box to whole pixels.
+        // Match that box while keeping the same centre crop from the requested size.
+        auto widget = ui.image({.bitmap = cover_slices_bitmap(), .width = std::floor(props.width),
+            .height = std::floor(props.height), .radius = r, .prepared_bitmap = true, .place = final_place});
+        if (rasters.size() > before) {
+            const float sx = std::min(1.f, props.width / props.height);
+            const float sy = std::min(1.f, props.height / props.width);
+            rasters.back().source = {(1.f - sx) * .5f, (1.f - sy) * .5f, sx, sy};
+        }
+        trace("fallback", widget);
+        return widget;
+    };
+    if (props.path.empty()) return media_placeholder();
 
     vw::ImageFit fit;
     if (props.fit == "aspect") {
@@ -84,7 +163,7 @@ vw::Widget Image(vw::Ui& ui, const ImageProps& props) {
         fit = vw::ImageFit::stretch;
     }
     try {
-        return ui.image({
+        auto widget = ui.image({
             .path   = props.path,
             .width  = props.width,
             .height = props.height,
@@ -93,8 +172,10 @@ vw::Widget Image(vw::Ui& ui, const ImageProps& props) {
             .tint   = props.tint_role.empty() ? vw::Color{1,1,1,1} : text_color(props.tint_role),
             .place  = final_place
         });
+        trace("art", widget);
+        return widget;
     } catch (const std::runtime_error&) {
-        return placeholder();
+        return media_placeholder();
     }
 
 }

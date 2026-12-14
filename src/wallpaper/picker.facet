@@ -28,7 +28,8 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
     let controlsY = narrow ? bodyY + toolH + gap : bodyY
     let extraRow = hueChoice && compact ? toolH + gap : 0.0
     let searchY = (narrow ? bodyY + 2 * (toolH + gap) : compact ? bodyY + toolH + gap : bodyY) + extraRow
-    let catalogControls = !sidebar && ((state.tab == "image" && state.catalog_ready()) || state.can_scan_themes())
+    let library = state.library_ready()
+    let catalogControls = !sidebar && (library || state.can_scan_themes())
     let catalogMode = state.catalog_mode()
     let stillCatalog = state.tab == "image" && state.catalog_ready()
     let gridX = sidebar ? pad + 168 + gap : pad
@@ -46,9 +47,9 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
     let gridWidth = gridAreaWidth - (viewport.maximum > 0 ? 10 + gap : 0)
     let tileWidth = shaderTab ? gridWidth : (gridWidth - 2 * gap) / 3
     let scopeW = bodyWidth < 325 ? 51 : 65
-    let scopeX = 80 + gap
+    let scopeX = stillCatalog ? 80 + gap : 0
     let scopePanelW = 2 * scopeW + 2 * subInset + gap
-    let scanX = stillCatalog ? scopeX + scopePanelW + gap : 0
+    let scanX = library ? scopeX + scopePanelW + gap : 0
     let wantScanW = !stillCatalog && !state.theme_index_ready() ? 146 : 92
     let scanW = bodyWidth - scanX > wantScanW ? wantScanW : bodyWidth - scanX
     cpp {
@@ -173,16 +174,18 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                     }
                 }
                 }
-                if stillCatalog || state.can_scan_themes() {
-                    S.Text(text: stillCatalog ? "Library" : "Theme index", color: "accent", role: "caption",
+                if library || state.can_scan_themes() {
+                    S.Text(text: library ? "Library" : "Theme index", color: "accent", role: "caption",
                         place: { x: innerPad + gap, y: indexY })
                     if stillCatalog {
                         S.Button(id: "wall.side.catalog", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "catalog" ? "selection" : "bg1",
                             place: { x: innerPad, y: indexFirst }, on_click: () => actions.wall_catalog_mode()) {
                             S.Text(text: state.catalog_mode() ? "Catalog ↻" : "A–Z ↻", role: "caption", color: state.parameter == "catalog" ? "selectionInk" : "font")
                         }
+                    }
+                    if library {
                         S.Rectangle(width: ctl, height: sideButtonH, depth: 2, color: "bg1",
-                            place: { x: innerPad, y: indexFirst + step }) {
+                            place: { x: innerPad, y: indexFirst + (stillCatalog ? step : 0) }) {
                             for i in [0, 1] key i {
                                 let chosen = (i == 1) == state.anime_mode()
                                 let sub = S.mar(2.2) - S.mar(2)
@@ -203,7 +206,7 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                         }
                     }
                     if state.can_scan_themes() {
-                        let scanY = indexFirst + (stillCatalog ? 2 * step : 0)
+                        let scanY = indexFirst + (stillCatalog ? 2 * step : library ? step : 0)
                         S.Button(id: "wall.side.index", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "scan" ? "selection" : "bg1",
                             place: { x: innerPad, y: scanY }, on_click: () => actions.wall_scan_themes()) {
                             S.Text(text: state.scan_label(), role: "caption", color: state.parameter == "scan" ? "selectionInk" : "font")
@@ -229,7 +232,7 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                     S.Text(text: catalogMode ? "Catalog ↻" : "A–Z ↻", role: "caption", color: state.parameter == "catalog" ? "selectionInk" : "font")
                 }
             }
-            if stillCatalog {
+            if library {
             S.Rectangle(width: scopePanelW, height: toolH, depth: 1,
                 color: "bg2", opacity: 0.83, place: { x: pad + scopeX, y: gridBaseY }) {
                 for scope in [0, 1] key scope {
@@ -295,6 +298,10 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                                             place: { x: 7, y: previewHeight + 24 })
                                     }
                                     S.Text(text: (item.selected ? "●  " : shaderTab ? "󰔯  " : "󰋩  ") + item.name, color: chosen ? "selectionInk" : item.selected ? "accent" : "font", max_width: tileWidth - 14, max_lines: 1, role: "caption", place: { x: 7, y: shaderTab ? 8 : previewHeight + 7 })
+                                    if chosen && tileWidth > 14 {
+                                        S.Rectangle(width: tileWidth - 14, height: 2, color: "selectionInk",
+                                            opacity: 1.0, radius: 1, place: { x: 7, y: rowHeight - 3 })
+                                    }
                                 }
                             }
                         }

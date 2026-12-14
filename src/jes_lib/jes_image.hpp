@@ -15,6 +15,7 @@ struct ImageProps {
     float depth  = -1.0f;     // Поддержка 0, 1, 2... и 0.2, 1.2, 2.2...
     std::string fit = "cover";
     std::string tint_role;     // Empty preserves original image colors.
+    bool media_fallback = false; // Use the media artwork geometry with a themed fallback.
     vw::Placement place{};
 };
 

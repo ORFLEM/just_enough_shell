@@ -279,8 +279,14 @@ WallAppearance analyze_native(const fs::path& sample, bool vibrant, bool static_
         result.rc2_vote=vote.tier;
         result.rc2_auto=std::array{dark,light};
     };
+    const auto keep_btime_view = [&](const auto& visible) {
+        result.btime_view.assign(visible.begin(),visible.end());
+        result.btime_output_w=layout.width;
+        result.btime_output_h=layout.height;
+    };
     if (video_image) {
         const auto evaluated=video_theme::inspect(rgb,video_theme::aspect(layout.width,layout.height),read_pixels);
+        if(evaluated.visible_ready) keep_btime_view(evaluated.visible);
         result.native_seed=evaluated.seed;
         result.rc2_flag=evaluated.flag();
         if (evaluated.has_special() && !stop.stop_requested()) render_rc3(evaluated.visible,evaluated.special);
@@ -316,6 +322,7 @@ WallAppearance analyze_native(const fs::path& sample, bool vibrant, bool static_
         const std::string visible="crop=w='min(iw,ih*("+aspect+"))':h='min(ih,iw/("+aspect+"))':exact=1,";
         std::array<uint8_t,96*96*3> view{};
         if (read_pixels(view,96,visible)) {
+            keep_btime_view(view);
             std::vector<uint8_t> fine;
             const auto view_seed=::spectralium::analyze(view);
             if (view_seed.sparse_accent || (view_seed.chroma==0 && ::spectralium::needs_fine_subject(view))) {
@@ -515,8 +522,8 @@ void Wallpaper::prepare_parameters(bool scan_visible) {
     if (!lock_picker_) {
         parameter_options_.insert(parameter_options_.end(),{"engine","style","theme"});
         if (has_accent_choice()) parameter_options_.push_back("hue");
-        if (tab=="image" && catalog_ready())
-            parameter_options_.insert(parameter_options_.end(),{"catalog","collection"});
+        if (tab=="image" && catalog_ready()) parameter_options_.push_back("catalog");
+        if (library_ready()) parameter_options_.push_back("collection");
         if (scan_visible) parameter_options_.push_back("scan");
     }
     if (std::ranges::find(parameter_options_,parameter)==parameter_options_.end()) parameter.clear();
@@ -811,6 +818,7 @@ void Wallpaper::reload_catalog() {
         replacement.video_entries = wall_catalog::load_video_entries(theme_index_file_);
         if(!loaded_catalog_visibility_) known_public_=wall_catalog::load_public(catalog_public_file_,catalog_root_);
     }
+    if(!video_catalog_file_.empty()) wall_catalog::load_video_catalog(replacement,video_catalog_file_);
     catalog_ = std::move(replacement);
 }
 void Wallpaper::toggle_catalog() {
@@ -822,8 +830,8 @@ void Wallpaper::toggle_catalog() {
     filter_entries();
 }
 void Wallpaper::select_collection(bool anime) {
-    if (tab!="image" || !catalog_.ready || anime_scope_==anime) return;
-    anime_scope_=anime;
+    if (!library_ready() || anime_mode()==anime) return;
+    (tab=="video" ? video_anime_scope_ : anime_scope_)=anime;
     reset_picker();
     reset_scroll();
     // Keep the text field (including caret and selection) and the committed search.
@@ -846,7 +854,7 @@ std::string Wallpaper::scan_status() const {
 std::string Wallpaper::search_hint() const {
     if (tab=="shader") return "Search…";
     std::string hint="Search  ·  /d folders";
-    if (catalog_mode() || (tab=="video" && !catalog_.video_entries.empty())) hint+="  ·  /t tags  ·  /a description";
+    if (catalog_mode() || (tab=="video" && (catalog_.video_guarded || !catalog_.video_entries.empty()))) hint+="  ·  /t tags  ·  /a description";
     if (theme_index_ready()) hint+="  ·  /th theme";
     return hint;
 }
@@ -949,7 +957,7 @@ void Wallpaper::filter_entries() {
     const bool by_path = tab!="shader" && command("/d");
     theme_query_=theme_index_ready() && command("/th");
     const bool catalog = catalog_mode();
-    const bool video_meta = tab=="video" && !catalog_.video_entries.empty();
+    const bool video_meta = tab=="video" && (catalog_.video_guarded || !catalog_.video_entries.empty());
     const bool by_tag = (catalog || video_meta) && command("/t"), by_description = (catalog || video_meta) && command("/a");
     if (theme_query_) term.erase(0,3);
     else if (by_path || by_tag || by_description) term.erase(0, 2);
@@ -958,15 +966,18 @@ void Wallpaper::filter_entries() {
     if (const auto last=term.find_last_not_of(" \t"); last!=term.npos) term.resize(last+1);
     const auto theme_filter=theme_query_ ? wall_catalog::theme_kind(term) : "";
     const auto needles=wall_catalog::words(term);
-    const auto& meta=tab=="video" ? catalog_.video_entries : anime_mode() ? catalog_.anime_entries : catalog_.entries;
+    const auto& meta=tab=="video" ? (anime_mode() ? catalog_.video_anime_entries : catalog_.video_entries)
+        : anime_mode() ? catalog_.anime_entries : catalog_.entries;
     struct Match { WallEntry entry; int score; };
     std::vector<Match> matches;
     for (const auto& entry : entries_) {
         if (tab=="image") {
             if (anime_mode()) {
-                if (!wall_catalog::hidden_path(fs::path(entry.path)) && !catalog_.anime_entries.contains(entry.path)) continue;
+                if (catalog_.owner_non_anime.contains(entry.path) ||
+                    (!wall_catalog::hidden_path(fs::path(entry.path)) && !catalog_.anime_entries.contains(entry.path))) continue;
             } else if (!wall_catalog::visible(catalog_,known_public_,entry.path,catalog_configured())) continue;
         }
+        if(tab=="video" && !wall_catalog::video_visible(catalog_,entry.path,anime_mode())) continue;
         const auto m=meta.find(entry.path);
         const auto& themes=tab=="video" ? catalog_.video_themes : catalog_.themes;
         const auto type=themes.find(entry.path);
@@ -1021,6 +1032,7 @@ void Wallpaper::load() {
         if(old_file!=catalog_file_ || old_root!=catalog_root_ || old_public!=catalog_public_file_){
             catalog_={}; known_public_.clear(); loaded_catalog_visibility_=false;
         }
+        video_catalog_file_=expand(config["dirs"]["video_catalog_file"].value_or(std::string{}));
         videos_ = read_dirs("video_dirs");
         video_request_fps_ = std::clamp(config["settings"]["video_fps"].value_or(0),0,60);
         video_vaapi_ = config["settings"]["video_vaapi"].value_or(true);
@@ -1117,7 +1129,8 @@ void Wallpaper::list() {
         const auto chosen = chosen_kind == tab ? wall_media::normalize(chosen_path) : fs::path{};
         wall_media::walk(folders, excluded, {}, [&](const fs::path& path) {
             if (!extension(path, tab) || (tab=="video" &&
-                (wall_catalog::hidden_path(path) || catalog_.private_paths.contains(path.string())))) return;
+                !wall_catalog::video_visible(catalog_,path.string(),false) &&
+                !wall_catalog::video_visible(catalog_,path.string(),true))) return;
             const auto thumb = previews_ / thumbnail(path.string());
             entries_.push_back({path.filename().string(), path.string(), file(thumb)
                 ? thumb.string() : tab == "image" ? path.string() : "", tab, path == chosen});

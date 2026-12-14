@@ -195,8 +195,8 @@ inline vw::Widget workspace_tile(vw::Ui& ui,const BarData& bar,int workspace,
 
 inline void player_backdrop(vw::Ui& ui,const std::string& artwork,float x,float y,float width,float height) {
     namespace S=JES::spectralium;
-    if(!artwork.empty())
-        S::Image(ui,{.path=artwork,.width=width,.height=height,.depth=1,.fit="cover",.place={.x=x,.y=y}});
+    S::Image(ui,{.path=artwork,.width=width,.height=height,.depth=1,.fit="cover",
+        .media_fallback=true,.place={.x=x,.y=y}});
     const float inset=std::min(2.f,std::min(width,height)*.25f);
     S::Rectangle(ui,{.color="bg2",.type=2,.width=width-2*inset,.height=height-2*inset,
         .depth=1.2f,.place={.x=x+inset,.y=y+inset}});

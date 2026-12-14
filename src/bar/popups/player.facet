@@ -54,17 +54,8 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
                 y: S.mar(1.0)
             }
         ) {
-            if has_art {
-                S.Image(path: art, width: art_w, height: cover_h, fit: "cover", radius: 0, depth: 1)
-            } else {
-                S.Rectangle(color: "bg2", width: art_w, height: cover_h, radius: 0, depth: 0)
-                S.Rectangle(color: "bg1", width: art_w * 0.72, height: cover_h * 0.53, radius: 0, depth: 0,
-                    place: { x: art_w * 0.28, y: cover_h * 0.47 })
-                S.Rectangle(color: "accent", opacity: 0.45, width: art_w * 0.52, height: cover_h * 0.045, radius: 0, depth: 0,
-                    place: { x: art_w * 0.12, y: cover_h * 0.30 })
-                S.Rectangle(color: "accent2", opacity: 0.65, width: art_w * 0.28, height: cover_h * 0.035, radius: 0, depth: 0,
-                    place: { x: art_w * 0.12, y: cover_h * 0.38 })
-            }
+            S.Image(path: art, width: art_w, height: cover_h, fit: "cover",
+                radius: 0, depth: 1, media_fallback: true)
             S.Button(
                 id: "player.cover.toggle",
                 radius: coverRadius,

@@ -104,10 +104,14 @@ struct Meta {
     bool review=false;
 };
 struct Catalog {
+    std::unordered_set<std::string> owner_non_anime;
     bool ready=false;
     std::unordered_set<std::string> private_paths;
     std::unordered_map<std::string,Meta> entries, anime_entries, video_entries;
     std::unordered_map<std::string,std::string> themes, video_themes;
+    std::unordered_map<std::string,Meta> video_anime_entries;
+    std::unordered_set<std::string> video_denied;
+    bool video_guarded=false;
 };
 inline std::string str(const Json& j, const char* key) {
     if (!j.is_object()) return {};
@@ -188,7 +192,7 @@ inline Meta parse_meta(const Json& r) {
     static const std::unordered_map<std::string,std::string> category_ru{
         {"nature","природа"},{"city","город"},{"interior","интерьер"},{"transport","транспорт"},
         {"portrait","портрет"},{"space","космос"},{"abstract","абстракция"},{"minimal","минимализм"},
-        {"objects","предметы"},{"review","проверка"}};
+        {"objects","предметы"},{"review","проверка"},{"anime","аниме"}};
     const auto card=r.find("card");
     Meta m;
     m.review=flag(r,"review") || card==r.end() || !card->is_object();
@@ -227,6 +231,54 @@ inline std::unordered_map<std::string,Meta> load_video_entries(const fs::path& i
     const auto doc=Json::parse(in,nullptr,false);
     return str(doc,"schema")=="jes-wallpaper-themes-v1" ? video_entries(doc) : std::unordered_map<std::string,Meta>{};
 }
+inline void load_video_visibility(Catalog& out, const Json& doc, bool guarded) {
+    out.video_guarded=guarded;
+    if(guarded) { out.video_entries.clear(); out.video_themes.clear(); }
+    const auto rows=doc.find("video_rows");
+    if(rows==doc.end() || !rows->is_array()) return;
+    std::unordered_set<std::string> seen;
+    for(const auto& row:*rows) {
+        auto raw=str(row,"source");
+        const auto path=fs::path(raw);
+        if(raw.find(char(0))!=raw.npos || !path.is_absolute() ||
+           path!=path.lexically_normal() || !video_file(path)) continue;
+        const auto card=row.find("card");
+        const auto privacy=row.find("private");
+        const auto tag=card==row.end() ? std::string{} : str(*card,"main_tag");
+        const bool duplicate=!seen.insert(raw).second;
+        if(duplicate || tag.empty() || (guarded && (privacy==row.end() || !privacy->is_boolean())) ||
+           (tag!="anime" && (flag(row,"private") || hidden_path(path)))) {
+            out.video_denied.insert(raw);
+            out.video_entries.erase(raw);
+            out.video_anime_entries.erase(raw);
+            out.video_themes.erase(raw);
+            continue;
+        }
+        if(!guarded) {
+            if(tag=="anime") { out.video_denied.insert(raw); out.video_entries.erase(raw); out.video_themes.erase(raw); }
+            continue;
+        }
+        if(tag=="anime") out.video_anime_entries.emplace(raw,parse_meta(row));
+        else out.video_entries.emplace(raw,parse_meta(row));
+        if(auto theme=str(row,"theme_type"); valid_theme(theme)) out.video_themes.emplace(raw,std::move(theme));
+    }
+}
+inline void load_video_catalog(Catalog& out, const fs::path& path) {
+    out.video_entries.clear(); out.video_anime_entries.clear();
+    out.video_denied.clear(); out.video_themes.clear();
+    out.video_guarded=true; // Explicit config never falls back to an unfiltered walk.
+    std::error_code ec;
+    const auto bytes=fs::file_size(path,ec);
+    if(ec || !bytes || bytes>32*1024*1024) return;
+    std::ifstream in(path);
+    const auto doc=Json::parse(in,nullptr,false);
+    if(str(doc,"schema")=="jes-wallpaper-video-catalog-v1") load_video_visibility(out,doc,true);
+}
+inline bool video_visible(const Catalog& catalog, const std::string& path, bool anime) {
+    if(catalog.video_denied.contains(path) || catalog.private_paths.contains(path)) return false;
+    if(catalog.video_guarded) return (anime ? catalog.video_anime_entries : catalog.video_entries).contains(path);
+    return !anime && !hidden_path(fs::path(path));
+}
 inline Catalog load(const fs::path& index, const fs::path& root) {
     Catalog out;
     if (index.empty() || root.empty() || !root.is_absolute()) return out;
@@ -244,8 +296,17 @@ inline Catalog load(const fs::path& index, const fs::path& root) {
             std::ranges::any_of(rel,[](const auto& x){return x==".." || x==".";})) continue;
         auto path=(root/rel).lexically_normal().string();
         auto card=r.find("card");
-        const bool anime=hidden_path(rel) || (card!=r.end() && str(*card,"main_tag")=="anime");
-        const bool locked=!r.contains("private") || !r["private"].is_boolean() || flag(r,"private") || anime;
+        const auto tag=card==r.end() ? std::string{} : str(*card,"main_tag");
+        const auto override=r.find("owner_anime_override");
+        const bool owner_no_anime=override!=r.end() && override->is_boolean() &&
+            !override->get<bool>() && !tag.empty() && tag!="anime";
+        if(owner_no_anime) {
+            out.owner_non_anime.insert(path);
+            out.anime_entries.erase(path);
+        }
+        const bool anime=!out.owner_non_anime.contains(path) && (hidden_path(rel) || tag=="anime");
+        const bool locked=!r.contains("private") || !r["private"].is_boolean() || flag(r,"private") ||
+            hidden_path(rel) || anime;
         if (locked) { out.private_paths.insert(path); out.entries.erase(path); }
         if (!anime && out.private_paths.contains(path)) continue;
         if (auto type=str(r,"theme_type"); valid_theme(type)) out.themes.insert_or_assign(path,std::move(type));
@@ -258,6 +319,7 @@ inline Catalog load(const fs::path& index, const fs::path& root) {
     }
     out.video_themes=video_themes(doc);
     out.video_entries=video_entries(doc);
+    load_video_visibility(out,doc,false);
     out.ready=!out.entries.empty() || !out.private_paths.empty();
     return out;
 }

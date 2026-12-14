@@ -1,6 +1,7 @@
 #pragma once
 #include "model.hpp"
 #include "jes_lib/jes_components.hpp"
+#include "jes_lib/jes_image.hpp"
 #include <format>
 
 namespace JES {
@@ -74,7 +75,17 @@ inline vw::Widget MiniMapPanel(vw::Ui& ui,MiniMap& model,float w,float h,bool in
         const float icon=std::min({23.f,ww-6,wh-6});
         if (icon>=10&&!win.app.empty()&&win.app.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")==std::string::npos) {
             try {
-                ui.image({.icon=win.app,.width=icon,.height=icon,.fit=vw::ImageFit::contain,.place={.x=x+3,.y=y+3}});
+                const auto* app=model.outline_icons ? &model.app_icon(win.app) : nullptr;
+                if (app && !app->outline.empty()) {
+                    Image(ui,{.path=app->outline,.width=icon,.height=icon,.radius=0,
+                        .fit="contain",.tint_role="accent",.place={.x=x+3,.y=y+3}});
+                    const float text_size=std::max(8.f,font*.8f), text_width=ww-icon-11.f;
+                    const auto glyphs=std::ranges::count_if(app->name,[](unsigned char c){return (c&0xc0)!=0x80;});
+                    if (text_width>=std::max(22.f,glyphs*text_size*.67f) && wh>=text_size+7.f)
+                        label(app->name,x+icon+7,y+3+std::max(0.f,(icon-text_size)*.5f),text_width,text_size);
+                } else {
+                    ui.image({.icon=win.app,.width=icon,.height=icon,.fit=vw::ImageFit::contain,.place={.x=x+3,.y=y+3}});
+                }
             } catch (...) {
                 if (ww>36.f) label(win.app,x+3,y+3,ww-6,std::max(8.f,font*.8f));
             }
@@ -105,6 +116,11 @@ inline vw::Widget MiniMapPanel(vw::Ui& ui,MiniMap& model,float w,float h,bool in
     if (!model.error.empty()) label(model.error,2*p,h-2*btn_h-2*p,std::max(1.f,cw-2*p));
     button("full",model.full?"↙":"↗",p+cw-btn_h,p,btn_h,[&model]{model.expand();});
     button("center","⊙",p+cw-2*btn_h-g,p,btn_h,[&model]{model.re_center();});
+    if (cw>=4*btn_h+2*g) {
+        const float iw=std::min(104.f,cw-2*btn_h-2*g);
+        button("icons",model.outline_icons?"Контурные":"Обычные",p+cw-2*btn_h-2*g-iw,p,iw,
+            [&model]{model.outline_icons=!model.outline_icons;});
+    }
 
     if (side>0) {
         const float sx=p+cw+g, total=std::max(1.f,ch-3*btn_h-4*g);

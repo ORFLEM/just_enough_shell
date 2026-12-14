@@ -1,5 +1,8 @@
 #pragma once
 #include <vw/vw.hpp>
+#include <vw/applications.hpp>
+#include "launch/icon_categories.hpp"
+#include <unordered_map>
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
@@ -35,6 +38,43 @@ struct MiniMap {
     std::vector<Waypoint> waypoints;
     std::optional<Json> pending_delete;
     std::shared_ptr<const Json> seen_windows, seen_camera;
+    struct AppIcon { std::string name, outline; };
+    bool outline_icons = true;
+    std::filesystem::path icons_path;
+    std::vector<vw::applications::Application> icon_apps;
+    std::unordered_map<std::string, AppIcon> app_icons;
+    bool icon_apps_loaded = false;
+
+    const AppIcon& app_icon(const std::string& id) {
+        auto [it, fresh]=app_icons.try_emplace(id);
+        if (!fresh) return it->second;
+        auto& icon=it->second;
+        icon.name=id;
+        if (!icon_apps_loaded) {
+            icon_apps_loaded=true;
+            try { icon_apps=vw::applications::search(); } catch (...) {}
+        }
+        const auto key=[](std::string value) {
+            std::ranges::transform(value,value.begin(),[](unsigned char c){return std::tolower(c);});
+            if (value.ends_with(".desktop")) value.resize(value.size()-8);
+            return value;
+        };
+        const auto wanted=key(id);
+        auto app=std::ranges::find_if(icon_apps,[&](const auto& a){
+            return key(a.id)==wanted || (!a.startup_wm_class.empty() && key(a.startup_wm_class)==wanted);
+        });
+        if (app!=icon_apps.end()) {
+            const auto& name=app->display_name.empty()?app->name:app->display_name;
+            if (!name.empty()) icon.name=name;
+        }
+        if (!icons_path.empty()) {
+            const auto token=app==icon_apps.end()?launcher_icon_token(id,{}):launcher_icon_token(app->id,app->categories);
+            auto file=icons_path/(std::string(token)+".svg");
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(file,ec)) icon.outline=file.string();
+        }
+        return icon;
+    }
 
     static const Json& field(const Json& j,const char* k) {
         static const Json none;
@@ -65,7 +105,11 @@ struct MiniMap {
         full=dragging=editing=deleting=false; follow=true; center=camera; scale=1; list_offset=0; pending_delete.reset();
     }
     void toggle() {
-        open=!open; reset(); error.clear(); if (open) load(true);
+        open=!open; reset(); error.clear();
+        if (open) {
+            app_icons.clear(); icon_apps.clear(); icon_apps_loaded=false;
+            load(true);
+        }
     }
     void close() {
         open=false; reset();

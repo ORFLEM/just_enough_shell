@@ -117,7 +117,7 @@ JES сохраняет готовые палитры `light` и `dark` в `~/.lo
 
 ## -- Шаблоны для программ --:
 
-Конфиг Spectralium Engine `v1.0 beta` — `~/.config/JES/templates.toml`. JES подставляет цветовые роли в обычный текст, не меняя ручные шрифты, бинды и другие значения. Положите свой `foot.ini` в `~/.config/JES/programs_template/`.
+Конфиг Spectralium Engine `v1.0` — `~/.config/JES/templates.toml`. JES подставляет цветовые роли в обычный текст, не меняя ручные шрифты, бинды и другие значения. Положите свой `foot.ini` в `~/.config/JES/programs_template/`.
 
 ### -- Первый шаблон --:
 

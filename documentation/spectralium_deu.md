@@ -117,7 +117,7 @@ Quellcode: [Bildanalyse](../src/wallpaper/wallpaper.cpp), [Grundpalette und Kont
 
 ## -- Vorlagen für Programme --:
 
-Spectralium Engine `v1.0 beta` verwendet `~/.config/JES/templates.toml`. JES setzt Farbrollen in eine Textvorlage ein; manuelle Schrift-, Tasten- und andere Einstellungen bleiben erhalten. Die eigene `foot.ini` kommt nach `~/.config/JES/programs_template/`.
+Spectralium Engine `v1.0` verwendet `~/.config/JES/templates.toml`. JES setzt Farbrollen in eine Textvorlage ein; manuelle Schrift-, Tasten- und andere Einstellungen bleiben erhalten. Die eigene `foot.ini` kommt nach `~/.config/JES/programs_template/`.
 
 ### -- Erste Vorlage --:
 

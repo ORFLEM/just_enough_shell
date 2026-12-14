@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
+#include <iostream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -96,11 +98,11 @@ struct Layout {
     float base_extent = 0, extent = 0;
 };
 
-inline float preferred_extent(const BarData& bar,Options options,float square) {
+inline float preferred_extent(const BarData& bar,Options options,float square,float active_scale=2.f) {
     const auto selected=select(bar,options,max_workspace_slots);
     if (!selected.base_count) return 0.f;
     float length=float(selected.base_count)*square+float(selected.base_count-1)*2.f;
-    if (active_id(bar)) length+=square;
+    if (active_id(bar)) length+=square*(active_scale-1.f);
     return length;
 }
 
@@ -108,16 +110,17 @@ inline float preferred_extent(const BarData& bar,Options options,float square) {
 // Animate each active-axis extent with a stable workspace ID independent of
 // hover; the same cumulative offsets slide rightwards and downwards.
 inline Layout layout(const BarData& bar,Options options,bool hover,
-                     float square,float room,float overlay_room,std::string_view key,float seconds) {
+                     float square,float room,float overlay_room,std::string_view key,float seconds,float active_scale=2.f) {
     constexpr float gap=2.f;
     room=std::max(0.f,room);
     overlay_room=std::max(room,overlay_room);
     if (room<1.f || square<1.f) return {};
     const int active=active_id(bar);
     // Keep an active tile clickable even in the last sliver that fits the bar.
-    const float unit=std::min(square,room/(active?2.f:1.f));
+    const float unit=std::min(square,room/(active?active_scale:1.f));
+    const float active_extra=active?unit*(active_scale-1.f):0.f;
     const auto capacity=[&](float available) {
-        return std::clamp(int((available+gap-(active?unit:0.f)+.005f)/(unit+gap)),1,max_workspace_slots);
+        return std::clamp(int((available+gap-active_extra+.005f)/(unit+gap)),1,max_workspace_slots);
     };
     const auto selected=select(bar,options,capacity(room),capacity(overlay_room));
     if (selected.slots.empty()) return {};
@@ -133,7 +136,7 @@ inline Layout layout(const BarData& bar,Options options,bool hover,
             id==active?1.f:0.f,animation)),0.f,1.f);
         const float portion=n<selected.base_count?1.f:reveal;
         if (n) end+=gap*portion;
-        const float width=unit*(1.f+stretch)*portion;
+        const float width=unit*(1.f+(active_scale-1.f)*stretch)*portion;
         if (width>0.f) out.tiles.push_back({id,end,width});
         end+=width;
         if (n<selected.base_count) out.base_extent=std::min(end,room);
@@ -141,6 +144,15 @@ inline Layout layout(const BarData& bar,Options options,bool hover,
     // Only the resting width is reserved in the bar's normal layout.
     // The independently clipped overlay may use the remaining rail.
     out.extent=std::min(end,overlay_room);
+    if (active && std::getenv("JES_TEST_WS_GEOMETRY")) {
+        for (const auto& tile : out.tiles) {
+            if (tile.id==active) {
+                std::cerr << "[jes-ws-geometry] " << key << ' ' << active << ' '
+                          << unit << ' ' << tile.extent << '\n';
+                break;
+            }
+        }
+    }
     return out;
 }
 

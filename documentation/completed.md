@@ -3,6 +3,14 @@
 ## c = completed; n = not completed; i = in progress; p = planned.
 
 ### 14.12.2026
+**[c]** Show a matching media-art fallback in both bar orientations and the player popup<br>
+**[c]** Use a 1.5:1 active workspace in the vertical bar while keeping the horizontal strip at 2:1<br>
+**[c]** Support an optional video catalogue with General / Anime collections and tag / description search; preserve its privacy and duplicate filtering<br>
+**[c]** Underline the focused wallpaper card in both Light and Dark<br>
+**[c]** Switch the DriftWM MiniMap between native and outline icons and remember the choice<br>
+**[c]** Pick and remember Btime ink from the wallpaper under the clock without changing the rest of the palette<br>
+**[c]** Release Spectralium Tengine v1.0 out of beta<br>
+**[c]** Coalesce relevant file-watch events and skip UI refreshes for unrelated state and cache writes<br>
 **[c]** Consume expired VW refresh deadlines even for surfaces waiting on their next frame; avoid a zero-timeout polling loop<br>
 **[c]** Apply the VW runtime fix to the pinned SDK in both Nix and native release builds<br>
 **[c]** Verify the merged VW session-lock hotfix with both DMA-BUF and shared-memory presentation<br>

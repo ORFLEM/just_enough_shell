@@ -117,7 +117,7 @@ Source: [wallpaper analysis](../src/wallpaper/wallpaper.cpp), [base palette and 
 
 ## -- Application templates --:
 
-Spectralium Engine `v1.0 beta` uses `~/.config/JES/templates.toml`. JES substitutes role colors into text and keeps manual fonts, bindings and other values. Put your `foot.ini` in `~/.config/JES/programs_template/`.
+Spectralium Engine `v1.0` uses `~/.config/JES/templates.toml`. JES substitutes role colors into text and keeps manual fonts, bindings and other values. Put your `foot.ini` in `~/.config/JES/programs_template/`.
 
 ### -- First template --:
 

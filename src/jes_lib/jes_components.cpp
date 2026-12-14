@@ -99,7 +99,6 @@ namespace {
 vw::Widget Rectangle(vw::Ui& ui, const RectangleProps& props,
                      const facet::Children& children) {
     const bool sub = is_sub_depth(props.depth, 1);
-
     // Old Facet callers can still use popup/well, but neither creates gradient strips.
     const std::string role = props.gradient.empty() ? props.color
         : props.gradient == "popup" ? "bg1" : "bg2";

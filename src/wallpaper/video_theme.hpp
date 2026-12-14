@@ -18,6 +18,7 @@ struct Result {
     sp::Seed seed;
     sp::rc2::Sample special;
     std::array<uint8_t,sp::rc2::sample_bytes> visible{};
+    bool visible_ready=false;
     std::string_view flag() const {
         if (special.kind==sp::rc2::Kind::duo || special.kind==sp::rc2::Kind::muted_duo ||
             special.kind==sp::rc2::Kind::foggy_mono) return sp::rc2::flag(special.kind);
@@ -39,9 +40,11 @@ Result inspect(std::span<const uint8_t> full, std::string_view aspect, ReadPixel
             if (refined.sparse_accent) out.seed=refined;
         }
     }
-    if (out.seed.sparse_accent || aspect.empty()) return out;
+    if (aspect.empty()) return out;
     const auto crop=crop_filter(aspect);
     if (!pixels(out.visible,96,crop)) return out;
+    out.visible_ready=true;
+    if (out.seed.sparse_accent) return out;
     const auto visible_seed=sp::analyze(out.visible);
     std::vector<uint8_t> fine;
     if (visible_seed.sparse_accent || (visible_seed.chroma==0. && sp::needs_fine_subject(out.visible))) {

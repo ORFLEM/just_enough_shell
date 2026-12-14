@@ -86,11 +86,12 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
     const float weather_h=float(weather_chars.size())*step+pad_y+icon_step;
     const float ws_pad=std::min(2.f,std::max(0.f,(w-1.f)*.5f));
     const float ws_square=w-2*ws_pad;
+    constexpr float ws_active_scale=1.5f;
     const float clock_gap=step*.26f;
     const float full_clock_height=7.f*step+pad_y+2.f*clock_gap;
     const float full_lane=(length-full_clock_height)*.5f-m;
     const float navigation=s.bar.wm_type=="workspaces"
-        ? workspace_strip::preferred_extent(s.bar,s.workspace_options,ws_square)+2.f*ws_pad
+        ? workspace_strip::preferred_extent(s.bar,s.workspace_options,ws_square,ws_active_scale)+2.f*ws_pad
         : s.bar.wm_type=="coordinates"?2.f*item:0.f;
     const float upper_need=w+item+weather_h+navigation+4.f*spacing;
     const float lower_need=3.f*item+player_item+3.f*spacing;
@@ -172,7 +173,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
     float workspace_at=-1.f;
     if(s.bar.wm_type=="workspaces"){
         ws_strip=workspace_strip::layout(s.bar,s.workspace_options,s.workspace_hover,ws_square,
-            top_end-first-2.f*ws_pad,y+length-m-first-2.f*ws_pad,"jes.vbar.ws",.2f*theme.animations);
+            top_end-first-2.f*ws_pad,y+length-m-first-2.f*ws_pad,"jes.vbar.ws",.2f*theme.animations,ws_active_scale);
         if(ws_strip.base_extent>0.f)
             workspace_at=take_top(ws_strip.base_extent+2*ws_pad);
     } else if(s.bar.wm_type=="coordinates") {
