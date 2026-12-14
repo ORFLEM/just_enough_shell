@@ -8,7 +8,7 @@ license=('BSD-3-Clause' 'BSD-2-Clause' 'ISC' 'MIT' 'OFL-1.1')
 depends=('bash' 'cava' 'dbus' 'ffmpeg' 'fontconfig' 'gcc-libs' 'glib2' 'jq' 'libpipewire' 'pulseaudio' 'python' 'shaderc' 'unzip' 'vulkan-swrast' 'wl-clipboard' 'zip')
 [[ ${JES_BUNDLED_VW:-0} == 1 ]] || depends+=('vw')
 makedepends=('cmake' 'gcc' 'go>=1.25.2' 'ninja' 'nlohmann-json' 'pkgconf' 'tomlplusplus')
-optdepends=('bluez: Bluetooth panels' 'brightnessctl: monitor brightness' 'ddcutil: DDC/CI' 'grim: screenshots' 'matugen: optional legacy palette engine' 'networkmanager: Wi-Fi panel')
+optdepends=('bluez: Bluetooth panels' 'brightnessctl: monitor brightness' 'ddcutil: DDC/CI' 'grim: screenshots' 'networkmanager: Wi-Fi panel')
 conflicts=('jes-shell-git')
 source=("jes-shell-${pkgver}.tar.xz")
 # The local pre-release tarball is supplied by the builder. Replace SKIP with

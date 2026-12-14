@@ -340,59 +340,6 @@ WallAppearance analyze_native(const fs::path& sample, bool vibrant, bool static_
     }
     return result;
 }
-WallAppearance analyze_wallpaper(const fs::path& sample, const fs::path& config,
-                                 const std::string& scheme, std::stop_token stop) {
-    WallAppearance result;
-    Child pixels({"ffmpeg", "-nostdin", "-v", "error", "-i", sample.string(),
-                  "-vf", "scale=32:18", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"}, true);
-    std::array<unsigned char, 32 * 18 * 3> buffer{};
-    std::size_t offset = 0;
-    while (offset < buffer.size()) {
-        const auto n = pixels.read_some(buffer.data() + offset, buffer.size() - offset, stop);
-        if (n <= 0) break;
-        offset += static_cast<std::size_t>(n);
-    }
-    if (offset == buffer.size() && pixels.wait(stop)) {
-        float total = 0;
-        for (std::size_t i = 0; i < buffer.size(); i += 3)
-            total += .2126f * buffer[i] + .7152f * buffer[i + 1] + .0722f * buffer[i + 2];
-        result.lightness = total / (255.f * 32 * 18);
-    }
-    if (stop.stop_requested()) return result;
-    Args args{"matugen", "image", sample.string(), "--dry-run", "-m", "light", "-t",
-              scheme, "--source-color-index", "0", "-j", "hex"};
-    if (file(config)) args.insert(args.end(), {"-c", config.string()});
-    Child process(std::move(args), true);
-    std::string output;
-    char chunk[4096];
-    for (;;) {
-        const auto n = process.read_some(chunk, sizeof(chunk), stop);
-        if (n <= 0) break;
-        if (output.size() + n > 1024 * 1024) return result;
-        output.append(chunk, n);
-    }
-    if (!process.wait(stop)) return result;
-    const auto json = nlohmann::json::parse(output, nullptr, false);
-    const auto read = [&](const char* role) -> std::optional<vw::Color> {
-        try {
-            const auto v = json.at("colors").at(role).at("light").at("color").get<std::string>();
-            if (v.size() == 7 && v[0] == '#' && v.find_first_not_of("0123456789abcdefABCDEF", 1) == v.npos)
-                return Theme::from_hex(v);
-        } catch (const nlohmann::json::exception&) {}
-        return {};
-    };
-    result.bright = read("surface_bright");
-    result.dim = read("surface_dim");
-    result.primary = read("primary");
-    result.primary_container = read("primary_container");
-    result.on_surface = read("on_surface");
-    result.on_surface_variant = read("on_surface_variant");
-    result.on_primary = read("on_primary");
-    result.on_primary_container = read("on_primary_container");
-    result.secondary = read("secondary");
-    return result;
-}
-
 void draw_video(vw::Ui& ui, const vw::Bitmap& bitmap, float width, float height) {
     // Use the raster directly. Older vw builds invalidate a bitmap-fit cache
     // iterator when a new frame is inserted. The GPU can scale the same frame
@@ -416,7 +363,7 @@ void draw_video(vw::Ui& ui, const vw::Bitmap& bitmap, float width, float height)
 
 Wallpaper::Wallpaper()
     : settings_(home(".config/JES/wallpaper.toml")), cache_(home(".cache/JES/walls")),
-      previews_(home(".cache/JES/wall_prevs")), matugen_(home(".local/JES/matugen/config.toml")) {
+      previews_(home(".cache/JES/wall_prevs")) {
     picker_fd_ = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     if (const auto path=UiState::location(); !path.empty())
         theme_index_file_=path.parent_path()/"wallpaper-themes.json";
@@ -520,7 +467,7 @@ void Wallpaper::move_card(int dx, int dy) {
 void Wallpaper::prepare_parameters(bool scan_visible) {
     parameter_options_={"media"};
     if (!lock_picker_) {
-        parameter_options_.insert(parameter_options_.end(),{"engine","style","theme"});
+        parameter_options_.insert(parameter_options_.end(),{"style","theme"});
         if (has_accent_choice()) parameter_options_.push_back("hue");
         if (tab=="image" && catalog_ready()) parameter_options_.push_back("catalog");
         if (library_ready()) parameter_options_.push_back("collection");
@@ -1044,8 +991,6 @@ void Wallpaper::load() {
         if (scheme == "classic") scheme = "scheme-tonal-spot";
         if (scheme == "vibrant") scheme = "scheme-vibrant";
         theme_mode = config["state"]["theme_mode"].value_or(std::string{});
-        theme_engine = config["state"]["theme_engine"].value_or(std::string("matugen"));
-        if(theme_engine!="spectralium") theme_engine="matugen";
         accent_choice_=std::clamp(config["state"]["accent_choice"].value_or(0),0,2);
         accent_choice_wall_=expand(config["state"]["accent_choice_wallpaper"].value_or(std::string{}));
         std::error_code ec;
@@ -1064,7 +1009,7 @@ void Wallpaper::save() {
         state.insert_or_assign("shader", shader);
         state.insert_or_assign("colorscheme", scheme);
         if (!theme_mode.empty()) state.insert_or_assign("theme_mode", theme_mode);
-        state.insert_or_assign("theme_engine",theme_engine);
+        state.erase("theme_engine");
         if (accent_choice_ && accent_choice_wall_==selected && mode=="image") {
             state.insert_or_assign("accent_choice",accent_choice_);
             state.insert_or_assign("accent_choice_wallpaper",accent_choice_wall_);
@@ -1165,12 +1110,12 @@ void Wallpaper::apply(WallEntry entry) {
     close();
 }
 int Wallpaper::accent_choice_for(const WallAppearance& value) const {
-    return theme_engine=="spectralium" && mode=="image" && value.native_source==selected &&
+    return mode=="image" && value.native_source==selected &&
            accent_choice_wall_==selected ? accent_choice_ : 0;
 }
 bool Wallpaper::has_accent_choice() const {
     const auto value=appearance();
-    return theme_engine=="spectralium" && mode=="image" && value && value->native_source==selected &&
+    return mode=="image" && value && value->native_source==selected &&
            (value->native_pair.split || value->native_second.sparse_accent);
 }
 std::string Wallpaper::accent_choice_label() const {
@@ -1194,7 +1139,7 @@ void Wallpaper::choose_scheme(const std::string& value) {
     const auto previous = scheme;
     scheme = value == "vibrant" ? "scheme-vibrant" : "scheme-tonal-spot";
     save();
-    if (error.empty()) update_media(mode, selected, true, true, true);
+    if (error.empty()) update_media(mode, selected, true);
     else scheme = previous;
 }
 std::string Wallpaper::theme_preference() const {
@@ -1222,13 +1167,6 @@ bool Wallpaper::cycle_theme(int direction) {
     theme_mode = previous;
     return false;
 }
-void Wallpaper::cycle_engine() {
-    const auto previous=theme_engine;
-    theme_engine=previous=="spectralium"?"matugen":"spectralium";
-    save();
-    if(error.empty()) update_media(mode,selected,true,true);
-    else theme_engine=previous;
-}
 std::string Wallpaper::template_wallpaper() const {
     if(mode=="image" && file(selected))return selected;
     if(mode=="video") {
@@ -1238,16 +1176,13 @@ std::string Wallpaper::template_wallpaper() const {
     return {};
 }
 void Wallpaper::refresh_appearance() { update_media(mode, selected, true); }
-void Wallpaper::update_media(std::string kind, std::string path, bool appearance_only,
-                             bool refresh_matugen_dark, bool refresh_user_theme) {
+void Wallpaper::update_media(std::string kind, std::string path, bool appearance_only) {
     worker_.request_stop();
     if (kind=="image" || kind=="video") rc2_layout_=active_wallpaper_layout();
-    coreaura_layouts_ = theme_engine=="spectralium" && (kind=="image" || kind=="video")
+    coreaura_layouts_ = (kind=="image" || kind=="video")
         ? coreaura_layouts() : std::vector<aura::OutputLayout>{};
     worker_ = std::jthread([this, aura_outputs=coreaura_layouts_, kind = std::move(kind), path = std::move(path), dir = cache_, layout=rc2_layout_,
-                            config = matugen_, palette = scheme, twice = double_matugen,
-                            appearance_only, refresh_matugen_dark, refresh_user_theme,
-                            native = theme_engine == "spectralium"](std::stop_token stop) {
+                            palette = scheme, appearance_only](std::stop_token stop) {
         std::error_code ec;
         fs::create_directories(dir, ec);
         if (ec) return;
@@ -1257,7 +1192,6 @@ void Wallpaper::update_media(std::string kind, std::string path, bool appearance
             if (kind == "video" && file(path)) {
                 sample = dir / "appearance-frame.jpg";
                 video_sample=still_frame(path,sample,false,stop);
-                if (!video_sample && !native) return;
             } else if (kind == "image" && file(path)) {
                 sample = path;
             } else if (!file(sample)) sample = dir / "video-frame.jpg";
@@ -1268,43 +1202,27 @@ void Wallpaper::update_media(std::string kind, std::string path, bool appearance
             if (!ec) replace_file(pending, dir / "live-bg.mp4");
             sample = dir / "video-frame.jpg";
             video_sample=still_frame(path,sample,false,stop);
-            if (!video_sample && !native) return;
         } else if (kind == "image") {
-            if (!still_frame(path, sample, false, stop) && !native) return;
+            still_frame(path, sample, false, stop);
         } else if (!file(sample)) sample = dir / "video-frame.jpg";
         WallAppearance evaluated;
-        if (native) {
-            // Use the original static image, matching the offline prototype byte-for-byte.
-            const auto native_sample=kind=="image" && file(path)?fs::path(path):
-                                     kind=="video" && !video_sample?fs::path{}:sample;
-            evaluated=analyze_native(native_sample,palette=="scheme-vibrant",kind=="image"&&file(path),stop,layout,video_sample);
-            evaluated.coreaura_inks=coreaura_inks(native_sample,aura_outputs,stop);
-            if (video_sample) { evaluated.native_source=path; evaluated.native_video=true; }
-            if ((std::getenv("JES_TEST_RC3_AUDIT") || std::getenv("JES_TEST_RC2_AUDIT")) && (kind=="image" || video_sample) && !stop.stop_requested())
-                std::cerr << "[rc3] " << fs::path(path).filename() << " output=" << layout.width << "x" << layout.height
-                          << " class=" << evaluated.rc2_flag << " zone=" << evaluated.rc2_vote
-                          << " applied=" << bool(evaluated.rc2_auto) << '\n';
-        } else if (file(sample) && !stop.stop_requested()) {
-            evaluated=analyze_wallpaper(sample,config,palette,stop);
-        }
+        // Use the original static image, matching the offline prototype byte-for-byte.
+        const auto native_sample=kind=="image" && file(path)?fs::path(path):
+                                 kind=="video" && !video_sample?fs::path{}:sample;
+        evaluated=analyze_native(native_sample,palette=="scheme-vibrant",kind=="image"&&file(path),stop,layout,video_sample);
+        evaluated.coreaura_inks=coreaura_inks(native_sample,aura_outputs,stop);
+        if (video_sample) { evaluated.native_source=path; evaluated.native_video=true; }
+        if ((std::getenv("JES_TEST_RC3_AUDIT") || std::getenv("JES_TEST_RC2_AUDIT")) && (kind=="image" || video_sample) && !stop.stop_requested())
+            std::cerr << "[rc3] " << fs::path(path).filename() << " output=" << layout.width << "x" << layout.height
+                      << " class=" << evaluated.rc2_flag << " zone=" << evaluated.rc2_vote
+                      << " applied=" << bool(evaluated.rc2_auto) << '\n';
         if (stop.stop_requested()) return;
-        const bool update_legacy=!native && (!appearance_only || refresh_matugen_dark);
-        Args args{"matugen","image",sample.string(),"-m","dark","-t",palette,"--source-color-index","0"};
-        if(update_legacy && file(sample) && file(config)){
-            auto own=args;
-            own.insert(own.end(),{"-c",config.string()});
-            run(std::move(own),stop);
-        }
-        if(stop.stop_requested()) return;
         if(video_sample) {
             evaluated.template_source=path;
             evaluated.template_image=sample.string();
         }
         appearance_.store(std::make_shared<const WallAppearance>(std::move(evaluated)));
         appearance_dirty_=true;
-        // The separate, explicitly enabled Matugen pass still themes external applications.
-        if(twice && (!appearance_only || refresh_user_theme) && file(sample))
-            run(std::move(args),stop);
     });
 }
 void Wallpaper::cache_previews() {
@@ -1499,14 +1417,13 @@ bool Wallpaper::poll() {
     const auto stamp = fs::last_write_time(settings_, ec);
     const bool config_changed = !ec && stamp != config_time_;
     if (config_changed) {
-        const auto previous_mode = mode, previous_wall = selected, previous_scheme = scheme,
-            previous_engine = theme_engine;
+        const auto previous_mode = mode, previous_wall = selected, previous_scheme = scheme;
         refresh();
-        if (previous_mode != mode || previous_wall != selected || previous_scheme != scheme || previous_engine != theme_engine)
-            update_media(mode,selected,true,true);
+        if (previous_mode != mode || previous_wall != selected || previous_scheme != scheme)
+            update_media(mode,selected,true);
     } else {
         sync_video();
-        if (theme_engine=="spectralium" && (mode=="image" || mode=="video") && file(selected)) {
+        if ((mode=="image" || mode=="video") && file(selected)) {
             const auto layout=active_wallpaper_layout();
             if ((layout.width && layout != rc2_layout_) || coreaura_layouts()!=coreaura_layouts_) refresh_appearance();
         }

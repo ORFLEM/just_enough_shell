@@ -47,10 +47,11 @@ void PanelState::close() {
     vw::reset_text_field("jes.panel.wifi.password");
 }
 
-void PanelState::toggle(const std::string& id) {
-    const bool closing = active == id;
-    close();
-    if (closing) return;
+void PanelState::select(const std::string& id) {
+    if (active == id) return;
+    wifi.clear();
+    password.clear();
+    vw::reset_text_field("jes.panel.wifi.password");
     active = id;
 }
 
@@ -77,9 +78,10 @@ PanelModel PanelState::model(const VarsData& data) {
                 const auto name = value(device, "name");
                 if (name.empty()) continue;
                 const auto kind = value(device, "kind", sink ? "sink" : "source");
-                const int level = std::atoi(value(device, "volume", "0").c_str());
-                add(value(device, "description", name) + (flag(device, "default") ? " ●" : "") +
-                    "  " + std::to_string(level) + "%");
+                const int level = std::clamp(std::atoi(value(device, "volume", "0").c_str()), 0, 150);
+                auto& meter = add(value(device, "description", name) + (flag(device, "default") ? " ●" : ""));
+                meter.level = level;
+                meter.muted = flag(device, "muted");
                 auto& row = add("");
                 action(row, "−5", helper("audio", {"set-volume", name, std::to_string(std::max(0, level - 5)), kind}));
                 action(row, "+5", helper("audio", {"set-volume", name, std::to_string(std::min(150, level + 5)), kind}));

@@ -3,7 +3,9 @@
 #include <cstdint>
 
 namespace JES {
-inline constexpr std::uint32_t native_addon_abi=1;
+// ABI 2 accounts for the Spectralium RectangleProps layout change.
+// Bump this when JES/VW C++ types used by native addons change layout.
+inline constexpr std::uint32_t native_addon_abi=2;
 // Build an extension against the same JES and VW revision as the host.
 struct NativeAddonApi {
     std::uint32_t abi;

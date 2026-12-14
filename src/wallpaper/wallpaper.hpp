@@ -69,13 +69,9 @@ struct Wallpaper {
     ~Wallpaper();
     bool open = false;
     bool enabled = true;
-    bool double_matugen = false;
     std::string tab = "image", query, scheme = "scheme-tonal-spot";
     std::string mode = "image", selected, shader, error;
     std::string theme_mode, default_theme_mode = "dark";
-    std::string theme_engine = "matugen";
-    std::string engine_label() const { return theme_engine == "spectralium" ? "Spectralium" : "Matugen"; }
-    void cycle_engine();
     bool cycle_accent_choice(int direction=1);
     bool has_accent_choice() const;
     std::string accent_choice_label() const;
@@ -149,7 +145,7 @@ struct Wallpaper {
     void draw(vw::Ui& ui, const vw::Output& output);
 
 private:
-    std::filesystem::path settings_, cache_, previews_, shader_dir_, bundled_, matugen_;
+    std::filesystem::path settings_, cache_, previews_, shader_dir_, bundled_;
     std::filesystem::file_time_type config_time_{};
     int accent_choice_ = 0;
     std::string accent_choice_wall_;
@@ -253,8 +249,7 @@ private:
     void load();
     void list();
     void save();
-    void update_media(std::string kind, std::string path, bool appearance_only = false,
-                      bool refresh_matugen_dark = false, bool refresh_user_theme = false);
+    void update_media(std::string kind, std::string path, bool appearance_only = false);
     std::atomic<std::shared_ptr<const WallAppearance>> appearance_;
     std::vector<aura::OutputLayout> coreaura_layouts_;
     std::atomic_bool appearance_dirty_{false};

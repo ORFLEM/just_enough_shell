@@ -93,10 +93,9 @@
 - `theme_mode / remember_ui` — `dark / true`: режим light, dark или auto; запоминание UI.
 - `nanoPlayer / nanoPlrSize` — `false / 200`: компактный плеер и его размер.
 - `disableCava / cava_type` — `false / stereospec`: эквалайзер; альтернатива widespect.
-- `user_matugen` — `false`: отдельный запуск Matugen для приложений.
 
 
-В `wallpaper.toml` задаются корневые `image_dirs` и `video_dirs` в `[dirs]` и `[state].theme_engine` (`matugen` по умолчанию, `spectralium` — штатная альтернатива). `templates.toml` включает [внешние шаблоны](./spectralium_rus.md#templates). При первом `jes-cli start-daemon` или `jes-cli initConf` создаются недостающие файлы. `jes-cli editConf` открывает основные настройки, `jes-cli editConf wallpaper` — папки обоев. Редактор выбирается по `$VISUAL` / `$EDITOR` или из установленных редакторов.
+В `wallpaper.toml` задаются корневые `image_dirs` и `video_dirs` в `[dirs]`. `templates.toml` включает [внешние шаблоны](./spectralium_rus.md#templates). При первом `jes-cli start-daemon` или `jes-cli initConf` создаются недостающие файлы. `jes-cli editConf` открывает основные настройки, `jes-cli editConf wallpaper` — папки обоев. Редактор выбирается по `$VISUAL` / `$EDITOR` или из установленных редакторов.
 
 ## CoreAura
 
@@ -223,7 +222,7 @@ nix build .#jes-shell
 
 <a id="build-dependencies"></a>
 
-**Зависимости:** C++23, CMake 3.25+, Go 1.25.2+, Ninja, VW/Facet, nlohmann/json, toml++, shaderc, pkg-config и makeWrapper. В flake также указаны Cava и sdbus-cpp. Для обоев нужен FFmpeg, для шейдеров — `glslc`. Matugen, Cava, звуковые инструменты, программы захвата и яркости нужны соответствующим интеграциям, а не для расчёта нативной палитры.
+**Зависимости:** C++23, CMake 3.25+, Go 1.25.2+, Ninja, VW/Facet, nlohmann/json, toml++, shaderc, pkg-config и makeWrapper. В flake также указаны Cava и sdbus-cpp. Для обоев нужен FFmpeg, для шейдеров — `glslc`. Cava, звуковые инструменты, программы захвата и яркости нужны соответствующим интеграциям, а не для расчёта нативной палитры.
 
 **Один список сборки.** Правила CMake используются Nix и рецептами Arch, Fedora, ALT и Debian/Ubuntu. Все устанавливают один набор файлов; обвязка зависимостей различается. См. [упаковку](../packaging/README.md).
 

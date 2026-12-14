@@ -30,11 +30,15 @@ view SessionLockScreen(model, width, height, flash, failure) {
             let strip = bw * (0.36 + 0.054 * failure)
             S.Rectangle(width: strip, height: 6, color: "dangerBg", opacity: failure,
                 radius: 3, place: { x: x + (bw - strip) / 2, y: bar_y })
-            S.Text(text: "Неверный пароль", align: "center", width: bw, size: 12,
+            S.Text(text: "Incorrect password", align: "center", width: bw, size: 18,
                 color: "lockWhite", place: { x: x, y: bar_y + 10 })
-        } else if flash > 0 {
-            S.Rectangle(width: bw * 0.36, height: 6, color: "lockWhite", opacity: flash,
-                radius: 3, place: { x: x + bw * 0.32, y: bar_y })
+        } else if !model.aod {
+            if flash > 0 {
+                S.Rectangle(width: bw * 0.36, height: 6, color: "lockWhite", opacity: flash,
+                    radius: 3, place: { x: x + bw * 0.32, y: bar_y })
+            }
+            S.Text(text: "Password", align: "center", width: bw, size: 18,
+                color: "lockWhite", place: { x: x, y: bar_y + 10 })
         }
     }
 }

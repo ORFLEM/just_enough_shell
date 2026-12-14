@@ -1,5 +1,7 @@
 #pragma once
 #include <atomic>
+#include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <nlohmann/json.hpp>
@@ -65,7 +67,15 @@ struct VarsData {
     }
 
     // ── Weather ──
-    std::string get_wthr_str()  const { return safe_str(wthr, "temp", "0") + "°C"; }
+    std::string get_wthr_str() const {
+        const auto temp = safe_str(wthr, "temp");
+        if (temp.empty()) return {};
+        double value{};
+        const auto end = temp.data() + temp.size();
+        const auto parsed = std::from_chars(temp.data(), end, value);
+        return parsed.ec == std::errc{} && parsed.ptr == end && std::isfinite(value)
+            ? temp + "°C" : std::string{};
+    }
     std::string get_wthr_icon() const { return safe_str(wthr, "icon"); }
 
     // ── Battery ──

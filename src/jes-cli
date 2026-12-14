@@ -64,7 +64,6 @@ call_method_int() { call_method "$@"; }
 
 wallShader()       { call_method_str "wallShader" "$1"; }
 toggleWallPicker() { call_method "toggleWallPicker"; }
-cycleThemeEngine() { call_method "cycleThemeEngine"; }
 wallType()         { call_method_int "wallType" "$1"; }
 togglePlayer()     { call_method "togglePlayer"; }
 toggleNetwork()    { call_method "toggleNetwork"; }
@@ -604,7 +603,6 @@ Available commands:
 
   wallShader <name>            - Set the specified shader for live wallpapers
   toggleWallPicker             - Open/close the wallpaper picker menu
-  cycleThemeEngine             - Switch between Matugen and Spectralium
   wallType <number>            - Switch the wallpaper type (static, live, etc.)
 
   toggleNetwork                - Toggle the network panel
@@ -674,7 +672,6 @@ if [ $# -gt 0 ]; then
         stop-daemon)      stop_daemon ;;
         wallShader)       wallShader "$1" ;;
         toggleWallPicker) toggleWallPicker ;;
-        cycleThemeEngine) cycleThemeEngine ;;
         wallType)         wallType "$1" ;;
         fixWalls) echo "Use the JES wallpaper picker or run fixWalls from your Quickshell checkout." >&2; exit 1 ;;
 

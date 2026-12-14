@@ -84,8 +84,9 @@ struct PluginCenter {
         pages=pack(plugins.scan());
         page=std::clamp(page,0,std::max(0,int(pages.size())-1));
     }
-    void toggle() {
-        open = !open;
+    void set_visible(bool visible) {
+        if (open == visible) return;
+        open = visible;
         if (open) { wheel=0; reload(true); sample(true); }
     }
     void scroll(double delta) {
@@ -184,7 +185,7 @@ struct PluginCenter {
          });
     }
 
-    template<class Actions> vw::Widget draw(vw::Ui& ui, Actions& a, float width, float height, float radius) {
+    template<class Actions> vw::Widget draw(vw::Ui& ui, Actions& a, float width, float height) {
         namespace S = spectralium;
         const float gap = std::clamp(theme.spacing, 2.f, 8.f);
         const float pad = std::clamp(theme.margins, 4.f, 16.f);
@@ -193,10 +194,10 @@ struct PluginCenter {
         const float pager = multiple ? 22.f : 0.f;
         const float th = std::max(1.f,(height-2*pad-pager-6*gap)/rows);
         const float font=std::clamp(theme.fontSize,11.f,19.f);
-        const auto frame = S::Rectangle(ui, {.color="bg1", .opacity=.85f, .width=width, .height=height, .radius=radius,
+        const auto frame = S::Rectangle(ui, {.color="transparent", .width=width, .height=height, .radius=0.f,
             .depth=0.f, .on_scroll=[this](const vw::ScrollEvent& e){ scroll(e.delta); }});
-        plugins.navigate=[&a](std::string_view view){a.plugin_center.open=false; a.toggle_jwindow(std::string(view));};
-        if (pages.empty()) S::Text(ui,{.text="Нет активных Facet-плиток.",.place={.x=pad,.y=pad},
+        plugins.navigate=[&a](std::string_view view){a.close_panel(); a.toggle_jwindow(std::string(view));};
+        if (pages.empty()) S::Text(ui,{.text="No active plugin tiles.",.place={.x=pad,.y=pad},
             .size=font,.width=std::max(1.f,width-2*pad),.max_lines=2});
         else for (const auto& t:pages[page]) {
             const float x=pad+t.x*(tw+gap), y=pad+t.y*(th+gap);

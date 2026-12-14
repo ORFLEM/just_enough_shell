@@ -29,7 +29,6 @@
   dbus,
   python3,
   glib,
-  matugen,
   grim,
   wl-clipboard,
   pipewire,
@@ -74,7 +73,7 @@ clangStdenv.mkDerivation {
       --set VW_GLSLC "${lib.getBin shaderc}/bin/glslc" \
       --prefix PATH : ${
         lib.makeBinPath [
-          cava shaderc pamixer pulseaudio dbus ffmpeg python3 glib matugen grim
+          cava shaderc pamixer pulseaudio dbus ffmpeg python3 glib grim
           wl-clipboard pipewire brightnessctl ddcutil
         ]
       }

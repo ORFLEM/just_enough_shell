@@ -4,6 +4,7 @@
 #include "bar/vertical_bar.hpp"
 #include "bar/popups/player.facet.hpp"
 #include "bar/popups/panels.hpp"
+#include "bar/popups/popup_handoff.hpp"
 #include "bar/popups/plugin_center.hpp"
 #include "bar/popups/calendar.hpp"
 #include "bar/popups/calendar.facet.hpp"
@@ -84,8 +85,8 @@ void load_palette(JES::Theme& target, const std::filesystem::path& path, bool ba
             {&JES::Theme::font, "font", "base06"},
             {&JES::Theme::fontDark, "fontDark", "base01"}
         }};
-        for (const auto& [member, matugen_key, base_key] : roles) {
-            const auto hex = data.at(base16 ? base_key : matugen_key).get<std::string>();
+        for (const auto& [member, jes_key, base_key] : roles) {
+            const auto hex = data.at(base16 ? base_key : jes_key).get<std::string>();
             const auto digits = std::string_view(hex).substr(hex.starts_with('#') ? 1 : 0);
             if (digits.size() != 6 || digits.find_first_not_of("0123456789abcdefABCDEF") != digits.npos)
                 throw std::runtime_error("invalid palette color");
@@ -168,9 +169,9 @@ struct AppConfig {
     bool vsync = true;
     bool custom_wallpaper_engine = false;
     bool do_not_disturb = false;
+    bool enableScreenshotNotif = true;
     JES::CoreAuraOptions core_aura;
     bool disable_corners = false;
-    bool user_matugen = false;
     JES::external_themes::Config user_gen;
     bool user_gen_valid = true;
     std::vector<std::string> logout_command;
@@ -251,7 +252,7 @@ std::optional<AppConfig> load_app_config() {
             cfg.custom_wallpaper_engine = (*settings)["custom_wallpaper_engine"].value_or(false);
             cfg.disable_corners = (*settings)["disableCorners"].value_or(false);
             cfg.do_not_disturb = (*settings)["doNotDisturb"].value_or(false);
-            cfg.user_matugen = (*settings)["user_matugen"].value_or(false);
+            cfg.enableScreenshotNotif = (*settings)["enableScreenshotNotif"].value_or(true);
             cfg.wm = (*settings)["wm"].value_or(std::string("auto"));
             cfg.wm_type = (*settings)["wm_type"].value_or(std::string("auto"));
             if (cfg.wm_type == "coodrinates") cfg.wm_type = "coordinates";
@@ -436,7 +437,6 @@ struct AppActions {
     void wall_accent() { if (!picking_lock_background) wallpaper.choose_scheme(wallpaper.scheme == "scheme-vibrant" ? "classic" : "vibrant"); }
     void wall_theme(int direction=1) { if (!picking_lock_background && wallpaper.cycle_theme(direction)) reload_theme(); }
     void wall_hue(int direction=1) { if(!picking_lock_background && wallpaper.cycle_accent_choice(direction)) reload_theme(); }
-    void wall_engine() { if (!picking_lock_background) wallpaper.cycle_engine(); }
     void wall_cache() { if (!picking_lock_background) wallpaper.cache_previews(); }
     void wall_catalog_mode() { if(wallpaper.open) wallpaper.toggle_catalog(); }
     void wall_collection(bool anime) { if(wallpaper.open) wallpaper.select_collection(anime); }
@@ -479,27 +479,34 @@ struct AppActions {
 
     void show_panel(const std::string& id) {
         if (id == "calendar") {
+            close_panel();
             holiday_cell.reset();
             calendar.toggle();
             if (calendar.open) weather_last = false;
             return;
         }
         if (id == "weather") {
+            close_panel();
             weather_open = !weather_open;
             if (weather_open) { weather_offset = 0; weather_last = true; }
             return;
         }
         if (id == "power") {
+            close_panel();
             power.toggle();
             return;
         }
-        if (id == "plugin") {
-            if (!plugin_center.open) panels.close();
-            plugin_center.toggle();
-            return;
-        }
-        plugin_center.open = false;
-        panels.toggle(id);
+        if (panels.active == id) close_panel();
+        else select_panel(id);
+    }
+    void select_panel(const std::string& id) {
+        if (panels.active == id) return;
+        state->player.open = false;
+        power.close();
+        weather_open = false;
+        calendar.open = false;
+        panels.select(id);
+        plugin_center.set_visible(id == "plugin");
         vw::set_scroll_offset("jes.panel." + id, 0);
     }
     void calendar_move(int step) { holiday_cell.reset(); calendar.move(step); }
@@ -519,7 +526,7 @@ struct AppActions {
     }
     void power_activate(int index);
 
-    void close_panel() { panels.close(); }
+    void close_panel() { plugin_center.set_visible(false); panels.close(); }
     void panel_action(std::size_t row, std::size_t cell) { panels.run(row, cell, panel_model); }
 
     void toggle_clock() { state->show_date = !state->show_date; }
@@ -539,7 +546,7 @@ struct AppActions {
         // Apply the relative step before the next wheel event, just like JES in QML.
         JES::exec_command(delta < 0 ? "pamixer -i 5" : "pamixer -d 5");
     }
-    void toggle_player() { state->player.toggle(); }
+    void toggle_player() { close_panel(); state->player.toggle(); }
     void toggle_player_image() { state->player.toggle_image(); }
 };
 
@@ -825,7 +832,6 @@ int main(int argc, char** argv) {
     if (!std::filesystem::is_directory(wall_assets))
         wall_assets = std::filesystem::path(actions.scripts_path).parent_path() / "wallpaper-shaders";
     actions.wallpaper.enabled = !current_cfg.custom_wallpaper_engine;
-    actions.wallpaper.double_matugen = current_cfg.user_matugen;
     actions.wallpaper.set_shader_path(wall_assets);
     actions.wallpaper.default_theme_mode = current_cfg.theme_mode;
     actions.wallpaper.refresh();
@@ -842,8 +848,12 @@ int main(int argc, char** argv) {
     auto screenpicker_shader = std::filesystem::path(JES::get_exe_dir()) / "screenpicker.vws";
     if (!std::filesystem::is_regular_file(screenpicker_shader))
         screenpicker_shader = std::filesystem::path(actions.scripts_path).parent_path() / "shaders/screenpicker.vws";
+    JES::NotificationCards notification_cards; // Outlives the capture worker.
     JES::ScreenPicker screenpicker(std::filesystem::is_regular_file(screenpicker_shader)
-        ? screenpicker_shader : std::filesystem::path{});
+        ? screenpicker_shader : std::filesystem::path{}, [&](const auto& file, const auto& output) {
+            notification_cards.post_screenshot(file.filename().string(), output);
+        });
+    screenpicker.set_notifications(current_cfg.enableScreenshotNotif);
     ipc.bind("screenpicker", [&] { screenpicker.activate(); });
 
     ipc.bind("toggleWallPicker", [&] { actions.wall_toggle(); });
@@ -860,7 +870,6 @@ int main(int argc, char** argv) {
     ipc.bind("cycleTheme", [&] { actions.wall_theme(); });
     ipc.bind("cycleAccent", [&] { actions.wall_accent(); });
     ipc.bind("cycleWallpaperHue", [&] { actions.wall_hue(); });
-    ipc.bind("cycleThemeEngine", [&] { actions.wall_engine(); });
     ipc.bind("wallType", [&](const std::string& type) {
         if (type == "1") actions.wallpaper.mode = "image";
         else if (type == "2") actions.wallpaper.mode = "shader";
@@ -925,8 +934,7 @@ int main(int argc, char** argv) {
     // Called with vars_rt.mtx held, only publishes display fields on change.
     const auto publish_lock_snapshot = [&] {
         const auto& vars = state.vars;
-        auto temperature = vars.safe_str(vars.wthr, "temp");
-        JES::lock_feed::Snapshot next{temperature.empty() ? "" : temperature + "°C",
+        JES::lock_feed::Snapshot next{vars.get_wthr_str(),
                                      vars.get_plr_title(), vars.get_plr_artist(),
                                      vars.is_plr_playing()};
         if (!next.playing) {
@@ -1027,7 +1035,7 @@ int main(int argc, char** argv) {
                           << config_path << std::endl;
             }
 
-            // Следим за каталогом, а не самим JSON: Matugen и другие генераторы
+            // Следим за каталогом, а не самим JSON: внешние генераторы
             // могут записывать файл через временный файл + rename().
             const std::filesystem::path theme_file(theme_path);
             const std::string theme_dir = theme_file.parent_path().string();
@@ -1177,17 +1185,19 @@ int main(int argc, char** argv) {
     };
     
     vw::App app;
-    JES::NotificationCards notification_cards;
     const auto notification_service = vw::notifications::start();
     if (notification_service.running) {
         notification_cards.set_quiet(current_cfg.do_not_disturb);
         app.on_event(vw::notifications::event_fd(), vw::notifications::drain_events);
-        app.surface([&](vw::Ui& ui) {
-            notification_cards.draw(ui,[&](const std::string& output,float y){core_aura.notice(output,y);});
-        });
     } else {
         std::cerr << "[notifications] " << notification_service.error << '\n';
     }
+    if (notification_cards.screenshot_event_fd() >= 0)
+        app.on_event(notification_cards.screenshot_event_fd(), [&] { return notification_cards.drain_screenshot(); });
+    app.surface([&](vw::Ui& ui) {
+        notification_cards.draw(ui,[&](const std::string& output,float y){core_aura.notice(output,y);},
+                                notification_service.running);
+    });
     
     app.per_output([&](vw::Ui& ui, const vw::Output& output) {
         actions.wallpaper.draw(ui, output);
@@ -1221,7 +1231,7 @@ int main(int argc, char** argv) {
             !std::strftime(weekday, sizeof weekday, "%A", &local)) return;
 
         const auto& wall=actions.wallpaper;
-        const bool adaptive=wall.enabled && wall.theme_engine=="spectralium" &&
+        const bool adaptive=wall.enabled &&
             (wall.mode=="image" || wall.mode=="video");
         const auto sample=adaptive ? wall.appearance() : nullptr;
         const bool usable=sample && !sample->btime_view.empty() &&
@@ -1399,7 +1409,7 @@ int main(int argc, char** argv) {
             return flat;
         }
     };
-    CornerPulse wall_corner{corner_update_fd},player_corner{corner_update_fd},plugin_corner{corner_update_fd},
+    CornerPulse wall_corner{corner_update_fd},player_corner{corner_update_fd},
         panel_corner{corner_update_fd},map_corner{corner_update_fd},jwindow_corner{corner_update_fd};
     app.surface([&](vw::Ui& ui) {
         JES::spectralium::ButtonFrame frame(bar_buttons);
@@ -1412,9 +1422,8 @@ int main(int argc, char** argv) {
         const auto now=SteadyClock::now();
         const float wall_pulse=wall_corner.sample(now);
         const float player_pulse=player_corner.sample(now);
-        const float plugin_pulse=plugin_corner.sample(now);
+        const float panel_pulse=panel_corner.sample(now);
         if(current_cfg.side_bar()){
-            const float panel_pulse=panel_corner.sample(now);
             auto bar=JES::vertical_bar::draw(ui,snapshot,actions,bar_carousel,current_cfg.right_bar(),
                 current_cfg.minibar?current_cfg.minibarSize:0.f);
             painted_bar_output=vw::current_output().name;
@@ -1428,7 +1437,7 @@ int main(int argc, char** argv) {
                 const bool right=current_cfg.right_bar();
                 background.corner_radii[right?0:1]=background.radius*(1.f-wall_pulse);
                 background.corner_radii[right?3:2]=background.radius*
-                    (1.f-std::max({player_pulse,plugin_pulse,panel_pulse}));
+                    (1.f-std::max(player_pulse,panel_pulse));
             }
             ui.surface({.width=JES::theme.panelHeight()+JES::theme.wtw,.height=0,
                 .anchor=side_anchor()|vw::anchor::top|vw::anchor::bottom,.layer=vw::Layer::top,
@@ -1462,7 +1471,7 @@ int main(int argc, char** argv) {
         const bool jw_at_corner=!current_cfg.minibar; // short centered rail has no lower-left seam
         background.corner_radii[left_index] = radius * (1.f - std::max({wall_pulse,
             map_at_corner?map_pulse:0.f,jw_at_corner?jwindow_pulse:0.f}));
-        background.corner_radii[right_index] = radius * (1.f - std::max(player_pulse,plugin_pulse));
+        background.corner_radii[right_index] = radius * (1.f - std::max(player_pulse,panel_pulse));
 
         ui.surface({
             .width = 0,
@@ -1496,6 +1505,14 @@ int main(int argc, char** argv) {
         });
     });
     
+    JES::PopupHandoff right_popup_handoff;
+    const auto sample_right_popup = [&] {
+        const int target = !actions.panels.active.empty() ? -1 : state.player.open ? 1 : 0;
+        const auto frame = right_popup_handoff.sample(target, .25f * JES::theme.animations, SteadyClock::now());
+        if (frame.moving) vw::request_animation_continuation();
+        return frame;
+    };
+
     // Player
     app.surface([&](vw::Ui& ui) {
         UiSnapshot snapshot = make_snapshot();
@@ -1519,13 +1536,17 @@ int main(int argc, char** argv) {
         const float target_art = std::clamp(cover_h * std::clamp(art_ratio,.05f,21.f/9.f),1.f,art_limit);
         const float player_height = std::min(cap,524.f)+gap;
 
-        if (!snapshot.player.open) player_buttons.clear();
+        const float reveal = sample_right_popup().player;
+        const bool interactive = snapshot.player.open && reveal > 0.f;
+        if (!interactive) player_buttons.clear();
+        // Keep the layer configured even at zero reveal, without an input region.
+        // Otherwise the first Wayland configure consumes the start of the slide.
         JES::spectralium::ButtonFrame frame(player_buttons);
         const float lane_width = float(max_player_width)+(side?gap:0.f);
         const bool player_top=!side&&JES::theme.barOnTop;
         const bool player_right=!side||current_cfg.right_bar();
         const auto body = views::Player(ui, snapshot, actions, lane_width,
-                                        target_art, art_limit, player_height,player_top,player_right,side);
+                                        target_art, art_limit, player_height,player_top,player_right,side,reveal);
         const auto& bounds = ui.scene().rectangles[body.begin];
         if(side){
             const float distance=player_right?lane_width-bounds.x-body.width:bounds.x;
@@ -1538,7 +1559,7 @@ int main(int argc, char** argv) {
             std::max(body.height,std::min(cap,snapshot.player.show_image?518.f:218.f)),JES::vertical_bar::Dock::bottom)
             :popup_dock_margin("player",output,std::max(body.width,chrome+target_art),gap,gap);
         std::vector<std::array<std::int32_t, 4>> input_regions;
-        if (snapshot.player.open) {
+        if (interactive) {
             const int top = std::max(0, static_cast<int>(std::floor(bounds.y)));
             const int bottom = static_cast<int>(std::ceil(std::min(player_height, bounds.y + body.height)));
             const int left = std::max(0,static_cast<int>(std::floor(bounds.x)));
@@ -1712,8 +1733,8 @@ int main(int argc, char** argv) {
             const auto snapshot = make_snapshot();
             preview.update_clock();
             preview.date = state.current_date.empty() ? "Дата" : state.current_date;
-            preview.weather = snapshot.vars.wthr.is_object() && !snapshot.vars.wthr.empty()
-                ? snapshot.vars.get_wthr_str() : "Погода недоступна";
+            preview.weather = snapshot.vars.get_wthr_str();
+            if (preview.weather.empty()) preview.weather = "Погода недоступна";
             preview.track = snapshot.vars.get_plr_title();
             if (preview.track.empty()) preview.track = "Ничего не играет";
             preview.artist = snapshot.vars.get_plr_artist();
@@ -1765,101 +1786,84 @@ int main(int argc, char** argv) {
 
     JES::spectralium::ButtonFrame::States popup_buttons;
     app.surface([&](vw::Ui& ui) {
-        JES::spectralium::ButtonFrame frame(popup_buttons);
-        const bool panel_open=!actions.panels.active.empty();
-        const float progress=vw::animate("jes.panel.reveal",panel_open?1.f:0.f,
-            {.duration=.22*JES::theme.animations,.initial=0.f,.easing=vw::Easing::out_cubic});
-        if(!panel_open&&progress<=0.f){panel_corner.observe(0.f,0.f,0.f);return;}
-        JES::VarsData data;
-        {
-            std::lock_guard lock(vars_rt.mtx);
-            data = state.vars;
-        }
-        if(panel_open)actions.panel_model = actions.panels.model(data);
-        const auto output = vw::current_output();
-        const bool side=current_cfg.side_bar();
-        const int width = output.width ? std::clamp<int>(int(output.width)-2*int(JES::theme.wtw)-
-            (side?int(JES::theme.panelHeight()+JES::theme.wtw):0),1,480) : 480;
-        const int height = output.height ? std::clamp<int>(output.height - 100, 160, 440) : 440;
-        const float lane_width=width+(side?std::max(0.f,JES::theme.wtw):0.f);
-        const float radius=side?side_radius(width,progress):JES::theme.rad(0);
-        const auto panel=views::BarPanel(ui, actions.panel_model, actions, width, height,radius);
-        const float x=side?side_slide(float(width),progress):0.f;
-        const float y=side?0.f:(JES::theme.barOnTop?-1.f:1.f)*float(height)*(1.f-progress);
-        if(side)panel_corner.observe(side_clearance(width,progress),std::min(lane_width,x+width)-std::max(0.f,x),JES::theme.wtw);
-        else panel_corner.observe(0.f,0.f,0.f);
-        ui.move(panel,x,y);
-        std::vector<std::array<std::int32_t,4>> regions;
-        if(panel_open)popup_input(regions,x,y,width,height,lane_width,height);
-        if(panel_open)ui.keyboard([&](const vw::KeyEvent& key) {
-            if (key.name != "Escape") return false;
-            actions.close_panel();
-            return true;
-        }, actions.panel_model.password ? vw::Keyboard::exclusive : vw::Keyboard::on_demand);
-        const auto inset = static_cast<std::int32_t>(JES::theme.wtw);
-        const auto offset = side?popup_side_margin("bar-panel",output,float(height),JES::vertical_bar::Dock::bottom)
-            :popup_dock_margin("bar-panel",output,float(width),0.f);
-        ui.surface({
-            .width = lane_width,
-            .height = height,
-            .anchor = side?side_anchor()|vw::anchor::bottom:bar_edge()|vw::anchor::right,
-            .layer = vw::Layer::overlay,
-            .margin = side?side_margin(0,inset,offset):JES::theme.barOnTop
-                ? vw::Margin{offset, inset, 0, 0}
-                : vw::Margin{0, inset, offset, 0},
-            .exclusive_zone = -1,
-            .surface_namespace = "jes-bar-panel",
-            .input_regions=std::move(regions)
-        });
-    });
-
-    JES::spectralium::ButtonFrame::States plugin_center_buttons;
-    app.surface([&](vw::Ui& ui) {
         auto& center = actions.plugin_center;
-        const bool open = center.open;
-        const double t = vw::animate("jes.plugin-center.slide", open ? 1.f : 0.f,
-            {.duration = .25 * JES::theme.animations, .initial = 0.f, .easing = vw::Easing::out_cubic});
-        if (!open && t <= 0.) { plugin_corner.observe(0.f,0.f,0.f); return; }
-
-        JES::spectralium::ButtonFrame frame(plugin_center_buttons);
+        const bool open = !actions.panels.active.empty();
+        const float slide = sample_right_popup().panel;
+        const bool interactive = open && slide > 0.f;
+        const bool another_popup = actions.power.open || actions.weather_open || actions.calendar.open;
         const auto output = vw::current_output();
         const int sw = output.width ? static_cast<int>(output.width) : 1024;
         const int sh = output.height ? static_cast<int>(output.height) : 700;
         const int gap = std::max(0, static_cast<int>(std::lround(JES::theme.wtw)));
         const int bar = std::max(0, static_cast<int>(std::lround(JES::theme.panelHeight())));
-        const bool top = JES::theme.barOnTop;
-        const bool side=current_cfg.side_bar();
-        const auto layout = JES::PluginCenter::geometry(side?std::max(1,sw-bar-2*gap):sw,
-            sh,bar,gap,side?false:top,side?1.f:float(t),open);
-        if (open) center.reload();
-        center.sample();
-        const float lane_width=layout.width+(side?JES::theme.wtw:0.f);
-        const auto panel = center.draw(ui, actions,float(layout.width),float(layout.height),
-                                       side?side_radius(layout.width,float(t)):JES::theme.rad(0));
-        const float x=side?side_slide(float(layout.width),float(t)):0.f;
-        if(side)plugin_corner.observe(side_clearance(layout.width,float(t)),
-            std::min(lane_width,x+layout.width)-std::max(0.f,x),JES::theme.wtw);
-        else plugin_corner.observe(top?layout.y:float(layout.lane-layout.height)-layout.y,
-            std::min(float(layout.lane),layout.y+layout.height)-std::max(0.f,layout.y),float(gap));
-        ui.move(panel,x,layout.y);
-        std::vector<std::array<std::int32_t,4>> region;
-        if (layout.interactive) popup_input(region,x,layout.y,layout.width,layout.height,lane_width,layout.lane);
-        if (open) ui.keyboard([&center](const vw::KeyEvent& ev) {
-            if (ev.name=="Escape") center.open=false;
-            else if (ev.name=="Left" || ev.name=="Page_Up") center.turn(-1);
-            else if (ev.name=="Right" || ev.name=="Page_Down") center.turn(1);
+        const bool top = JES::theme.barOnTop, side = current_cfg.side_bar();
+        // One dock, one set of bounds and one animation for all four tabs.
+        const auto box = JES::PluginCenter::geometry(side?std::max(1,sw-bar-2*gap):sw,
+            sh,bar,gap,side?false:top,side?1.f:slide,interactive);
+        const float width=box.width, height=box.height;
+        const float nav=std::min(width*.40f,(width<360.f?88.f:106.f));
+        const float pad=std::min(8.f,width*.04f);
+        const float body_width=std::max(1.f,width-nav-2*pad-6.f);
+        const float radius=side?side_radius(width,slide):JES::theme.rad(0);
+        const float lane_width=width+(side?float(gap):0.f);
+        const int offset = side?popup_side_margin("bar-panel",output,height,JES::vertical_bar::Dock::bottom)
+            :popup_dock_margin("bar-panel",output,width,float(gap),float(gap));
+        const auto configure = [&](std::vector<std::array<std::int32_t,4>> regions) {
+            ui.surface({.width=lane_width,.height=float(box.lane),
+                .anchor=side?side_anchor()|vw::anchor::bottom:bar_edge()|vw::anchor::right,.layer=vw::Layer::overlay,
+                .margin=side?side_margin(0,0,offset):top?vw::Margin{offset,gap,0,0}:vw::Margin{0,gap,offset,0},
+                .exclusive_zone=-1,.surface_namespace="jes-bar-panel",.input_regions=std::move(regions),
+                .on_closed=[&actions]{actions.close_panel();}});
+        };
+        // Keep the layer configured with the final geometry while parked.
+        // No real content, input region, keyboard focus or plugin work while hidden.
+        if (slide <= 0.f || (!open && another_popup)) {
+            panel_corner.observe(0.f,0.f,0.f);
+            ui.rectangle({.width=1,.height=1,.color=vw::rgba(0)});
+            configure({});
+            return;
+        }
+
+        JES::spectralium::ButtonFrame frame(popup_buttons);
+        if (open) {
+            if (actions.panels.active == "plugin") {
+                actions.panel_model = {.id="plugin",.title="Plugins"};
+                center.reload();
+                center.sample();
+            } else {
+                JES::VarsData data;
+                {
+                    std::lock_guard lock(vars_rt.mtx);
+                    data = state.vars;
+                }
+                actions.panel_model = actions.panels.model(data);
+            }
+        }
+        const bool plugin = actions.panel_model.id == "plugin";
+        auto panel = views::BarPanel(ui,actions.panel_model,actions,width,height,radius,nav,pad,body_width);
+        if (plugin) {
+            const float h=std::max(1.f,height-40.f-pad);
+            auto body=center.draw(ui,actions,body_width,h);
+            ui.move(body,pad,40.f);
+            ui.clip(body,{.x=pad,.y=40.f,.width=body_width,.height=h});
+            panel.end=ui.scene().rectangles.size();
+        }
+        const float x=side?side_slide(width,slide):0.f;
+        if(side)panel_corner.observe(side_clearance(width,slide),
+            std::min(lane_width,x+width)-std::max(0.f,x),float(gap));
+        else panel_corner.observe(top?box.y:float(box.lane-box.height)-box.y,
+            std::min(float(box.lane),box.y+height)-std::max(0.f,box.y),float(gap));
+        ui.move(panel,x,box.y);
+        std::vector<std::array<std::int32_t,4>> regions;
+        if (box.interactive) popup_input(regions,x,box.y,width,height,lane_width,float(box.lane));
+        if (interactive) ui.keyboard([&, plugin](const vw::KeyEvent& key) {
+            if (key.name == "Escape") actions.close_panel();
+            else if (plugin && (key.name == "Left" || key.name == "Page_Up")) center.turn(-1);
+            else if (plugin && (key.name == "Right" || key.name == "Page_Down")) center.turn(1);
             else return false;
             return true;
-        },vw::Keyboard::on_demand);
-        const int offset = side?popup_side_margin("plugin-center",output,float(layout.height),JES::vertical_bar::Dock::bottom)
-            :popup_dock_margin("plugin-center",output,float(layout.width),float(gap));
-        ui.surface({.width=lane_width,.height=float(layout.lane),
-            .anchor=side?side_anchor()|vw::anchor::bottom:bar_edge()|vw::anchor::right,.layer=vw::Layer::top,
-            .margin=side?side_margin(0,0,offset):top?vw::Margin{offset,gap,0,0}:vw::Margin{0,gap,offset,0},
-            .exclusive_zone=-1,.surface_namespace="jes-plugin-center",
-            .input_regions=std::move(region),
-            .on_closed=[&center]{center.open=false;},
-            .refresh_interval=1.0});
+        }, !plugin && actions.panel_model.password ? vw::Keyboard::exclusive : vw::Keyboard::on_demand);
+        configure(std::move(regions));
     });
 
     auto bridge_shader = std::filesystem::path(JES::get_exe_dir()) / "popup-bridge.vws";
@@ -2109,7 +2113,6 @@ int main(int argc, char** argv) {
                 if (wall.parameter.empty()) wall.cycle_parameter(1);
                 const auto& param=wall.parameter;
                 if (param=="media") wall.cycle_media(direction);
-                else if (param=="engine") actions.wall_engine();
                 else if (param=="style") actions.wall_accent();
                 else if (param=="theme") actions.wall_theme(direction);
                 else if (param=="hue") actions.wall_hue(direction);
@@ -2245,9 +2248,9 @@ int main(int argc, char** argv) {
                 osd.reload_plugins(true);
             }
             if (notification_service.running) notification_cards.set_quiet(current_cfg.do_not_disturb);
+            screenpicker.set_notifications(current_cfg.enableScreenshotNotif);
             configure_aura();
             actions.wallpaper.enabled = !current_cfg.custom_wallpaper_engine;
-            actions.wallpaper.double_matugen = current_cfg.user_matugen;
             if (actions.wallpaper.poll()) reload_theme();
             if (std::exchange(weather_cache_changed, false)) {
                 if (auto weather = JES::read_weather_cache(); weather.is_object()) {

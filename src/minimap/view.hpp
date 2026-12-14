@@ -116,7 +116,7 @@ inline vw::Widget MiniMapPanel(vw::Ui& ui,MiniMap& model,float w,float h,bool in
     if (!model.error.empty()) label(model.error,2*p,h-2*btn_h-2*p,std::max(1.f,cw-2*p));
     button("full",model.full?"↙":"↗",p+cw-btn_h,p,btn_h,[&model]{model.expand();});
     button("center","⊙",p+cw-2*btn_h-g,p,btn_h,[&model]{model.re_center();});
-    if (cw>=4*btn_h+2*g) {
+    if (model.full && cw>=4*btn_h+2*g) {
         const float iw=std::min(104.f,cw-2*btn_h-2*g);
         button("icons",model.outline_icons?"Контурные":"Обычные",p+cw-2*btn_h-2*g-iw,p,iw,
             [&model]{model.outline_icons=!model.outline_icons;});

@@ -39,9 +39,9 @@ bool run(std::vector<std::string> arguments, const char* input = nullptr) {
     return reaped == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
-void capture_region(const std::string& geometry) {
+fs::path capture_region(const std::string& geometry) {
     const auto* home = std::getenv("HOME");
-    if (!home || !*home) return;
+    if (!home || !*home) throw std::runtime_error("HOME is unset");
     const auto dir = fs::path(home) / "Screenshots";
     fs::create_directories(dir);
     auto temporary = (dir / ".jes-XXXXXX.png").string();
@@ -70,12 +70,12 @@ void capture_region(const std::string& geometry) {
         if (ec != std::errc::file_exists) throw std::system_error(ec, "save screenshot");
         dest = dir / std::format("{}_screenshot-{}.png", date, suffix);
     }
-    if (!run({"wl-copy", "--type", "image/png"}, dest.c_str()))
-        std::cerr << "[screenpicker] wl-copy failed. Screenshot saved at " << dest << '\n';
+    return dest;
 }
 }
 
-ScreenPicker::ScreenPicker(fs::path shader) : shader_(std::move(shader).string()) {}
+ScreenPicker::ScreenPicker(fs::path shader, Saved saved)
+    : shader_(std::move(shader).string()), saved_(std::move(saved)) {}
 
 void ScreenPicker::activate() {
     if (capturing_) return;
@@ -115,7 +115,7 @@ void ScreenPicker::finish(const vw::Output& output, const vw::DragEvent& event) 
     const auto geometry = std::format("{},{} {}x{}", output.x + x, output.y + y, width, height);
 
     capturing_ = true;
-    capture_ = std::jthread([this, geometry](std::stop_token stop) {
+    capture_ = std::jthread([this, geometry, output_name = output.name, notify = notifications_](std::stop_token stop) {
         struct Reset {
             std::atomic<bool>& flag;
             ~Reset() { flag = false; }
@@ -123,7 +123,10 @@ void ScreenPicker::finish(const vw::Output& output, const vw::DragEvent& event) 
         std::this_thread::sleep_for(150ms);
         if (stop.stop_requested()) return;
         try {
-            capture_region(geometry);
+            const auto dest = capture_region(geometry);
+            if (notify && saved_) saved_(dest, output_name);
+            if (!run({"wl-copy", "--type", "image/png"}, dest.c_str()))
+                std::cerr << "[screenpicker] wl-copy failed. Screenshot saved at " << dest << '\n';
         } catch (const std::exception& e) {
             std::cerr << "[screenpicker] " << e.what() << '\n';
         }

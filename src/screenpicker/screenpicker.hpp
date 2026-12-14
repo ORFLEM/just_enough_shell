@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <thread>
 #include <unordered_set>
@@ -12,7 +13,9 @@ namespace JES {
 
 class ScreenPicker {
 public:
-    explicit ScreenPicker(std::filesystem::path shader);
+    using Saved = std::function<void(const std::filesystem::path&, const std::string&)>;
+    explicit ScreenPicker(std::filesystem::path shader, Saved saved = {});
+    void set_notifications(bool enabled) { notifications_ = enabled; }
     void activate();
     void draw(vw::Ui& ui, const vw::Output& output);
 
@@ -28,6 +31,8 @@ private:
     std::unordered_set<std::string> drawn_outputs_;
     unsigned generation_ = 0;
     bool open_ = false;
+    bool notifications_ = true;
+    Saved saved_;
     std::atomic<bool> capturing_ = false;
     std::jthread capture_;
 

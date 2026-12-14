@@ -90,13 +90,13 @@ File: `~/.config/JES/config.toml` ([settings]).
 - `wtw / spacing / margins` — `6 / 3 / 3`: widget separation, block gaps and nested insets.
 - `animation / disableCorners / doNotDisturb` — `1.0 / false / false`: animation speed, screen corners and quiet mode.
 - `custom_wallpaper_engine / enable_base16` — `false / false`: turn off built-in wallpapers; give the manual Base16 palette priority.
+- `enableScreenshotNotif` (default: `true`): show a notification when Screenpicker saves a file, even in JES Do Not Disturb.
 - `theme_mode / remember_ui` — `dark / true`: light, dark or auto; remember UI state.
 - `nanoPlayer / nanoPlrSize` — `false / 200`: compact player and its size.
 - `disableCava / cava_type` — `false / stereospec`: equalizer; widespect is the alternative.
-- `user_matugen` — `false`: separate Matugen run for apps.
 
 
-Set `image_dirs` and `video_dirs` under `[dirs]` in `wallpaper.toml`. `[state].theme_engine` defaults to `matugen`; choose `spectralium` for the native engine. `templates.toml` configures [external templates](./spectralium_eng.md#templates). `jes-cli start-daemon` and `jes-cli initConf` create missing configs. Use `jes-cli editConf wallpaper` to edit wallpaper folders, or `jes-cli editConf` for general settings. The command uses `$VISUAL` / `$EDITOR`, or an available editor.
+Set `image_dirs` and `video_dirs` under `[dirs]` in `wallpaper.toml`. `templates.toml` configures [external templates](./spectralium_eng.md#templates). `jes-cli start-daemon` and `jes-cli initConf` create missing configs. Use `jes-cli editConf wallpaper` to edit wallpaper folders, or `jes-cli editConf` for general settings. The command uses `$VISUAL` / `$EDITOR`, or an available editor.
 
 ## CoreAura
 
@@ -140,6 +140,8 @@ Spectralium is both the JES design system and its native palette generator. Geom
 <summary>Historical Quickshell screenshots (not the current VW interface)</summary>
 
 ### Control panel
+Left-click volume for Audio, right-click for Network and middle-click for Bluetooth. Right-click power for Plugin Center.
+
 ![alt_image](https://github.com/ORFLEM/dots/blob/main/images/1.webp?raw=true)
 
 ### Wallpaper selection
@@ -223,7 +225,7 @@ nix build .#jes-shell
 
 <a id="build-dependencies"></a>
 
-**Dependencies:** C++23, CMake 3.25+, Go 1.25.2+, Ninja, VW/Facet, nlohmann/json, toml++, shaderc, pkg-config and makeWrapper. The flake also lists Cava and sdbus-cpp. Wallpapers use FFmpeg; user shaders use `glslc`. Matugen, Cava, audio, capture and brightness tools serve their own integrations and are not needed for native palette math.
+**Dependencies:** C++23, CMake 3.25+, Go 1.25.2+, Ninja, VW/Facet, nlohmann/json, toml++, shaderc, pkg-config and makeWrapper. The flake also lists Cava and sdbus-cpp. Wallpapers use FFmpeg; user shaders use `glslc`. Cava, audio, capture and brightness tools serve their own integrations and are not needed for native palette math.
 
 **One build and install list.** Nix and the Arch, Fedora, ALT and Debian/Ubuntu recipes use the CMake rules. They install the same payload with distro-specific dependency handling. See [packaging](../packaging/README.md).
 

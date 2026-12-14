@@ -262,7 +262,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
     };
     Input in{
         .width=width,.pad=m,.gap=std::max(2.f,S::spacing()),
-        .clock=pieces(time_icon,time),.weather=pieces(weather_icon,weather),
+        .clock=pieces(time_icon,time),.weather=weather.empty()?0.f:pieces(weather_icon,weather),
         .launcher=inner+(name_width>0?name_gap+name_width:0.f),.avatar=inner,.wallpaper=pieces("󰸉",{}),
         .title=pill(title_win)
     };
@@ -308,11 +308,11 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
                     .color=std::move(color),.icon_font=icon,.max_width=cap,.max_lines=1});
     };
     auto button=[&](std::string id,Cell c,std::function<void()> click={},std::function<void()> alt={},
-                    vw::ScrollHandler scroll={},std::string variant="basic",std::string color={}){
+                    vw::ScrollHandler scroll={},std::string variant="basic",std::string color={},std::function<void()> middle={}){
         if(!c)return;
         S::Button(ui,{.id="bar.adaptive."+id,.variant=std::move(variant),.color=std::move(color),
                       .place={.x=x+c.x,.y=yy},.depth=1,.width=c.w,.height=inner,
-                      .on_click=std::move(click),.on_right_click=std::move(alt),.on_scroll=std::move(scroll)},empty);
+                      .on_click=std::move(click),.on_right_click=std::move(alt),.on_middle_click=std::move(middle),.on_scroll=std::move(scroll)},empty);
     };
     auto box=[&](Cell c,std::string color="bg2",vw::ScrollHandler scroll={}){
         if(c) S::Rectangle(ui,{.color=std::move(color),.type=2,.width=c.w,.height=inner,.depth=1,
@@ -442,8 +442,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         },ui);
         player_button(ui,actions,"bar.adaptive.player",player_x,yy,l.player.w,inner,contents);
     }
-    button("volume",l.volume,[&actions]{actions.show_panel("audio");},{},
-        [&actions](const vw::ScrollEvent& e){actions.scroll_volume(e.delta);});
+    box(l.volume,"bg2",[&actions](const vw::ScrollEvent& e){actions.scroll_volume(e.delta);});
     ink(l.volume,volume_icon,l.volume_full?volume:std::string{});
     box(l.keyboard);
     ink(l.keyboard,kb_icon,kb);

@@ -101,7 +101,7 @@ JES writes the two completed `light` and `dark` palettes to `~/.local/state/JES_
 
 ## -- Scope and dependencies --:
 
-The palette math and classifiers are C++. FFmpeg provides decoding and samples; nlohmann/json serializes palette and catalog data. No Matugen, ML model, Python runtime, or network service is needed to compute native colors. JES can still run Matugen as a separate compatibility backend, and optional output hooks can have their own dependencies. VW/Facet/Vulkan draw the shell, not the palette. See [JES build dependencies](eng.md#build-dependencies).
+The palette math and classifiers are C++. FFmpeg provides decoding and samples; nlohmann/json serializes palette and catalog data. No Matugen, ML model, Python runtime, or network service is needed to compute native colors. VW/Facet/Vulkan draw the shell, not the palette. See [JES build dependencies](eng.md#build-dependencies).
 
 ***
 

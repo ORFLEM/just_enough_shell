@@ -10,6 +10,7 @@ maxWS = 10     # 1–15; nonexistent slots stay hidden, active remains visible.
 minibar = false
 minibar-size = 1920
 wtw = 6
+enableScreenshotNotif = true # Notify after saving a screenshot, even in JES Do Not Disturb.
 # weather_city = "Tomsk" # optional; otherwise inferred from the system time zone
 # See wallpaper.toml for wallpaper folders.
 

@@ -93,10 +93,9 @@ Datei: `~/.config/JES/config.toml` ([settings]).
 - `theme_mode / remember_ui` — `dark / true`: light, dark oder auto; UI-Zustand merken.
 - `nanoPlayer / nanoPlrSize` — `false / 200`: kompakter Player und seine Größe.
 - `disableCava / cava_type` — `false / stereospec`: Equalizer; widespect als Alternative.
-- `user_matugen` — `false`: separater Matugen-Lauf für Anwendungen.
 
 
-`image_dirs` und `video_dirs` unter `[dirs]` in `wallpaper.toml` setzen. `[state].theme_engine` ist standardmäßig `matugen`; `spectralium` aktiviert die native Engine. `templates.toml` steuert [externe Vorlagen](./spectralium_deu.md#templates). `jes-cli start-daemon` und `jes-cli initConf` legen fehlende Konfigurationen an. `jes-cli editConf wallpaper` bearbeitet die Hintergrundordner, `jes-cli editConf` die allgemeinen Einstellungen. Der Editor folgt `$VISUAL` / `$EDITOR`.
+`image_dirs` und `video_dirs` unter `[dirs]` in `wallpaper.toml` setzen. `templates.toml` steuert [externe Vorlagen](./spectralium_deu.md#templates). `jes-cli start-daemon` und `jes-cli initConf` legen fehlende Konfigurationen an. `jes-cli editConf wallpaper` bearbeitet die Hintergrundordner, `jes-cli editConf` die allgemeinen Einstellungen. Der Editor folgt `$VISUAL` / `$EDITOR`.
 
 ## CoreAura
 
@@ -223,7 +222,7 @@ nix build .#jes-shell
 
 <a id="build-dependencies"></a>
 
-**Abhängigkeiten:** C++23, CMake 3.25+, Go 1.25.2+, Ninja, VW/Facet, nlohmann/json, toml++, shaderc, pkg-config und makeWrapper. Das Flake führt auch Cava und sdbus-cpp auf. FFmpeg wird für Hintergrundbilder und `glslc` für eigene Shader benötigt. Matugen, Cava sowie Audio-, Aufnahme- und Helligkeitsprogramme gehören zu ihren Integrationen und nicht zur nativen Palettenberechnung.
+**Abhängigkeiten:** C++23, CMake 3.25+, Go 1.25.2+, Ninja, VW/Facet, nlohmann/json, toml++, shaderc, pkg-config und makeWrapper. Das Flake führt auch Cava und sdbus-cpp auf. FFmpeg wird für Hintergrundbilder und `glslc` für eigene Shader benötigt. Cava sowie Audio-, Aufnahme- und Helligkeitsprogramme gehören zu ihren Integrationen und nicht zur nativen Palettenberechnung.
 
 **Eine Build- und Installationsliste.** Nix sowie die Rezepte für Arch, Fedora, ALT und Debian/Ubuntu verwenden die CMake-Regeln. Der Paketinhalt ist gleich; die Abhängigkeiten bleiben distributionsspezifisch. Siehe [Paketierung](../packaging/README.md).
 

@@ -101,7 +101,7 @@ JES schreibt die fertigen Paletten `light` und `dark` in `~/.local/state/JES_pal
 
 ## -- Umfang und Abhängigkeiten --:
 
-Die Farbberechnung ist in C++ implementiert. FFmpeg dekodiert die Proben, nlohmann/json speichert Paletten und den Katalog. Die native Farbberechnung benötigt weder Matugen noch Python, ein KI-Modell oder einen Netzdienst. Matugen bleibt ein eigenes Kompatibilitäts-Backend; optionale Hooks können eigene Abhängigkeiten haben. VW, Facet und Vulkan zeichnen die Shell und berechnen nicht die Palette. Siehe [Build-Abhängigkeiten](deu.md#build-dependencies).
+Die Farbberechnung ist in C++ implementiert. FFmpeg dekodiert die Proben, nlohmann/json speichert Paletten und den Katalog. Die native Farbberechnung benötigt weder Matugen noch Python, ein KI-Modell oder einen Netzdienst. VW, Facet und Vulkan zeichnen die Shell und berechnen nicht die Palette. Siehe [Build-Abhängigkeiten](deu.md#build-dependencies).
 
 ***
 

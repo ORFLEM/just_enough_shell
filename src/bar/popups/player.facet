@@ -2,7 +2,7 @@ let [ vw.ui as ui, JES.spectralium as S ] in
 
 let compact_h = 218
 let expanded_h = 518
-view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_attach, right_attach, side_attach) {
+view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_attach, right_attach, side_attach, reveal) {
     let gap = S.wtw()
     let art = state.vars.get_plr_art()
     let has_art = art != ""
@@ -22,7 +22,6 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
 
     // Only the reveal fraction is animated. An animated width/height must
     // never become the moving target of a second position animation.
-    let reveal = S.animate("player.popup.reveal", state.player.open ? 1.0 : 0.0, 0.25 * S.animations())
     let hidden = 1.0 - reveal
     let side_gap = side_attach ? gap : 0.0
     let pin_x = right_attach ? max_player_w - side_gap - player_w : side_gap

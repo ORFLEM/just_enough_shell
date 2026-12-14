@@ -66,10 +66,10 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
             .place={.x=cx,.y=at},.on_scroll=std::move(scroll)});
     };
     auto button=[&](std::string id,float at,float h,std::function<void()> click,
-                    std::function<void()> alt={},vw::ScrollHandler scroll={},std::string color={}) {
+                    std::function<void()> alt={},vw::ScrollHandler scroll={},std::string color={},std::function<void()> middle={}) {
         S::Button(ui,{.id="vbar."+id,.color=std::move(color),.place={.x=cx,.y=at},
             .depth=1,.width=w,.height=h,.on_click=std::move(click),
-            .on_right_click=std::move(alt),.on_scroll=std::move(scroll)},empty);
+            .on_right_click=std::move(alt),.on_middle_click=std::move(middle),.on_scroll=std::move(scroll)},empty);
     };
     auto text=[&](std::string value,float at,float h,float fs,
                   std::string color="font",bool icon=false,bool padded=true) {
@@ -80,10 +80,11 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
                   .color=std::move(color),.size=fs,.icon_font=icon,.width=padded?ink:w,
                   .max_lines=1,.align="center"});
     };
-    const auto weather_chars=glyphs(s.vars.get_wthr_str(),6);
+    const auto weather=s.vars.get_wthr_str();
+    const auto weather_chars=glyphs(weather,6);
     const auto weather_icon=s.vars.get_wthr_icon();
     const float icon_step=weather_icon.empty()?0.f:step;
-    const float weather_h=float(weather_chars.size())*step+pad_y+icon_step;
+    const float weather_h=weather.empty()?0.f:float(weather_chars.size())*step+pad_y+icon_step;
     const float ws_pad=std::min(2.f,std::max(0.f,(w-1.f)*.5f));
     const float ws_square=w-2*ws_pad;
     constexpr float ws_active_scale=1.5f;
@@ -128,7 +129,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
         }
     }
     const float weather_at=top_end-weather_h;
-    if(weather_at-y>70.f){
+    if(weather_h>0.f && weather_at-y>70.f){
         button("weather",weather_at,weather_h,[&actions]{actions.show_panel("weather");});
         if(icon_step>0)text(weather_icon,weather_at+pad_y*.5f,step,font,"accent",true);
         column(weather_chars,weather_at+pad_y*.5f+icon_step,step);
@@ -278,8 +279,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
     if(float(vol.size())*step+2*item>last-bottom_start)vol.clear();
     const float vol_h=std::max(1.f,float(vol.size()))*step+pad_y;
     if(const float at=take_bottom(vol_h);at>=0){
-        button("volume",at,vol_h,[&actions]{actions.show_panel("audio");},{},
-                [&actions](const vw::ScrollEvent& e){actions.scroll_volume(e.delta);});
+        well(at,vol_h,"bg2",[&actions](const vw::ScrollEvent& e){actions.scroll_volume(e.delta);});
         if(vol.empty())text(s.vars.get_vol_icon(),at,vol_h,font,"accent",true);
         else column(vol,at+pad_y*.5f,step);
     }

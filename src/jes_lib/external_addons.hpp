@@ -143,8 +143,10 @@ struct JwindowAddons {
         const auto entry=reinterpret_cast<NativeAddonEntry>(::dlsym(handle,"jes_native_addon_v1"));
         const auto* api=entry?entry():nullptr;
         if (!api || api->abi!=native_addon_abi || !api->create || !api->draw || !api->tick || !api->visible) {
+            const std::string found=api?std::to_string(api->abi):"missing";
             ::dlclose(handle);
-            throw std::runtime_error("несовместимый ABI модуля Jwindow");
+            throw std::runtime_error("Incompatible Jwindow native ABI (found "+found+
+                ", expected "+std::to_string(native_addon_abi)+"); rebuild the plugin for this JES build");
         }
         auto* state=api->create(file.parent_path().c_str());
         if (!state) { ::dlclose(handle); throw std::runtime_error("не удалось открыть модуль Jwindow"); }

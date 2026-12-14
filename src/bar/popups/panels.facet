@@ -1,37 +1,90 @@
 let [ JES.spectralium as S, vw.layout as layout ] in
 
-view BarPanel(state, actions, width, height, radius) {
-    let pad = 8.0
-    let inner = width - 2 * pad
-    let listY = state.password ? 122.0 : 80.0
+view BarPanel(state, actions, width, height, radius, nav, pad, bodyWidth) {
+    let inset = S.mar(2) - S.mar(1)
+    let contentX = pad
+    let navX = width - pad - nav
+    let headerH = 28.0
+    let navH = height - 2 * pad
+    let listY = state.password ? 80.0 : 40.0
     let listHeight = height - listY - pad
-    S.Rectangle(width: width, height: height, radius: radius, depth: 0, type: 1) {
-        S.Text(text: state.title, role: "heading", place: { x: pad + 4, y: 8 })
-        S.Button(id: "panel.close", width: 32, height: 28, place: { x: width - 40, y: 5 }, on_click: () => actions.close_panel()) { S.Text(text: "×", role: "caption") }
-        S.Row(spacing: 4, place: { x: pad, y: 40 }) {
-            S.Button(id: "panel.audio", width: 74, height: 30, on_click: () => actions.show_panel("audio")) { S.Text(text: "Audio", role: "caption") }
-            S.Button(id: "panel.network", width: 86, height: 30, on_click: () => actions.show_panel("network")) { S.Text(text: "Network", role: "caption") }
-            S.Button(id: "panel.bluetooth", width: 98, height: 30, on_click: () => actions.show_panel("bluetooth")) { S.Text(text: "Bluetooth", role: "caption") }
-            S.Button(id: "panel.plugin", width: 82, height: 30, on_click: () => actions.show_panel("plugin")) { S.Text(text: "Plugins", role: "caption") }
+
+    S.Rectangle(width: width, height: height, radius: radius, color: "bg1", opacity: 0.85, depth: 0) {
+        S.Rectangle(width: nav, height: navH, color: "bg2", opacity: 0.83, depth: 1, place: { x: navX, y: pad }) {
+            for i in [0, 1, 2, 3] key i {
+                let tab = i == 0 ? "audio" : (i == 1 ? "network" : (i == 2 ? "bluetooth" : "plugin"))
+                let title = i == 0 ? "Audio" : (i == 1 ? "Network" : (i == 2 ? "Bluetooth" : "Plugins"))
+                let active = state.id == tab
+                S.Button(id: "panel." + tab, width: nav - 2 * inset, height: 24, depth: 2,
+                    variant: active ? (S.lightMode() ? "selection-accent-hover" : "ibasic") : "basic",
+                    color: active ? (S.lightMode() ? "selection" : "") : "bg1",
+                    place: { x: inset, y: inset + i * 27 }, on_click: () => actions.select_panel(tab)) {
+                    S.Text(text: title, role: "caption", color: active ? "selectionInk" : "font")
+                }
+            }
         }
-        if state.password {
-            S.Input(id: "jes.panel.wifi.password", width: inner, height: 36, password: true, autofocus: true, placeholder: "Wi-Fi password", place: { x: pad, y: 77 }, on_text_changed: actions.update_wifi_password)
+
+        S.Text(text: state.title, role: "heading", width: bodyWidth - 37, max_width: bodyWidth - 37,
+            max_lines: 1, ellipsize: "end", place: { x: contentX + 5, y: pad + 1 })
+        S.Button(id: "panel.close", width: 28, height: 24, variant: "transparent", depth: 1,
+            place: { x: contentX + bodyWidth - 28, y: pad }, on_click: () => actions.close_panel()) {
+            S.Text(text: "×", role: "caption")
         }
-        S.Clip(width: inner, height: listHeight, radius: 3, place: { x: pad, y: listY }) {
-            layout.ListView(id: "jes.panel." + state.id, width: inner, height: listHeight, item_height: 34, gap: 2, count: state.rows.length) {
-                (index) => {
-                    let row = state.rows[index]
-                    let cellCount = row.cells.length
-                    let labelWidth = if row.label == "" then 0.0 else (cellCount > 0 ? inner * 0.68 : inner)
-                    let cellWidth = if cellCount > 0 then (inner - labelWidth) / cellCount else 0.0
-                    S.Clip(width: labelWidth, height: 34, place: { x: 0, y: 0 }) {
-                        S.Text(text: row.label, color: row.color, role: "body", place: { x: 3, y: 6 })
-                    }
-                    S.Row(spacing: 0, place: { x: labelWidth, y: 0 }) {
-                        for i in [0, 1, 2, 3, 4, 5, 6] key i {
-                            if i < cellCount {
-                                S.Button(id: "panel.cell." + index + "." + i, width: cellWidth - 2, height: 34, on_click: () => actions.panel_action(index, i)) {
-                                    S.Text(text: row.cells[i], color: row.cell_colors[i], role: "caption")
+        S.Rectangle(width: bodyWidth, height: 1, color: "font", opacity: 0.15,
+            radius: 0, depth: 1, place: { x: contentX, y: pad + headerH })
+
+        if state.id != "plugin" {
+            if state.password {
+                S.Input(id: "jes.panel.wifi.password", width: bodyWidth, height: 32, depth: 1, password: true,
+                    autofocus: true, placeholder: "Wi-Fi password", place: { x: contentX, y: 42 }, on_text_changed: actions.update_wifi_password)
+            }
+            S.Clip(width: bodyWidth, height: listHeight, radius: 0, depth: 1, place: { x: contentX, y: listY }) {
+                layout.ListView(id: "jes.panel." + state.id, width: bodyWidth, height: listHeight,
+                    item_height: 34, gap: 2, count: state.rows.length) {
+                    (index) => {
+                        let row = state.rows[index]
+                        let cellCount = row.cells.length
+                        let inlineActions = cellCount * 100.0 < bodyWidth * 0.5 ? cellCount * 100.0 : bodyWidth * 0.5
+                        let labelWidth = row.label == "" ? 0.0 : bodyWidth - inlineActions
+                        let cellWidth = cellCount > 0 ? (bodyWidth - labelWidth) / cellCount : 0.0
+                        let hasLevel = row.level >= 0
+                        if hasLevel {
+                            S.Rectangle(width: bodyWidth, height: 34, color: "transparent", opacity: 0.0, radius: 0) {
+                                S.Text(text: row.label, color: row.color, role: "body",
+                                    width: bodyWidth - 10, max_width: bodyWidth - 10, max_lines: 1, ellipsize: "end",
+                                    place: { x: 5, y: 0 })
+                                let progress = bodyWidth - 48.0
+                                let level = row.level > 100.0 ? 100.0 : row.level
+                                let fill = (progress - 4.0) * level / 100.0
+                                S.Rectangle(width: progress, height: 10, gradient: "well", opacity: 0.65,
+                                    radius: 4, depth: 1, place: { x: 5, y: 20 }) {
+                                    if fill > 0 && !row.muted {
+                                        S.Rectangle(width: fill, height: 6, color: "accent", radius: 3,
+                                            depth: 2, place: { x: 2, y: 2 })
+                                    }
+                                }
+                                S.Text(text: row.muted ? "Mute" : row.level + "%", color: row.muted ? "font" : "accent",
+                                    size: 11, bold: true, width: 39, max_width: 39, max_lines: 1, align: "end",
+                                    place: { x: bodyWidth - 41, y: 18 })
+                            }
+                        } else {
+                            S.Row(spacing: 6, height: 25, place: { x: 3, y: 4 }) {
+                                if row.label != "" {
+                                    let labelTextWidth = labelWidth - 6 > 1.0 ? labelWidth - 6 : 1.0
+                                    S.Text(text: row.label, color: row.color, role: row.color == "accent" ? "caption" : "body",
+                                        width: labelTextWidth, max_width: labelTextWidth,
+                                        max_lines: 1, ellipsize: "end")
+                                }
+                                for i in [0, 1, 2, 3, 4, 5, 6] key i {
+                                    if i < cellCount {
+                                        let buttonWidth = cellWidth - 6 > 1.0 ? cellWidth - 6 : 1.0
+                                        let textWidth = buttonWidth - 4 > 1.0 ? buttonWidth - 4 : 1.0
+                                        S.Button(id: "panel.cell." + index + "." + i, width: buttonWidth, height: 25, depth: 2,
+                                            color: "bg2", on_click: () => actions.panel_action(index, i)) {
+                                            S.Text(text: row.cells[i], color: row.cell_colors[i], role: "caption",
+                                                max_width: textWidth, max_lines: 1, ellipsize: "end")
+                                        }
+                                    }
                                 }
                             }
                         }

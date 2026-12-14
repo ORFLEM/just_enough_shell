@@ -154,14 +154,15 @@ view LockPreview(model, actions, width, height, flash, failure, embedded) {
                                 let strip = bw * (0.36 + 0.054 * failure)
                                 S.Rectangle(width: strip, height: 6, color: "dangerBg", opacity: failure,
                                     radius: 3, place: { x: (bw - strip) / 2, y: body + 3 })
-                                S.Text(text: "Неверный пароль · демо", align: "center", width: bw, size: 12,
+                                S.Text(text: "Incorrect password", align: "center", width: bw, size: 18,
                                     color: "lockWhite", place: { x: 0, y: body + 13 })
-                            } else if flash > 0 {
-                                S.Rectangle(width: bw * 0.36, height: 6, color: "accent", opacity: flash,
-                                    radius: 3, place: { x: bw * 0.32, y: body + 3 })
-                            } else if model.editing {
-                                S.Text(text: "Зона ввода и ошибки", align: "center", width: bw, size: 11,
-                                    color: "lockQuiet", place: { x: 0, y: body + 10 })
+                            } else {
+                                if flash > 0 {
+                                    S.Rectangle(width: bw * 0.36, height: 6, color: "accent", opacity: flash,
+                                        radius: 3, place: { x: bw * 0.32, y: body + 3 })
+                                }
+                                S.Text(text: "Password", align: "center", width: bw, size: 18,
+                                    color: "lockWhite", place: { x: 0, y: body + 13 })
                             }
                         }
                         if model.editing {

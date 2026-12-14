@@ -16,6 +16,12 @@
 #include <ranges>
 #include <string_view>
 #include <vector>
+#include <cerrno>
+#include <mutex>
+#include <optional>
+#include <utility>
+#include <sys/eventfd.h>
+#include <unistd.h>
 
 namespace JES {
 namespace {
@@ -153,12 +159,15 @@ Layout measure(const Card& card, float width, bool has_image) {
 }
 
 struct CardActions {
-    void dismiss(std::uint32_t id) const { notifications::dismiss(id); }
+    std::function<void()> dismiss_local;
+    void dismiss(std::uint32_t id) const {
+        if (id) notifications::dismiss(id);
+        else dismiss_local();
+    }
     void clear() const { notifications::clear(); }
+    void right_click(std::uint32_t id) const { if (id) clear(); else dismiss(id); }
     void invoke(std::uint32_t id, const std::string& key) const { notifications::invoke(id, key); }
 };
-
-const CardActions card_actions;
 
 void play_arrival_sound() {
     const auto* home = std::getenv("HOME");
@@ -187,6 +196,18 @@ struct NotificationCards::State {
     bool quiet = false;
     std::vector<Card> cards;
     spectralium::ButtonFrame::States buttons;
+    const int screenshot_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    std::mutex screenshot_mutex;
+    struct Pending { std::string filename, output; };
+    std::optional<Pending> pending;
+    std::optional<Card> screenshot;
+    std::string screenshot_output;
+    Clock::time_point screenshot_expires{};
+    CardActions actions{[this] {
+        if (!screenshot) return;
+        screenshot->leaving = true;
+    }};
+    ~State() { if (screenshot_fd >= 0) ::close(screenshot_fd); }
 
     void sync() {
         const auto version = notifications::generation();
@@ -227,15 +248,58 @@ void NotificationCards::set_quiet(bool quiet) {
     notifications::set_do_not_disturb(quiet);
 }
 
-void NotificationCards::draw(vw::Ui& ui, const std::function<void(const std::string&,float)>& pulse) {
+int NotificationCards::screenshot_event_fd() const { return state_->screenshot_fd; }
+
+void NotificationCards::post_screenshot(std::string filename, std::string output) {
     auto& state = *state_;
-    state.sync();
-    if (state.cards.empty()) return;
+    if (state.screenshot_fd < 0) return;
+    {
+        std::lock_guard lock(state.screenshot_mutex);
+        state.pending = State::Pending{std::move(filename), std::move(output)};
+    }
+    const std::uint64_t one = 1;
+    while (::write(state.screenshot_fd, &one, sizeof(one)) < 0 && errno == EINTR) {}
+}
+
+bool NotificationCards::drain_screenshot() {
+    auto& state = *state_;
+    std::uint64_t count;
+    if (::read(state.screenshot_fd, &count, sizeof(count)) != sizeof(count)) return false;
+    std::optional<State::Pending> item;
+    {
+        std::lock_guard lock(state.screenshot_mutex);
+        item = std::exchange(state.pending, std::nullopt);
+    }
+    if (!item) return false;
+    notifications::Notification notice{};
+    notice.id = 0; // Internal screenshot card; not a desktop notification server ID.
+    notice.app_name = "JES Screenpicker";
+    notice.summary = "Screenshot saved";
+    notice.timestamp = std::time(nullptr);
+    state.screenshot.emplace().update(notice);
+    state.screenshot->body = std::move(item->filename); // Literal filename, not markup.
+    state.screenshot->widget_id = "notification.jes.screenshot";
+    state.screenshot_output = std::move(item->output);
+    state.screenshot_expires = Clock::now() + std::chrono::seconds(4);
+    return true;
+}
+
+void NotificationCards::draw(vw::Ui& ui, const std::function<void(const std::string&,float)>& pulse,
+                             bool server_available) {
+    auto& state = *state_;
+    if (server_available) state.sync();
+    const auto now = Clock::now();
+    if (state.screenshot && now >= state.screenshot_expires) state.screenshot->leaving = true;
+    const auto output = vw::current_output();
+    const bool show_screenshot = state.screenshot &&
+        (state.screenshot_output.empty() || state.screenshot_output == output.name);
+    std::vector<Card*> cards;
+    if (show_screenshot) cards.push_back(&*state.screenshot);
+    for (auto& card : state.cards) cards.push_back(&card);
+    if (cards.empty()) return;
 
     spectralium::ButtonFrame frame(state.buttons);
-    const auto now = Clock::now();
     const float inset = std::max(0.f, theme.wtw);
-    const auto output = vw::current_output();
     const float available = output.height
         ? std::max(1.f, float(output.height) - theme.panelHeight() - inset * 3) : 900.f;
     const bool with_image = std::ranges::any_of(state.cards, [](const Card& card) {
@@ -245,7 +309,8 @@ void NotificationCards::draw(vw::Ui& ui, const std::function<void(const std::str
     const float gap = std::max(0.f, theme.spacing);
     float next_y = 0, surface_height = 0;
     std::vector<std::array<std::int32_t, 4>> regions;
-    for (auto& card : state.cards) {
+    for (auto* pointer : cards) {
+        auto& card = *pointer;
         if (!card.leaving && next_y >= available) continue;
         const auto image = image_file(card.notification);
         const auto layout = measure(card, width, !image.empty());
@@ -255,7 +320,7 @@ void NotificationCards::draw(vw::Ui& ui, const std::function<void(const std::str
         if (!card.placed) {
             card.vertical = {y_target, y_target};
             card.placed = true;
-            if (!state.quiet && !card.leaving && pulse) pulse(output.name,inset+y_target+layout.height*.5f);
+            if (card.notification.id && !state.quiet && !card.leaving && pulse) pulse(output.name,inset+y_target+layout.height*.5f);
         }
 
         const float y = card.vertical.sample(y_target, .25 * theme.animations, now);
@@ -270,18 +335,18 @@ void NotificationCards::draw(vw::Ui& ui, const std::function<void(const std::str
         const auto begin = ui.scene().rectangles.size();
         if (!card.leaving) {
             ui.hit_area({.width = width, .height = layout.height, .input = {
-                .on_click = [id, has_default](const vw::ClickEvent& event) {
+                .on_click = [id, has_default, actions = &state.actions](const vw::ClickEvent& event) {
                     if (!event.left()) return;
-                    if (has_default) card_actions.invoke(id, "default");
-                    else card_actions.dismiss(id);
+                    if (has_default) actions->invoke(id, "default");
+                    else actions->dismiss(id);
                 },
-                .on_right_click = [](const vw::ClickEvent&) { card_actions.clear(); }
+                .on_right_click = [id, actions = &state.actions](const vw::ClickEvent&) { actions->right_click(id); }
             }});
             if (std::ceil(x) < width)
                 regions.push_back({static_cast<int>(std::ceil(x)), static_cast<int>(std::floor(y)),
                     static_cast<int>(std::ceil(width) - std::ceil(x)), static_cast<int>(std::ceil(layout.height))});
         }
-        views::NotificationCard(ui, card, card_actions, width, layout.height, layout);
+        views::NotificationCard(ui, card, state.actions, width, layout.height, layout);
         if (!image.empty()) {
             try {
                 ui.image({.path = image, .width = 40, .height = 40, .fit = vw::ImageFit::cover,
@@ -298,10 +363,15 @@ void NotificationCards::draw(vw::Ui& ui, const std::function<void(const std::str
         return card.leaving && (!card.placed ||
             card.horizontal.sample(1, .30 * theme.animations, now, true) >= .999f);
     });
+    if (show_screenshot && state.screenshot->leaving &&
+            (!state.screenshot->placed ||
+             state.screenshot->horizontal.sample(1, .30 * theme.animations, now, true) >= .999f))
+        state.screenshot.reset();
     if (surface_height <= 0) return;
     ui.surface({.width = width, .height = std::min(available, std::ceil(surface_height)),
         .anchor = vw::anchor::top | vw::anchor::right, .layer = vw::Layer::top,
         .margin = {static_cast<int>(inset), static_cast<int>(inset), 0, 0},
-        .exclusive_zone = 0, .surface_namespace = "jes-notifications", .output=output.name, .input_regions = std::move(regions)});
+        .exclusive_zone = 0, .surface_namespace = "jes-notifications", .output=output.name,
+        .input_regions = std::move(regions), .refresh_interval = show_screenshot ? .25 : 1.0});
 }
 }

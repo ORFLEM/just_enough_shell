@@ -11,7 +11,7 @@ view NotificationCard(card, actions, width, height, layout) {
         S.Rectangle(width: layout.capsule, height: layout.header, radius: 3, color: "bg2", opacity: 0.65, place: { x: capsuleX, y: edge }) {
             S.Text(text: card.time, role: "caption", place: { x: 4, y: layout.time_y })
             S.Button(id: card.widget_id + ".close", width: 15, height: layout.header, radius: 3, variant: "transparent", place: { x: layout.capsule - 16, y: 0 },
-                on_click: () => actions.dismiss(id), on_right_click: () => actions.clear()) {
+                on_click: () => actions.dismiss(id), on_right_click: () => actions.right_click(id)) {
                 S.Text(text: "×", size: layout.close_size)
             }
         }

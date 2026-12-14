@@ -8,7 +8,6 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
     let innerPad = S.mar(2) - S.mar(1)
     let subInset = S.mar(1.2) - S.mar(1)
     let bodyWidth = width - 2 * pad
-    let engineWidth = width < 410 ? 96.0 : 124.0
     let compact = width < 650
     let narrow = width < 410
     let headH = 30.0
@@ -16,10 +15,9 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
     let searchH = 29.0
     let closeX = bodyWidth - innerPad - 34
     let cacheX = closeX - gap - 30
-    let engineX = cacheX - gap - engineWidth
-    let hueX = engineX - gap - 124
+    let hueX = cacheX - gap - 124
     let hueChoice = lockBackground ? false : state.has_accent_choice()
-    let headingEnd = lockBackground ? closeX : sidebar ? cacheX : hueChoice && !compact ? hueX : engineX
+    let headingEnd = lockBackground ? closeX : sidebar ? cacheX : hueChoice && !compact ? hueX : cacheX
     let titleW = headingEnd > 18 ? headingEnd - 12 : 1
     let bodyY = pad + headH + gap
     let toolWidth = narrow ? (bodyWidth - 2 * gap) / 3 : compact ? (bodyWidth - 228) / 3 : 72
@@ -63,12 +61,6 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                 S.Button(id: "wall.hue.wide", width: 124, height: 26, depth: 2, variant: "basic", color: state.parameter == "hue" ? "selection" : "bg1",
                     place: { x: hueX, y: 2 }, on_click: () => actions.wall_hue()) {
                     S.Text(text: state.accent_choice_label(), role: "caption", color: state.parameter == "hue" ? "selectionInk" : "font")
-                }
-            }
-            if !lockBackground && !sidebar {
-                S.Button(id: "wall.engine", width: engineWidth, height: 26, depth: 2, variant: "basic", color: state.parameter == "engine" ? "selection" : "bg1",
-                    place: { x: engineX, y: 2 }, on_click: () => actions.wall_engine()) {
-                    S.Text(text: state.engine_label() + " ↻", role: "caption", color: state.parameter == "engine" ? "selectionInk" : "font")
                 }
             }
             if !lockBackground {
@@ -136,7 +128,7 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
             let mediaFirst = mediaY + sectionH + gap
             let appearanceY = mediaFirst + (lockBackground ? 2 : 3) * step
             let appearanceFirst = appearanceY + sectionH + gap
-            let indexY = lockBackground ? appearanceY : appearanceFirst + (hueChoice ? 4 : 3) * step
+            let indexY = lockBackground ? appearanceY : appearanceFirst + (hueChoice ? 3 : 2) * step
             let indexFirst = indexY + sectionH + gap
             S.Rectangle(width: side, height: height - bodyY - pad, depth: 1, color: "bg2", opacity: 0.83, place: { x: pad, y: bodyY }) {
                 S.Text(text: "Media", color: "accent", role: "caption", place: { x: innerPad + gap, y: mediaY })
@@ -155,21 +147,17 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                 }
                 if !lockBackground {
                 S.Text(text: "Appearance", color: "accent", role: "caption", place: { x: innerPad + gap, y: appearanceY })
-                S.Button(id: "wall.side.engine", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "engine" ? "selection" : "bg1",
-                    place: { x: innerPad, y: appearanceFirst }, on_click: () => actions.wall_engine()) {
-                    S.Text(text: state.engine_label() + " ↻", role: "caption", color: state.parameter == "engine" ? "selectionInk" : "font")
-                }
                 S.Button(id: "wall.side.style", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "style" ? "selection" : "bg1",
-                    place: { x: innerPad, y: appearanceFirst + step }, on_click: () => actions.wall_accent()) {
+                    place: { x: innerPad, y: appearanceFirst }, on_click: () => actions.wall_accent()) {
                     S.Text(text: state.scheme == "scheme-vibrant" ? "Vibrant ↻" : "Classic ↻", role: "caption", color: state.parameter == "style" ? "selectionInk" : "font")
                 }
                 S.Button(id: "wall.side.theme", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "theme" ? "selection" : "bg1",
-                    place: { x: innerPad, y: appearanceFirst + 2 * step }, on_click: () => actions.wall_theme()) {
+                    place: { x: innerPad, y: appearanceFirst + step }, on_click: () => actions.wall_theme()) {
                     S.Text(text: state.theme_label() + " ↻", role: "caption", color: state.parameter == "theme" ? "selectionInk" : "font")
                 }
                 if hueChoice {
                     S.Button(id: "wall.side.hue", width: ctl, height: sideButtonH, depth: 2, variant: "basic", color: state.parameter == "hue" ? "selection" : "bg1",
-                        place: { x: innerPad, y: appearanceFirst + 3 * step }, on_click: () => actions.wall_hue()) {
+                        place: { x: innerPad, y: appearanceFirst + 2 * step }, on_click: () => actions.wall_hue()) {
                         S.Text(text: state.accent_choice_label(), role: "caption", color: state.parameter == "hue" ? "selectionInk" : "font")
                     }
                 }

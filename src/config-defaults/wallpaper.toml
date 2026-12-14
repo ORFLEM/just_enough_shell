@@ -6,4 +6,3 @@ video_dirs = ["~/Videos/Wallpapers"]
 
 [state]
 mode = "image"
-theme_engine = "matugen" # or "spectralium"

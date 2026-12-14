@@ -10,12 +10,15 @@ view BaseBar(state, actions) {
 
     S.Rectangle(id: bar, color: "bg1", type: 1, width: screen.width - S.wtw() * 2, height: bar_h, depth: 0, place: { x: S.wtw(), y: S.barOnTop() ? S.wtw() : 0 }) {
         let clock_icon = state.show_date ? "" : "󱑎"
-        let weather_width = S.textWidth(state.vars.get_wthr_icon(), false) +
-                            S.textWidth(state.vars.get_wthr_str(), false) + gap + S.mar(2.0) + 6
+        let weather_text = state.vars.get_wthr_str()
+        let show_weather = weather_text != ""
+        let weather_gap = show_weather ? gap : 0.0
+        let weather_width = show_weather ? S.textWidth(state.vars.get_wthr_icon(), false) +
+                            S.textWidth(weather_text, false) + gap + S.mar(2.0) + 6 : 0.0
         let full_clock = state.show_date ? state.current_date : state.current_time
         let clock_padding = S.textWidth(clock_icon, false) + 2 * gap + 12
         let full_clock_width = clock_padding + S.textWidth(full_clock, false)
-        let full_lane = (bar.width - weather_width - full_clock_width - gap) / 2
+        let full_lane = (bar.width - weather_width - full_clock_width - weather_gap) / 2
         let launch_width = avatar_size + S.textWidth(state.bar.username, false) + gap + S.mar(2.0)
         let wall_width = S.textWidth("󰸉", false) + S.mar(2.0) + 6
         let ws_x = S.mar(1.0) + launch_width + wall_width + 2 * gap
@@ -29,7 +32,7 @@ view BaseBar(state, actions) {
         let short_time = !state.show_date && (full_lane < full_left_need || full_lane < full_right_need)
         let clock_text = short_time ? state.short_clock() : full_clock
         let clock_width = clock_padding + S.textWidth(clock_text, false)
-        let center_start = (bar.width - weather_width - clock_width - gap) / 2
+        let center_start = (bar.width - weather_width - clock_width - weather_gap) / 2
         let left_room = center_start - ws_x - gap
         let strip = state.horizontal_workspaces(ws_size, left_room - 4, bar.width - S.mar(1.0) - ws_x - 4)
         let right_room = center_start - S.mar(1.0) - gap
@@ -77,10 +80,12 @@ view BaseBar(state, actions) {
 
         // ── ЦЕНТР ─────────────────────────────────────────
         S.Row(spacing: gap, place: { x: center_start, y: S.mar(1.0) }) {
-            S.Button(id: btn_weather, width: weather_width, height: inner_h, depth: 1, on_click: () => actions.show_panel("weather")) {
-                S.Row(id: wthrRow, height: inner_h) {
-                    S.Text(text: state.vars.get_wthr_icon(), role: "body", color: "accent")
-                    S.Text(text: state.vars.get_wthr_str(), role: "body",)
+            if show_weather {
+                S.Button(id: btn_weather, width: weather_width, height: inner_h, depth: 1, on_click: () => actions.show_panel("weather")) {
+                    S.Row(id: wthrRow, height: inner_h) {
+                        S.Text(text: state.vars.get_wthr_icon(), role: "body", color: "accent")
+                        S.Text(text: weather_text, role: "body",)
+                    }
                 }
             }
             S.Button(id: btn_clock, width: clock_width, height: inner_h, depth: 1, on_click: () => actions.toggle_clock(), on_right_click: () => actions.show_panel("calendar")) {
@@ -157,7 +162,7 @@ view BaseBar(state, actions) {
                     }
                 }
 
-                S.Button(id: btn_vol, width: volume_width, height: inner_h, depth: 1, on_click: () => actions.show_panel("audio"), on_scroll: (event) => actions.scroll_volume(event.delta)) {
+                S.Rectangle(color: "bg2", type: 2, width: volume_width, height: inner_h, depth: 1, place: { x: 0, y: 0 }) {
                     S.Row(id: volRow, spacing: 4, height: inner_h, place: { x: S.mar(1.0) + 3, y: 0 }) {
                         S.Text(text: state.vars.get_vol_icon(), role: "body", color: "accent")
                         S.Text(text: state.vars.get_vol_str(), role: "body")
@@ -171,13 +176,25 @@ view BaseBar(state, actions) {
                     }
                 }
 
-                S.Button(id: "btn_power", width: power_width, height: inner_h, depth: 1, on_click: () => actions.show_panel("power"), on_right_click: () => actions.show_panel("plugin")) {
-                    S.Row(height: inner_h, place: { x: S.mar(1.0) + 3, y: 0 }) {
-                        S.Text(id: batText, text: state.vars.get_bat_str(screen.width >= 2560), role: "body")
-                    }
-                }
+                S.Rectangle(color: "transparent", type: 0, width: power_width, height: inner_h, depth: 1)
             }
         }
+        // The aligned right row can paint past its pre-layout input clip.
+        // Keep its controls' hit boxes in the bar's coordinate space.
+        let power_x = bar.width - S.mar(1.0) - power_width
+        let volume_x = power_x - 2 * gap - keyboardWidth - volume_width
+        S.Rectangle(id: "bar.volume.scroll", color: "transparent", type: 0, width: volume_width, height: inner_h,
+            place: { x: volume_x, y: S.mar(1.0) },
+            on_scroll: (event) => actions.scroll_volume(event.delta))
+        S.Button(id: "btn_power", width: power_width, height: inner_h, depth: 1,
+            place: { x: power_x, y: S.mar(1.0) },
+            on_click: () => actions.show_panel("power"),
+            on_right_click: () => actions.show_panel("plugin")) {
+            S.Row(height: inner_h, place: { x: S.mar(1.0) + 3, y: 0 }) {
+                S.Text(id: batText, text: state.vars.get_bat_str(screen.width >= 2560), role: "body")
+            }
+        }
+
         // Expansion covers blocks only after crossing the available lane.
         if (strip.extent > 0) {
             S.Rectangle(id: workspace_strip, color: "bg2", type: 2, opacity: 1, width: strip.extent + 4, height: inner_h,

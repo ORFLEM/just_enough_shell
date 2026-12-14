@@ -14,7 +14,11 @@ public:
     NotificationCards();
     ~NotificationCards();
     void set_quiet(bool quiet);
-    void draw(vw::Ui& ui, const std::function<void(const std::string&,float)>& pulse = {});
+    void post_screenshot(std::string filename, std::string output);
+    int screenshot_event_fd() const;
+    bool drain_screenshot();
+    void draw(vw::Ui& ui, const std::function<void(const std::string&,float)>& pulse = {},
+              bool server_available = true);
 
 private:
     struct State;

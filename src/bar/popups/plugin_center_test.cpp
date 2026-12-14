@@ -9,6 +9,7 @@ void file(const fs::path& p,std::string_view content) { std::ofstream(p)<<conten
 struct Fixture {
     Center plugin_center;
     std::string opened;
+    void close_panel() { plugin_center.set_visible(false); }
     void toggle_jwindow(std::string v) { opened=std::move(v); }
 };
 int main() {
@@ -84,9 +85,11 @@ int main() {
     center.open=true; center.reload(true); center.sample(true);
     check(center.memory!="—" && center.uptime!="—","real local proc metrics");
     vw::Scene scene; scene.width=700;scene.height=508;vw::Ui ui(scene);
-    center.draw(ui,f,700,500,10);
+    center.draw(ui,f,560,452);
     check(f.opened.empty(),"drawing must not execute a tile action");
     check(!scene.surface_configured,"tile cannot configure host");
+    for (const auto& item:scene.interactions)
+        check(!item.hover_key.starts_with("jes.plugin.center.nav."),"plugin content must not draw its own navigation");
     bool clipped=false,clicked=false;
     for (const auto& r:scene.rectangles)
         if (r.width>400 && r.clip[2]>0 && r.clip[2]<250) clipped=true;
