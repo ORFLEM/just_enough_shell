@@ -4,6 +4,7 @@
 #include <string_view>
 
 namespace JES::plugin_api {
+inline constexpr std::string_view project_id = "Just Enough Shell";
 inline constexpr std::string_view version = "1.2.0";
 inline constexpr std::string_view live_bar_version = "1.1.0";
 inline constexpr std::string_view legacy_version = "1.0.0";

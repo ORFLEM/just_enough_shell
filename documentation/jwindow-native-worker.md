@@ -22,7 +22,9 @@ runs the fixed JES compiler helper, not a command from the manifest.
 
 The SDK header is `jes-native-panel.h`. Export `jes_isolated_panel_v1`.
 Input is a NUL-terminated JSON object with `panel` (tab ID), `action`
-(empty on open), and `settings` (object). Return the byte count in the
+(empty on open), `settings` (object), and `projectId` (read-only host-project
+name; JES sends `"Just Enough Shell"`). The new JSON field does not change
+the worker ABI. Return the byte count in the
 provided output buffer, or a negative number on failure. Output is
 `{"rows":[{"text":"Label"},{"text":"Button","action":"refresh"}]}`.
 Only text and optional action IDs are accepted; JES draws the controls.

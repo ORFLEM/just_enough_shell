@@ -156,6 +156,13 @@ struct JwindowAddons {
         isolated_panel::Clock::time_point next_refresh{};
         std::string working_action;
         static inline std::atomic_uint inflight{};
+        Json make_job(std::string action,std::string value) const {
+            Json job{{"panel",panel},{"action",std::move(action)},{"settings",config},
+                     {"plugin_dir",source_dir.string()},{"projectId",plugin_api::project_id}};
+            if(view.composer)job["composer_action"]=view.composer->action;
+            if(!value.empty())job["text"]=std::move(value);
+            return job;
+        }
         void request(std::string action={},std::string value={}) {
             if(value.size()>4096 || value.find(char(0))!=value.npos)return;
             if(pending.valid()) {
@@ -164,11 +171,8 @@ struct JwindowAddons {
                 return;
             }
             working_action=action;
-            Json job{{"panel",panel},{"action",std::move(action)},{"settings",config},
-                     {"plugin_dir",source_dir.string()}};
-            if(view.composer)job["composer_action"]=view.composer->action;
-            if(!value.empty())job["text"]=std::move(value);
-            const auto payload=job.dump(-1,' ',false,Json::error_handler_t::replace);
+            const auto payload=make_job(std::move(action),std::move(value))
+                .dump(-1,' ',false,Json::error_handler_t::replace);
             auto dir=source_dir;
             auto src=source;
             if(inflight.fetch_add(1)>=8){inflight.fetch_sub(1);return;}

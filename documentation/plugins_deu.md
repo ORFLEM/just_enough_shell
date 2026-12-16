@@ -52,6 +52,7 @@ view Panel(width,height,pad,gap,font) {
 - Facet ist keine Shell: Ansichten haben weder QML-`JsonListen`/`JsonPoll` noch beliebige Prozessaufrufe oder rohes Compositor-IPC. Verwende bei zusätzlichem Bedarf einen Host-Adapter oder ein ausdrücklich freigegebenes natives Modul.
 
 ## JES-Bibliotheken und verfügbare Parameter
+- `projectId` ist der schreibgeschützte, case-sensitive Name des Host-Projekts. JES liefert `"Just Enough Shell"` in Facet-Kacheln und Jwindow-Tabs. Das Feld ist weder Plugin-UUID noch Berechtigung oder TOML-Einstellung.
 - Der Host ruft `view Panel(width,height,pad,gap,font)` mit fünf Zahlen auf. Das Manifest wählt den Namen der Ansicht.
 - `settings` enthält nur in `required_settings` genannte Werte. Nutzerwerte aus TOML schlagen Vorgaben unter `settings` im Manifest. `secret_settings` und geheimnisartige Schlüsselnamen werden nicht übergeben. Ein Schlüssel mit Punkt wird vollständig gelesen, etwa `settings["nested.display"]`. Nutze harmlose Zeichenketten, Zahlen, Boolesche Werte oder kurze Arrays.
 - Im Center benötigen `openTab()` und `copyColor()` die Berechtigungen `jwindow.open` bzw. `clipboard.palette` und wirken nur beim Klick. Beispiele sind `openTab("about")`, `openTab("lock")` und `openTab("addon:about-tile")` (mit passendem Jwindow-Add-on). `copyColor("accent")` kopiert eine Palettenrolle, keinen beliebigen Text. Diese Funktionen gehören zu Center-Kacheln.

@@ -52,6 +52,7 @@ view Panel(width,height,pad,gap,font) {
 - Runtime Facet is not a shell. There is no QML `JsonListen`, `JsonPoll`, arbitrary process launch, or raw compositor IPC in a Facet view. Use a host adapter or an explicitly authorized native add-on if you need additional capabilities.
 
 ## JES libraries and available parameters
+- `projectId` is the read-only, case-sensitive name of the host project. JES provides `"Just Enough Shell"` in Facet Center tiles and Jwindow tabs. It is not the plugin UUID, a permission, or a TOML setting.
 - The host calls `view Panel(width,height,pad,gap,font)` with five numeric layout inputs (the view name itself is chosen in the manifest).
 - `settings` contains only keys the manifest declares in `required_settings`. User TOML values win over the manifest’s `settings` defaults; `secret_settings` entries and secret-like names are not exposed. For dotted keys use the full key, e.g. `settings["nested.display"]`. Prefer non-sensitive strings, numbers, booleans and short arrays in this interface.
 - Plugin Center's `openTab()` and `copyColor()` require `jwindow.open` and `clipboard.palette` respectively, and act only during a click. `openTab("about")`, `openTab("lock")` and `openTab("addon:about-tile")` are examples (the last needs a matching Jwindow add-on). `copyColor("accent")` copies a current palette role, not arbitrary text. These helpers are specific to Center tiles.

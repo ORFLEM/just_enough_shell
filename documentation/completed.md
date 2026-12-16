@@ -3,6 +3,7 @@
 ## c = completed; n = not completed; i = in progress; p = planned.
 
 ### 17.12.2026
+**[c]** Restore the read-only host project ID for Facet plugins and native Jwindow requests<br>
 **[c]** Prepare JES 1.2.0 RC with Plugin API 1.2 beta and Config v2<br>
 **[c]** Keep plugin grants in `plugins.toml` and document the UUID-based packaging flow<br>
 **[c]** Move wallpaper settings into the main config and keep runtime state in the cache<br>

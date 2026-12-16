@@ -66,19 +66,35 @@ int main(int argc,char** argv) {
     const fs::path root=pattern, dir=root/"dycon-preview";
     struct Cleanup {fs::path p;~Cleanup(){std::error_code e;fs::remove_all(p,e);}} cleanup{root};
     fs::create_directory(dir);
-    for(const char* f:{"center.plugin.json","entry.facet"}) fs::copy_file(fs::path(argv[1])/f,dir/f);
+    fs::copy_file(fs::path(argv[1])/"center.plugin.json",dir/"center.plugin.json");
+    auto fixture=JES::CenterPlugins::read(fs::path(argv[1])/"entry.facet",64*1024);
+    fixture.insert(fixture.find("    S.Text("),R"(
+    if projectId == "Just Enough Shell" {
+      D.Icon(name: "app", size: 22, place: { x: pad, y: pad + 20 })
+    }
+)");
+    std::ofstream(dir/"entry.facet")<<fixture;
+    JES::JwindowAddons::Worker native;
+    native.config={{"projectId","not the host"}};
+    const auto request=native.make_job("","");
+    check(request.at("projectId")=="Just Enough Shell" &&
+          request.at("settings").at("projectId")=="not the host",
+          "native request must keep host identity separate from user settings");
     JES::plugin_config.entries["dycon-preview"]={.active=true};
     JES::CenterPlugins center; center.root=root;
     const auto tiles=center.scan();
     check(tiles.size()==1,"example doesn't load in real Plugin Center loader");
     vw::Scene first;vw::Ui ui(first);
     JES::CenterPlugins::build(tiles[0],ui,230,70,6,4,14);
-    check(first.rasters.size()>=2,"example did not render both icons");
+    const auto host_icon=[](const vw::Raster& r){ return r.use_tint && r.width==44 && r.height==44; };
+    check(std::count_if(first.rasters.begin(),first.rasters.end(),host_icon)==1,
+          "Plugin Center must expose the host projectId");
     std::ofstream(dir/"addon.plugin.json")<<R"({"api":1,"api_version":"1.0.0","enabled":true,"jwindow":{"title":"Dycon","source":"entry.facet","view":"Panel"},"settings":{"preview_volume":62},"required_settings":["preview_volume"]})";
     JES::JwindowAddons window; window.root=root; window.refresh();
     check(window.find("dycon-preview")==2,"Jwindow did not load the same Facet view");
     vw::Scene second;vw::Ui w(second);
     window.draw(w,2,20,20,550,350,6,4,14);
-    check(second.rasters.size()>=2,"Jwindow didn't render the icons");
+    check(std::count_if(second.rasters.begin(),second.rasters.end(),host_icon)==1,
+          "Facet Jwindow must expose the host projectId");
     std::cout<<"DYCON_PLUGIN_CENTER_JWINDOW_NAMES_TINT_MORPH_MOTION_VOLUME_PASS\n";
 }

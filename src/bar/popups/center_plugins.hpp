@@ -103,6 +103,7 @@ struct CenterPlugins {
             throw std::runtime_error("превышен лимит элементов плитки");
     }
     static void attach_ui(facet::Plugin& p,const std::string& scope) {
+        p.set("projectId", std::string(plugin_api::project_id));
         RuntimeSpectralium::attach(p,scope);
         plugin_dycon::Runtime::attach(p,scope);
     }
