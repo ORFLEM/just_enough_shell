@@ -1,6 +1,6 @@
 #pragma once
 
-#include "jes_lib/spectralium_rc2.hpp"
+#include "jes_lib/spectralium_tengine.hpp"
 #include <numeric>
 
 namespace JES::video_theme {
@@ -16,12 +16,12 @@ inline std::string crop_filter(std::string_view aspect) {
 }
 struct Result {
     sp::Seed seed;
-    sp::rc2::Sample special;
-    std::array<uint8_t,sp::rc2::sample_bytes> visible{};
+    sp::tengine::Sample special;
+    std::array<uint8_t,sp::tengine::sample_bytes> visible{};
     bool visible_ready=false;
     std::string_view flag() const {
-        if (special.kind==sp::rc2::Kind::duo || special.kind==sp::rc2::Kind::muted_duo ||
-            special.kind==sp::rc2::Kind::foggy_mono) return sp::rc2::flag(special.kind);
+        if (special.kind==sp::tengine::Kind::duo || special.kind==sp::tengine::Kind::muted_duo ||
+            special.kind==sp::tengine::Kind::foggy_mono) return sp::tengine::flag(special.kind);
         return seed.sparse_accent ? "mono_accent" : seed.chroma==0. ? "mono" : "color";
     }
     bool has_special() const { return flag()=="duo" || flag()=="foggy_mono"; }
@@ -51,7 +51,7 @@ Result inspect(std::span<const uint8_t> full, std::string_view aspect, ReadPixel
         fine.resize(384*384*3);
         if (!pixels(fine,384,crop)) fine.clear();
     }
-    out.special=sp::rc2::inspect(out.visible,fine);
+    out.special=sp::tengine::inspect(out.visible,fine);
     return out;
 }
 } // namespace JES::video_theme

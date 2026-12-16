@@ -1,16 +1,23 @@
 let [ JES.spectralium as S ] in
 
-view OsdRow(item, width, height, fill, progress) {
+view OsdRow(item, width, height, fullHeight, fill, progress) {
     S.Clip(width: width, height: height, radius: 8, depth: 0) {
-        S.Rectangle(width: width, height: 16, gradient: "popup", opacity: 0.85, radius: 8, depth: 0) {
+        S.Rectangle(width: width, height: fullHeight, gradient: "popup", opacity: 0.85, radius: 8, depth: 0) {
             if item.percent {
-                S.Text(text: item.icon, color: "accent", size: 13, place: { x: 5, y: 1 })
+                if item.dycon_icon >= 0 {
+                    S.DyconIcon(kind: item.dycon_icon, volumeSlot: "osd.volume-glyph", size: 13, color: "accent", place: { x: 5, y: 1.5 })
+                } else {
+                    S.Text(text: item.icon, color: "accent", size: 13, place: { x: 5, y: 1 })
+                }
                 S.Rectangle(width: progress, height: 10, gradient: "well", opacity: 0.65, radius: 4, place: { x: 26, y: 3 }) {
                     if fill > 0 {
                         S.Rectangle(width: fill, height: 6, color: "accent", opacity: 1, radius: 3, place: { x: 2, y: 2 })
                     }
                 }
                 S.Text(text: item.label, color: "accent", size: 11, bold: true, max_lines: 1, max_width: 36, align: "end", place: { x: width - 39, y: 2 })
+            } else if item.body != "" {
+                S.Text(text: item.label, color: "accent", size: 12, bold: true, max_lines: 1, max_width: width - 16, place: { x: 8, y: 3 })
+                S.Text(text: item.body, color: "font", size: 11, max_lines: 1, max_width: width - 16, place: { x: 8, y: 19 })
             } else {
                 S.MarqueeText(mid: item.animation_id, text: item.label, color: "accent", role: "label", ms_per_px: 25, pause_ms: 800, width: width - 10, height: 16, place: { x: 5, y: 0 })
             }

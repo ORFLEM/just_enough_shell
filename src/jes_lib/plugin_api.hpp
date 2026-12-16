@@ -4,11 +4,25 @@
 #include <string_view>
 
 namespace JES::plugin_api {
-inline constexpr std::string_view version = "1.0.0";
+inline constexpr std::string_view version = "1.2.0";
+inline constexpr std::string_view live_bar_version = "1.1.0";
+inline constexpr std::string_view legacy_version = "1.0.0";
+
+inline bool declares(const nlohmann::json& manifest, std::string_view expected) {
+    const auto api = manifest.find("api_version");
+    return api != manifest.end() && api->is_string() && api->get_ref<const std::string&>() == expected;
+}
+
+inline bool bar_events(const nlohmann::json& manifest) {
+    return declares(manifest, version);
+}
+
+inline bool live_bar(const nlohmann::json& manifest) {
+    return bar_events(manifest) || declares(manifest, live_bar_version);
+}
 
 inline bool matches(const nlohmann::json& manifest) {
-    const auto api = manifest.find("api_version");
-    return api != manifest.end() && api->is_string() && api->get_ref<const std::string&>() == version;
+    return live_bar(manifest) || declares(manifest, legacy_version);
 }
 
 // Native VW manifests declare both the file schema and the public API.

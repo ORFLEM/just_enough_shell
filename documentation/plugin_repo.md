@@ -2,7 +2,7 @@
 
 > **Quickshell archive:** the original community plugins below target the old QML API. JES VW plugin API v1.0.0 is incompatible with earlier APIs; verify a native Facet port before installing.
 
-For VW plugins: [English](./plugins_eng.md) · [Русский](./plugins_rus.md) · [Deutsch](./plugins_deu.md).
+For VW plugins: [English](./plugins_eng.md) · [Русский](./plugins_rus.md) · [Deutsch](./plugins_deu.md). See the [Dycon preview](../examples/dycon-preview), [live bar 1.1 example](../examples/live-bar-indicator) and the [1.2 draft popup items demo](../examples/popup-items-demo).
 
 | Plugin repo | about plugin | author |
 | :--- | :---: | :---: |

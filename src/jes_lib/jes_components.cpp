@@ -67,6 +67,13 @@ std::shared_ptr<ButtonHover> ButtonFrame::use(std::string key) {
     return state;
 }
 
+float button_hover_amount(const std::string& id) {
+    if (!current_frame || id.empty()) return 0.f;
+    // Sample the input surface's existing eased amount. Button owns the
+    // animation frame requests and reduced-motion behavior; no second loop.
+    return current_frame->use(id)->amount(ButtonHover::Clock::now());
+}
+
 vw::Color text_color(const std::string& role) {
     const auto normal = JES::theme.color(role);
     if (!current_text_hover) return normal;
@@ -200,6 +207,9 @@ vw::Widget Button(vw::Ui& ui, const ButtonProps& props,
     vw::Color bg_color, hover_color, text_normal;
     const std::string& v = props.variant;
 
+    // A filled+inverting hover can erase a thin geometry morph halfway
+    // through. Power keeps its current foreground with a restrained fill.
+    const bool power_morph_hover = v == "power-morph";
     const bool thumbnail_hover = JES::theme.light_mode && v == "preview-hover";
     const bool selected_hover = JES::theme.light_mode && v == "selection-hover";
     const bool launcher_hover = JES::theme.light_mode && (v == "launcher-hover" || v == "launcher-selection-hover");
@@ -293,7 +303,7 @@ vw::Widget Button(vw::Ui& ui, const ButtonProps& props,
         .height = props.height - 2 * inset,
         .radius = std::max(0.0f, r - inset),
         .color = {hover_color[0], hover_color[1], hover_color[2],
-                  thumbnail_hover ? 0.f : hover_color[3] * amount},
+                  thumbnail_hover ? 0.f : hover_color[3] * amount * (power_morph_hover ? .22f : 1.f)},
         .border_width = thumbnail_hover && amount > 0.f ? 2.f : 0.f,
         .border_color = {hover_color[0], hover_color[1], hover_color[2], hover_color[3] * amount}
     });
@@ -303,7 +313,7 @@ vw::Widget Button(vw::Ui& ui, const ButtonProps& props,
         : (v == "ibasic" || v == "itransparent") ? JES::theme.accent : JES::theme.fontDark;
     const auto selected_ink = JES::accent_ink(JES::theme.selectionInk,
         JES::mix(JES::theme.selection, JES::theme.accent, amount));
-    const TextHover text_hover{active_accent_hover ? 1.f : (JES::theme.light_mode && !bar_media_hover ? 0.f : amount),
+    const TextHover text_hover{power_morph_hover ? 0.f : active_accent_hover ? 1.f : (JES::theme.light_mode && !bar_media_hover ? 0.f : amount),
         active_accent_hover ? selected_ink : foreground};
     const TextHoverScope text_hover_scope(text_hover);
     std::vector<vw::Widget> items{bg, glow};

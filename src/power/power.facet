@@ -5,16 +5,19 @@ view PowerOverlay(state, actions, width, height, panelHeight) {
     let gap = S.spacing()
     let tile = panelHeight - 2 * pad
     let panelWidth = tile * 5 + gap * 4 + 2 * pad
-    let icons = ["", "", "󰗽", "󰤄", ""]
+    let icons = [57, 58, 59, 60, 61]
+    // 256px-tile targets, tuned per silhouette against the old menu.
+    let boxes = [244, 224, 222, 222, 248]
     S.Rectangle(width: panelWidth, height: panelHeight, color: "bg1", opacity: 0.85, depth: 0, place: { x: (width - panelWidth) / 2, y: (height - panelHeight) / 2 }) {
         for i in [0, 1, 2, 3, 4] key i {
             let selected = state.selected == i
             let a = S.animate("power.selected." + i, selected ? 1.0 : 0.0, 0.20 * S.animations())
-            let iconSize = (225 + 25 * a) * panelHeight / 260.0
+            let iconSize = boxes[i] * tile / 256.0
             S.Rectangle(width: tile, height: tile, color: "bg2", opacity: 0.65, depth: 1, place: { x: pad + i * (tile + gap), y: pad }) {
-                S.Rectangle(width: tile - 4, height: tile - 4, color: S.lightMode() ? "selection" : "accent", opacity: S.lightMode() ? (selected ? 1.0 : 0.0) : a, depth: 2, place: { x: 2, y: 2 })
+                // Switch fill and foreground in the same frame; only the silhouette animates.
+                S.Rectangle(width: tile - 4, height: tile - 4, color: S.lightMode() ? "selection" : "accent", opacity: selected ? 1.0 : 0.0, depth: 2, place: { x: 2, y: 2 })
                 S.Button(id: "power.tile." + i, variant: "transparent", hover_style: false, width: tile, height: tile, depth: 1, on_hover: (inside) => actions.power_hover(i, inside), on_click: () => actions.power_activate(i)) {
-                    S.Text(text: icons[i], color: selected ? (S.lightMode() ? "selectionInk" : "fontDark") : "accent", icon_font: true, size: iconSize, bold: true)
+                    S.DyconIcon(kind: icons[i], color: selected ? (S.lightMode() ? "selectionInk" : "fontDark") : "accent", size: iconSize, menuMotion: a)
                 }
             }
         }

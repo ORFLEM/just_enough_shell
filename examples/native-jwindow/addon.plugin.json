@@ -1,0 +1,18 @@
+{
+  "api": 1,
+  "api_version": "1.0.0",
+  "name": "native-jwindow",
+  "enabled": true,
+  "jwindow": {
+    "native_src": "panel.c",
+    "tabs": [
+      {
+        "id": "demo",
+        "title": "Native example",
+        "width": 720,
+        "height": 365
+      }
+    ]
+  },
+  "uuid": "2d101860-8837-4e88-bf59-0624f21357c7"
+}

@@ -86,7 +86,7 @@ while IFS= read -r plugin; do
         echo "DEBUG: добавлена вкладка '$tab_name' → $tab_source (cfg: $(echo "$tab" | jq -c '.plugin_config'))" >&2
     done <<< "$tabs"
 
-done < <(jq -c --arg api "$JES_PLUGIN_API_VERSION" '.[] | select(.api_version == $api)' "$PLUGIN_LIST")
+done < <(jes_plugin_api_filter "$PLUGIN_LIST")
 
 echo "$result" > "$OUTPUT_FILE"
 echo "Готово! Записано в $OUTPUT_FILE" >&2

@@ -1,6 +1,33 @@
-# JES's old roadmap
+# Completed work
 
 ## c = completed; n = not completed; i = in progress; p = planned.
+
+### 16.12.2026
+**[c]** Implement the Plugin API 1.2 draft: anchored cards, live item rows with bounded icons, opt-in typed popup input and event OSD; keep Jwindow separate and leave SNI/metrics providers outside core<br>
+**[c]** Use `fontFamily` for current temperature in the weather popup; fit long temperatures to the available column<br>
+**[c]** Add Plugin API 1.1.0 with event-driven bar snapshots and same-addon Jwindow actions; keep API 1.0.0 compatible<br>
+**[c]** Keep Plugin Center independent of weather and calendar; reserve non-overlapping lanes on smaller outputs<br>
+**[c]** Apply coordinate readout size immediately while preserving other bar resize animations<br>
+**[c]** Reuse prepared cover mipmaps while resizing the media player pop-up; avoid per-frame CPU resampling<br>
+**[c]** Keep permanent plugin UUIDs and make legacy name fallback configurable<br>
+**[c]** Install contextual jes-cli completion for Bash, Zsh and Fish<br>
+**[c]** Use one JSON adapter per compositor with a standalone WM adapter template; remove unused shell scripts<br>
+**[c]** Restore the last saved Spectralium palette before mounting surfaces, without changing live transitions<br>
+**[c]** Remove bundled wallpaper shaders; keep custom wallpaper and launcher shaders supported<br>
+**[c]** Move shipped audio, Bluetooth, calendar, media and network helpers to C++; remove the obsolete Cava wrapper and Go build dependencies<br>
+**[c]** Keep daemon startup and wiring in main; split settings, actions, bar snapshots and presentation into their own components<br>
+**[c]** Load source-only native Jwindow panels in a separate worker; reuse locally compiled artifacts and refuse old in-process libraries<br>
+
+### 15.12.2026
+**[c]** Bring Dycon to both bars and shell controls: animated clock/calendar, play/pause, five-state volume, weather and power menu<br>
+**[c]** Expose `JES.dycon` to Plugin Center and Jwindow Facet views; ship a tested example and update the CLI scaffold and plugin guides<br>
+**[c]** Animate bar content extents and live spacing/height changes; hide and restore docked popups around an animated move to another edge<br>
+**[c]** Keep rounded rail and workspace masks concentric without clipping text, icons or the notification close control<br>
+**[c]** Align launcher and player popup geometry with Spectralium tokens; separate volume scrolling from popup clicks<br>
+**[c]** Use configured fonts in the production Wayland locker and keep the default when no override is set<br>
+**[c]** Document Spectralium layout, palette roles, motion, Dycon authoring and plugin review checks<br>
+**[c]** Keep Spectralium palette output in core; drop application templates, theming hooks and app-specific scripts from JES<br>
+**[c]** Consolidate Spectralium into one palette engine shared by the shell and the wallpaper indexer<br>
 
 ### 14.12.2026
 **[c]** Show a matching media-art fallback in both bar orientations and the player popup<br>

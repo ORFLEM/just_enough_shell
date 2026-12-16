@@ -17,7 +17,7 @@ vw::Widget Input(vw::Ui& ui, const InputProps& p) {
         .placeholder_color = placeholder, .caret_color = JES::theme.accent,
         .selection_color = selection, .font = JES::theme.fontFamily,
         .size = JES::theme.fs("body"), .password = p.password,
-        .autofocus = p.autofocus, .max_length = p.max_length,
+        .autofocus = p.autofocus, .multiline = p.multiline, .max_length = p.max_length,
         .on_change = p.on_text_changed, .on_submit = p.on_submit,
         .place = resolve_place(p.place,p.depth,is_sub_depth(p.depth,1))
     });

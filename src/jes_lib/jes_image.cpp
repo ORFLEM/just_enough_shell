@@ -168,6 +168,7 @@ vw::Widget Image(vw::Ui& ui, const ImageProps& props) {
             .width  = props.width,
             .height = props.height,
             .fit    = fit,
+            .animated = props.resize_animated,
             .radius = r,
             .tint   = props.tint_role.empty() ? vw::Color{1,1,1,1} : text_color(props.tint_role),
             .place  = final_place

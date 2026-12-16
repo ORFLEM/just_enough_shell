@@ -22,7 +22,7 @@
 │   ├── roundCorners/, utils/  # Shared UI utilities
 │   ├── jes_lib/, CoreAura/    # Shared widgets, Spectralium, system notices
 │   ├── scripts/               # Service and compositor scripts
-│   └── helpers/go/            # Vendored Go helpers
+│   └── helpers/native/        # Native C++-Hilfsprogramme
 ├── packaging/                # Nix-independent distro package recipes
 ├── documentation/            # User and developer guides
 ├── CMakeLists.txt            # Shared configure/build/install entry
@@ -72,6 +72,8 @@ Jedes VW-Plugin erhält einen Unterordner in `~/.config/JES/plugins/` (oder `[se
 name = "about-tile"
 active = true
 ```
+
+Live-Widgets und Plugin-Ereignisse fügen JES keine Datensammler hinzu. Siehe [Aufgaben von Host und Add-on](plugin-api-architecture.md).
 
 ### [Ausführliche Anleitung zur Plugin-Erstellung](./plugins_deu.md)
 ### [Anleitung zur Erstellung eines WM-Adapters](./wm_deu.md)

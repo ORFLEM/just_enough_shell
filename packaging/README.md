@@ -1,7 +1,7 @@
 # Native JES VW packages
 
 **One payload:** the root CMake entry point delegates to `src/CMakeLists.txt`, which builds and installs the native shell (`jes-daemon`), standalone locker, CLI, theme indexer,
-IPC client, Go runtime helpers, scripts, compiled shaders, icons, fonts and licenses.
+IPC client, native C++ runtime helpers, scripts, compiled shaders, icons, fonts and licenses.
 The default Mononoki Nerd Font Propo (text and icon glyphs) is bundled under
 SIL OFL 1.1 along with Faux Hanamin for Btime. JES registers these fonts in
 its own processes. No system font setup
@@ -30,9 +30,9 @@ provide its runtime library and shlibs metadata too. The JES CMake build
 does not fetch an SDK or enable a locker for the user.
 
 All builds need the compiler and libraries required by the VW SDK, CMake 3.25
-or later, Ninja, glslc, and Go 1.25.2 or later for the six vendored runtime helpers
-(the SDK may require newer versions). Go builds from the included vendor tree
-with module and toolchain downloads disabled. No QuickShell, Qt, QML build or
+or later, Ninja, glslc, and development packages for libpulse, libnm and sdbus-c++
+(the SDK may require newer versions). These are linked by the native helpers.
+No Go toolchain, QuickShell, Qt, QML build or
 packed QuickShell config is involved. No package enables a session service,
 changes user files, or overwrites the lock screen configuration.
 

@@ -1,0 +1,11 @@
+let [ JES.spectralium as S, JES.dycon as D ] in
+
+view Panel(width, height, pad, gap, font) {
+  S.Rectangle(width: width, height: height, color: "bg2") {
+    D.Icon(name: "clock", time: "09:40", size: 18, place: { x: pad, y: pad })
+    D.Volume(tag: "level", level: settings["preview_volume"], size: 18,
+             place: { x: pad + 18 + gap, y: pad })
+    S.Text(text: "Dycon", size: font, max_width: width - 2 * pad - 36 - 2 * gap,
+           max_lines: 1, place: { x: pad + 36 + 2 * gap, y: pad })
+  }
+}

@@ -2,6 +2,7 @@
 #include "model.hpp"
 #include "jes_lib/jes_components.hpp"
 #include "jes_lib/jes_image.hpp"
+#include "dycon/widget.hpp"
 #include <format>
 
 namespace JES {
@@ -114,8 +115,20 @@ inline vw::Widget MiniMapPanel(vw::Ui& ui,MiniMap& model,float w,float h,bool in
         label(model.wm=="driftwm" || model.wm=="zwwm" ? "Жду данные оконного менеджера…" : "MiniMap: нужен DriftWM или ZWWM",
             2*p,2*p,std::max(1.f,cw-80.f),std::max(10.f,font*.9f));
     if (!model.error.empty()) label(model.error,2*p,h-2*btn_h-2*p,std::max(1.f,cw-2*p));
-    button("full",model.full?"↙":"↗",p+cw-btn_h,p,btn_h,[&model]{model.expand();});
-    button("center","⊙",p+cw-2*btn_h-g,p,btn_h,[&model]{model.re_center();});
+    const auto icon_button=[&](std::string id,dycon::Visual visual,float x,std::function<void()> action) {
+        const float side=std::min(18.f,btn_h-4.f);
+        ButtonProps bp;
+        bp.id="minimap."+id; bp.width=btn_h; bp.height=btn_h; bp.depth=1.f; bp.place={.x=x,.y=p};
+        if(interactive) bp.on_click=std::move(action);
+        const facet::Children contents([&](vw::Ui& child_ui) {
+            return std::vector<vw::Widget>{dycon::draw(child_ui,visual,side,text_color("font"),
+                {.x=(btn_h-side)*.5f,.y=(btn_h-side)*.5f})};
+        },ui);
+        return Button(ui,bp,contents);
+    };
+    const float map_pose=animate("minimap.full.icon",model.full?1.f:0.f,.18f*animations());
+    icon_button("full",{dycon::Glyph::map_expand,dycon::Glyph::map_shrink,map_pose},p+cw-btn_h,[&model]{model.expand();});
+    icon_button("center",{dycon::Glyph::map_center,dycon::Glyph::map_center},p+cw-2*btn_h-g,[&model]{model.re_center();});
     if (model.full && cw>=4*btn_h+2*g) {
         const float iw=std::min(104.f,cw-2*btn_h-2*g);
         button("icons",model.outline_icons?"Контурные":"Обычные",p+cw-2*btn_h-2*g-iw,p,iw,

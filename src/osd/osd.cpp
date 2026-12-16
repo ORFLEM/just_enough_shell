@@ -1,4 +1,5 @@
 #include "osd/osd.hpp"
+#include "osd/plugin_events.hpp"
 #include "osd/osd.facet.hpp"
 
 #include "jes_theme.hpp"
@@ -45,6 +46,8 @@ struct Entry {
     bool percent = false;
     int amount = 0;
     Clock::time_point expires{};
+    int dycon_icon = -1;
+    std::string body;
 };
 
 struct Input {
@@ -69,10 +72,42 @@ struct Osd::State {
     struct Demo { ExternalAddons::Feed data; Clock::time_point next{}; std::size_t sample=0; };
     std::vector<Demo> demos;
     Clock::time_point addon_scan{};
+    plugin_events::Inbox events;
+    bool quiet=false;
+
+    bool refresh_events() {
+        const auto changed=events.refresh(Clock::now(),quiet,plugin_bar::read_payload,
+            [this](const auto& owner,const auto& event) {
+                Entry row{.id="event."+owner,.label=event.title,.body=event.body};
+                put(std::move(row));
+            });
+        if (changed) arm();
+        return changed;
+    }
+
+    void reload_events() {
+        events.sync(ExternalAddons::event_osd(),plugin_bar::read_payload);
+        if (std::erase_if(entries,[&](const Entry& e){
+                return e.id.starts_with("event.") && !events.owns(std::string_view(e.id).substr(6));
+            })) {
+            arm();
+            wake_ui(update_fd);
+        }
+    }
+
+    void set_quiet(bool value) {
+        if (quiet==value) return;
+        // Consume any last snapshot of the muted interval before unmuting.
+        if (quiet) refresh_events();
+        quiet=value;
+        if (quiet && std::erase_if(entries,[](const Entry& e){return e.id.starts_with("event.");})) arm();
+    }
+
     void tick_addons(bool force) {
         const auto now=Clock::now();
         if (force || now-addon_scan>=1s) {
             addon_scan=now;
+            reload_events();
             auto new_feeds=ExternalAddons::osd();
             auto old=std::move(demos);demos.clear();
             for (auto& feed:new_feeds) {
@@ -158,7 +193,8 @@ struct Osd::State {
 
     void put(Entry item) {
         auto life = 1500ms;
-        if (!item.percent) {
+        if (!item.body.empty()) life=3600ms;
+        else if (!item.percent) {
             vw::Scene scratch;
             const auto [width, height] = vw::add_text(scratch, item.label, theme.fontFamily,
                 theme.fs("label"), vw::weight::regular, {});
@@ -175,25 +211,34 @@ struct Osd::State {
 
     bool percent(std::string id, std::string output, std::string icon, std::string amount) {
         int numeric = 0;
-        if (amount != "muted") {
+        const bool muted = amount == "muted";
+        if (!muted) {
             const auto [end, error] = std::from_chars(amount.data(), amount.data() + amount.size(), numeric);
             if (error != std::errc{} || end != amount.data() + amount.size()) return false;
             amount += '%';
         } else {
             amount = "Mute";
         }
-        put({std::move(id), std::move(output), std::move(icon), std::move(amount), {}, true,
-            std::clamp(numeric, 0, 100)});
+        const int glyph=id=="volume"?static_cast<int>((muted?dycon::Glyph::volume_mute:dycon::volume_glyph(numeric))):-1;
+        Entry entry{std::move(id),std::move(output),std::move(icon),std::move(amount),{},true,
+            std::clamp(numeric,0,100)};
+        entry.dycon_icon=glyph;
+        put(std::move(entry));
         return true;
     }
 };
 
-Osd::Osd(int fd, std::string scripts, fs::path plugins)
-    : state_(std::make_unique<State>(fd, scripts, std::move(plugins))) { reload_plugins(); }
+Osd::Osd(int fd, std::string scripts, fs::path plugins, bool quiet)
+    : state_(std::make_unique<State>(fd, scripts, std::move(plugins))) {
+    state_->quiet=quiet;
+    reload_plugins();
+}
 Osd::~Osd() = default;
 void Osd::stop() { state_->stop(); }
 
 void Osd::reload_plugins(bool force) { state_->tick_addons(force); }
+bool Osd::refresh_events() { return state_->refresh_events(); }
+void Osd::set_quiet(bool quiet) { state_->set_quiet(quiet); }
 
 bool Osd::consume(const VarsData* vars) {
     auto& state = *state_;
@@ -274,15 +319,16 @@ void Osd::draw(vw::Ui& ui, const vw::Output& output) {
         if (!entry.output.empty() && entry.output != output.name && !(panel_backlight && internal_output)) continue;
         const auto key = entry.animation_id + "." + output.name;
         const bool active = entry.expires > now;
-        float row_height = vw::animate(key + ".height", active ? 16. : 0., {.duration = duration, .initial = 0.});
+        const float full_height=entry.body.empty()?16.f:36.f;
+        float row_height = vw::animate(key + ".height", active ? full_height : 0., {.duration = duration, .initial = 0.});
         // Keep the layer mapped from the first frame of the entry tween.
         if (active) row_height = std::max(.05f, row_height);
         if (row_height <= .01f) continue;
         if (height + row_height > output.height) break;
         const float amount = entry.percent ? vw::animate(key + ".fill", (progress - 4) * entry.amount / 100.f,
             {.duration = duration, .easing = vw::Easing::out_cubic}) : 0.f;
-        const auto item = views::OsdRow(ui, entry, width, row_height, amount, progress);
-        if (!widgets.empty()) height += gap * row_height / 16;
+        const auto item = views::OsdRow(ui, entry, width, row_height, full_height, amount, progress);
+        if (!widgets.empty()) height += gap * row_height / full_height;
         widgets.emplace_back(item, height);
         height += row_height;
     }

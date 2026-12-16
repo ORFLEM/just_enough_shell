@@ -6,8 +6,7 @@ Files: *
 Copyright: Just Enough Shell contributors
 License: BSD-3-Clause
  The upstream LICENSE is installed in /usr/share/licenses/jes-shell/.
- The Go dependencies' and icon assets' licenses are installed alongside
- the upstream license and the assets, respectively.
+ The bundled icon and font asset licenses are installed alongside the upstream license.
 
 Files: src/fonts/mononoki/*
 Copyright: 2022 Matthias Tellen

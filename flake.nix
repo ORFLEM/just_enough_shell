@@ -58,6 +58,9 @@
           "${jes}/bin/jes-cli" --version | grep -Ex 'v[0-9]{2}\.[0-9]{2}\.[0-9]{4}'
           "${jes}/bin/jes-cli" --help | grep -F start-daemon
           test -x "${jes}/bin/jes-daemon"
+          test -x "${jes}/bin/jes-plugin-host"
+          test -x "${jes}/bin/jes-native-build"
+          test -r "${jes}/include/jes/jes-native-panel.h"
           test -x "${jes}/bin/jes-lock"
           "${pkgs.bash}/bin/bash" -n "${jes}/share/bash-completion/completions/jes-cli"
           mkdir -p "$HOME/.cache/JES" "$HOME/.config/JES/plugins/Sample Plugin"
@@ -75,6 +78,9 @@
           test "$("${jes}/bin/jes-cli" __complete makePlugin "Sample Plugin" 7)" = 7
           test "$("${jes}/bin/jes-cli" __complete blacklistAdd S)" = "Sample Plugin"
           test ! -e "${jes}/bin/my-widget"
+          for tool in "${jes}/share/my-widget/scripts/"*theme*.py "${jes}/share/my-widget/scripts/"*btop*.py; do
+            test ! -e "$tool"
+          done
           unset JES_BIN JES_IPC_BIN
           set --
           source "${jes}/bin/.jes-cli-wrapped"

@@ -1,0 +1,4 @@
+{
+  "type": "workspaces",
+  "stream": ["./wm-connect-base.sh", "stream"]
+}

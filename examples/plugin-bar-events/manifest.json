@@ -1,0 +1,6 @@
+{
+  "api_version":"1.2.0",
+  "uuid":"5d2c3755-9c53-4d4d-a64f-81b31a502c72",
+  "name":"Bar Events Demo",
+  "api_request":["bar","osd"]
+}

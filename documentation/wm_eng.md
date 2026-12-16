@@ -12,7 +12,7 @@ JES is a Wayland shell, not a compositor. The compositor must already be running
 | `driftwm` | `coordinates` | Camera/zoom, focused window, keyboard layout, minimap windows | No numbered workspace action |
 | `zwwm` | `workspaces` | Workspaces, active window, keyboard layout, camera/zoom, minimap windows | `zwwmctl dispatch tag N` |
 
-The [bar runtime](../src/bar/bar.cpp) implements selection and actions. Standard profiles use bundled helpers from [scripts/](../src/scripts) (installed to `share/my-widget/scripts`); DriftWM uses a single native reader of `driftwm msg subscribe --json`, not the old split scripts. The running session must expose its IPC and corresponding client executable on `PATH`. SwayFX has no separate profile or alias: if using its Sway-compatible IPC, select `sway` explicitly when detection does not identify it as Sway.
+Each built-in profile uses one event-driven [wm-connect-*.sh](../src/scripts) and the same JSON protocol as external adapters. Actions are separate argv calls to the same script. The session needs the compositor IPC and client on PATH, plus Bash and jq; Hyprland also needs Python 3. For SwayFX with compatible IPC, select sway explicitly if autodetection misses it. [Adapter template](../wm-connect-base/).
 
 ## Selecting a profile
 
@@ -90,5 +90,6 @@ Run `jes-cli pluginBuild --force` to build the adapter registry, then `jes-cli r
 - The profile `type` is `workspaces` or `coordinates`. If `wm_type` is `auto`, the profile's type is used.
 - `stream` is a nonempty array of argument strings. Write one compact JSON object per line, flush promptly, and send a fresh snapshot after relevant compositor events.
 - Supported keys: `active_window` (app ID string), `keyboard_layout` (string), `workspaces` (object with `ws1`, `ws2`, …), `camera` (object with numeric or string `x`, `y`, `zoom`), and `windows` (array for the map). Workspace objects use string `icon` and `class` (`active`, `urgent`, `occupied` or `empty`).
-- The `windows` array uses numeric `position: [x,y]` (window center), numeric `size: [w,h]`, a non-negative integer `id`, and optional `app_id` and `is_focused`. Compare the sample [ZWWM map feed](../src/scripts/minimap-zwwm.sh). A workspace class of `invisible` hides the button.
+- The `windows` array uses numeric `position: [x,y]` (window center), numeric `size: [w,h]`, a non-negative integer `id`, and optional `app_id` and `is_focused`. Compare the sample [ZWWM map feed](../src/scripts/wm-connect-zwwm.sh). A workspace class of `invisible` hides the button.
 - Optionally define an `actions.change_workspace` argument array. JES substitutes `{workspace}` with the clicked workspace number. If the command begins with `./`, its executable is resolved from the adapter folder; this also applies to the stream executable. A production adapter should subscribe to the WM's real IPC, not use the fixed sample.
+- Optional minimap actions: `actions.focus_window` substitutes `{window}`; `actions.move_camera` substitutes `{x}` and `{y}`. These are argv arrays like the workspace action.

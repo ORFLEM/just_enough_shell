@@ -17,8 +17,8 @@ inline constexpr std::size_t cava_min_bars = 5;
 inline constexpr float cava_pitch_min = 4.f, cava_pad = 4.f;
 inline constexpr float cava_min_width = cava_pitch_min * cava_min_bars + cava_pad;
 
-inline float bar_width(float surface, float inset, float minibar) {
-    const auto full=std::max(1.f,surface-2.f*std::max(0.f,inset));
+inline float bar_width(float surface, float inset, float minibar, float cut=0.f) {
+    const auto full=std::max(1.f,surface-2.f*std::max(0.f,inset)-std::max(0.f,cut));
     return minibar>0.f?std::min(full,std::max(240.f,minibar)):full;
 }
 

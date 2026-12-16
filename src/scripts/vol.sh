@@ -16,7 +16,7 @@ get_output() {
     local sign=""
     local volout=""
 
-    if [[ "$mute" == "true" ]] || [[ "$vol" -eq 0 ]]; then
+    if [[ "$mute" == "true" ]]; then
         sign=""
         volout="muted"
     elif [[ "$vol" -le 35 ]]; then

@@ -1,7 +1,11 @@
 #pragma once
+#include "jes_lib/rounded_geometry.hpp"
+#include "dycon/widget.hpp"
 
 #include "bar/adaptive_bar_layout.hpp"
-#include "bar/hbar.facet.hpp"
+#include "bar/plugin_feed.hpp"
+#include "bar/plugin_popup.hpp"
+#include "bar/plugin_popup_input.hpp"
 #include "bar/bar.hpp"
 #include "bar/workspace_strip.hpp"
 #include "bar/popups/center_plugins.hpp"
@@ -14,30 +18,130 @@
 #include <cstdlib>
 #include <format>
 #include <set>
+#include <map>
+#include <optional>
 #include <system_error>
 #include <unistd.h>
 
 namespace JES {
 namespace adaptive_bar {
+using PluginButtonProps=JES::spectralium::ButtonProps;
+inline vw::Widget PluginButton(vw::Ui&,const PluginButtonProps&,const facet::Children&);
 class Carousel {
     using Clock=std::chrono::steady_clock;
     using Json=nlohmann::json;
     using Path=std::filesystem::path;
+    struct Live {
+        std::optional<std::string> text,icon;
+        bool visible=true;
+        std::optional<plugin_popup::Card> popup;
+        bool operator==(const Live&) const=default;
+    };
     struct Widget {
-        std::string key, icon, fallback;
+        std::string key, icon, fallback, uuid, id, target;
+        bool live=false,popup_input=false;
+        Live current;
+        std::optional<plugin_popup::Card> popup;
         std::vector<std::string> samples;
         int interval=0;
         float cap=120;
     };
     std::vector<Widget> items_;
+    std::string popup_uid_, popup_output_;
+    plugin_popup::Rect popup_anchor_;
+    std::uint64_t popup_revision_=0;
+    std::vector<std::pair<std::string,std::size_t>> anchors_;
+public:
+    void close_popup() {
+        if(popup_uid_.empty())return;
+        popup_uid_.clear(); popup_output_.clear(); ++popup_revision_;
+    }
+    void toggle_popup(const std::string& uid, std::string output) {
+        if(popup_uid_==uid && popup_output_==output) { close_popup(); return; }
+        popup_uid_=uid; popup_output_=std::move(output); popup_anchor_={}; ++popup_revision_;
+    }
+    struct Popup {
+        plugin_popup::Rect anchor;
+        plugin_popup::Card card;
+        std::string uid;
+        std::uint64_t revision;
+        bool interactive;
+    };
+    std::optional<Popup> popup(std::string_view output) const {
+        if(popup_uid_.empty()||popup_output_!=output||popup_anchor_.w<=1||popup_anchor_.h<=1)return {};
+        const auto w=std::ranges::find(items_,popup_uid_,&Widget::key);
+        if(w==items_.end()||!w->current.visible||!w->popup)return {};
+        return Popup{popup_anchor_,w->current.popup?*w->current.popup:*w->popup,w->key,popup_revision_,w->popup_input};
+    }
+    std::string_view popup_output() const { return popup_output_; }
+    void popup_action(std::string_view uid, std::uint64_t revision, std::string_view item,
+                      plugin_popup::Action action,int delta=0) const {
+        if(uid!=popup_uid_||revision!=popup_revision_)return;
+        const auto w=std::ranges::find(items_,uid,&Widget::key);
+        if(w==items_.end()||!w->current.visible||!w->popup||!w->popup_input)return;
+        // Don't trust the closure or name fallback for an input capability.
+        const auto* conf=plugin_config.find_exact(w->uuid);
+        if(!input_consent(conf,w->uuid))return;
+        const auto& card=w->current.popup?*w->current.popup:*w->popup;
+        const auto row=std::ranges::find(card.items,item,&plugin_popup::Item::id);
+        if(row==card.items.end()||!row->allows(action))return;
+        plugin_popup_input::send(w->uuid,w->id,row->id,plugin_popup::action_name(action),delta);
+    }
+    void begin_anchors() { anchors_.clear(); }
+    void add_anchor(std::string uid,std::size_t index) { anchors_.emplace_back(std::move(uid),index); }
+    void update_anchors(vw::Ui& ui,std::string_view output,float dx,float dy,bool visible,
+                        std::size_t rail_index,plugin_popup::Edge edge) {
+        if(popup_uid_.empty()||popup_output_!=output)return;
+        if(!visible){close_popup();return;}
+        const auto a=std::ranges::find_if(anchors_,[&](const auto& pair){return pair.first==popup_uid_;});
+        if(a==anchors_.end()||a->second>=ui.scene().rectangles.size()) {close_popup();return;}
+        const auto& r=ui.scene().rectangles[a->second];
+        if(r.width<=1.f||r.height<=1.f||rail_index>=ui.scene().rectangles.size()) {
+            close_popup();return;
+        }
+        const auto& rail=ui.scene().rectangles[rail_index];
+        popup_anchor_=plugin_popup::to_inner_rail_edge({r.x+dx,r.y+dy,r.width,r.height},
+            {rail.x+dx,rail.y+dy,rail.width,rail.height},edge);
+    }
+private:
     std::size_t cursor_=0;
     double scroll_=0;
     Clock::time_point epoch_=Clock::now();
+    static bool input_consent(const PluginConfig::Entry* entry,std::string_view uuid) {
+        if(!entry||!entry->active||entry->uuid!=uuid||!PluginConfig::valid_uuid(uuid))return false;
+        const auto allowed=entry->values.find("popup_input");
+        return allowed!=entry->values.end()&&allowed->is_boolean()&&allowed->get<bool>();
+    }
     static bool clean(std::string_view s,std::size_t max) {
         return !s.empty() && s.size()<=max && std::none_of(s.begin(),s.end(),[](unsigned char c){return c<32||c==127;});
     }
     static std::string str(const Json& j,const char* k) {
         const auto i=j.find(k); return i!=j.end()&&i->is_string()?i->get<std::string>():std::string{};
+    }
+    std::size_t visible_count() const {
+        return std::ranges::count_if(items_,[](const Widget& w){return w.current.visible;});
+    }
+    void advance_cursor(int direction) {
+        for(std::size_t i=0;i<items_.size();++i) {
+            cursor_=direction<0 ? (cursor_==0?items_.size()-1:cursor_-1) : (cursor_+1)%items_.size();
+            if(items_[cursor_].current.visible)return;
+        }
+    }
+    static std::string same_addon_target(const Json& host,const Json& click,const std::string& folder) {
+        if(!click.is_object() || str(click,"action")!="toggle_jwindow")return {};
+        const auto id=str(click,"target");
+        if(!CenterPlugins::token(id,40))return {};
+        const auto panel=host.find("jwindow");
+        if(panel==host.end()||!panel->is_object()||panel->contains("native_library"))return {};
+        if(panel->contains("native_src")) {
+            const auto tabs=panel->find("tabs");
+            if(tabs!=panel->end()&&tabs->is_array())
+                for(const auto& tab:*tabs)
+                    if(tab.is_object() && str(tab,"id")==id)return folder+"/"+id;
+            return {};
+        }
+        // An existing Facet addon has one Jwindow view, named "main".
+        return id=="main"&&!str(*panel,"source").empty()&&!str(*panel,"view").empty()?folder:std::string{};
     }
 public:
     void reload(const Path& root=plugin_config.root()) {
@@ -55,8 +159,8 @@ public:
         }
         std::ranges::sort(paths);
         std::set<std::string> claimed;
+        std::set<std::string> modern_owners,duplicate_owners;
         for(const auto& path:paths) {
-            if(next.size()>=24) break;
             try {
                 auto host=Json::parse(CenterPlugins::read(path/"addon.plugin.json",16*1024));
                 auto manifest=Json::parse(CenterPlugins::read(path/"manifest.json",16*1024));
@@ -67,6 +171,15 @@ public:
                 if(!CenterPlugins::permission(manifest.value("api_request",Json::array()),"bar")) continue;
                 const auto name=str(host,"name"), uuid=str(host,"uuid");
                 if(name!=str(manifest,"name") || uuid!=str(manifest,"uuid")) continue;
+                const bool popup_api=plugin_api::bar_events(host)&&plugin_api::bar_events(manifest);
+                const auto* exact=plugin_config.find_exact(uuid);
+                const bool popup_input=popup_api&&input_consent(exact,uuid)&&exact->record_id==conf->record_id&&
+                    CenterPlugins::permission(manifest.value("api_request",Json::array()),"popup_input");
+                const bool modern=PluginConfig::valid_uuid(uuid)&&
+                    (plugin_api::bar_events(host)==plugin_api::bar_events(manifest))&&
+                    plugin_api::live_bar(host)&&plugin_api::live_bar(manifest);
+                if(modern&&!modern_owners.insert(uuid).second)duplicate_owners.insert(uuid);
+                if(next.size()>=24)continue;
                 const auto bar=host.find("bar");
                 if(bar==host.end() || !bar->is_object()) continue;
                 const auto widgets=bar->find("widgets");
@@ -93,37 +206,135 @@ public:
                                     widget.samples.push_back(sample.get<std::string>());
                             }
                         }
+                        if(modern) {
+                            widget.uuid=uuid;
+                            widget.id=id;
+                            const auto live=specification.find("live");
+                            widget.live=live!=specification.end()&&live->is_boolean()&&live->get<bool>();
+                            if(const auto click=specification.find("on_click");click!=specification.end()&&click->is_object()) {
+                                widget.target=same_addon_target(host,*click,path.filename().string());
+                                if(popup_api&&click->size()==1&&str(*click,"action")=="toggle_popup")
+                                    if(const auto card=specification.find("popup");card!=specification.end())
+                                        widget.popup=plugin_popup::parse(*card);
+                                widget.popup_input=bool(widget.popup)&&popup_input;
+                            }
+                        }
                         if(claimed.insert(widget.key).second){next.push_back(std::move(widget));++count;}
                     } catch(const std::exception&) {}
                 }
             } catch(const std::exception&) {}
         }
+        // File feeds are UUID-scoped: never share them across duplicate owners.
+        std::erase_if(next,[&](const Widget& widget){return duplicate_owners.contains(widget.uuid);});
         items_=std::move(next);cursor_=0;scroll_=0;
+        close_popup();
         const auto old=std::ranges::find(items_,prior,&Widget::key);
         if(old!=items_.end())cursor_=std::size_t(old-items_.begin());
+        refresh_live();
     }
-    struct Sample {std::string icon, label;float cap;};
+    // Called only during manifest reload or on the bounded feed watcher.
+    // No disk access or process spawning occurs in samples() or in drawing.
+    bool refresh_live() {
+        std::map<std::string,Json> feeds;
+        bool changed=false;
+        for(auto& widget:items_) {
+            if(!widget.live)continue;
+            auto [entry,first]=feeds.try_emplace(widget.uuid);
+            if(first)entry->second=plugin_bar::read(widget.uuid);
+            const auto widgets=entry->second.find("widgets");
+            Live next{.visible=false};
+            if(widgets!=entry->second.end()&&widgets->is_object()) {
+                const auto record=widgets->find(widget.id);
+                if(record!=widgets->end()&&record->is_object()) {
+                    if(const auto visible=record->find("visible");visible!=record->end()&&visible->is_boolean())
+                        next.visible=visible->get<bool>();
+                    if(widget.popup)
+                        if(const auto card=record->find("popup");card!=record->end())
+                            next.popup=plugin_popup::parse(*card);
+                    const auto text=str(*record,"text");
+                    if(clean(text,160)&&(text!=widget.fallback||!widget.samples.empty()))next.text=text;
+                    if(const auto icon=record->find("icon");icon!=record->end()&&icon->is_string()) {
+                        const auto& value=icon->get_ref<const std::string&>();
+                        if(value!=widget.icon&&(value.empty()||clean(value,24)))next.icon=value;
+                    }
+                }
+            }
+            if(next!=widget.current) {
+                changed=changed||next.visible||widget.current.visible;
+                if(widget.key==popup_uid_ && next.popup!=widget.current.popup)++popup_revision_;
+                widget.current=std::move(next);
+            }
+        }
+        if(!items_.empty()&&!items_[cursor_].current.visible)advance_cursor(1);
+        if(!popup_uid_.empty()) {
+            const auto open=std::ranges::find(items_,popup_uid_,&Widget::key);
+            if(open==items_.end()||!open->current.visible)close_popup();
+        }
+        return changed;
+    }
+    struct Sample {std::string icon, label, uuid, target, uid;float cap=0.f; bool live=false, popup=false;};
     std::vector<Sample> samples() const {
         std::vector<Sample> out;
         const auto now=std::chrono::duration_cast<std::chrono::seconds>(Clock::now()-epoch_).count();
-        for(std::size_t n=0;n<std::min<std::size_t>(3,items_.size());++n){
+        for(std::size_t n=0;n<items_.size()&&out.size()<3;++n){
             const auto& w=items_[(cursor_+n)%items_.size()];
+            if(!w.current.visible)continue;
             const auto& s=w.samples.empty()?w.fallback:w.samples[(now/w.interval)%w.samples.size()];
-            out.push_back({w.icon,s,w.cap});
+            out.push_back({w.current.icon.value_or(w.icon),w.current.text.value_or(s),w.uuid,w.target,w.key,w.cap,w.live,bool(w.popup)});
         }
         return out;
     }
-    bool can_scroll() const {return items_.size()>1;}
+    Sample front() const {
+        auto visible=samples();
+        return visible.empty()?Sample{}:std::move(visible.front());
+    }
+    struct HorizontalItem {Sample widget;float width,text_room;};
+    struct Horizontal {
+        std::vector<HorizontalItem> items;
+        float width=0.f, inset=0.f, cell_inset=0.f, arrow=0.f;
+    };
+    Horizontal horizontal(float room,float gap) const {
+        namespace S=JES::spectralium;
+        constexpr float cell_min=34.f, min_arrow=17.f;
+        Horizontal result;
+        auto visible=samples();
+        if(visible.empty())return result;
+        // The capsule owns one outer margin. Adjacent cells share one gap;
+        // each contributes half and the layout must not add another gap.
+        result.inset=S::margins();
+        result.cell_inset=gap*.5f;
+        const auto arrow=std::max(min_arrow,std::ceil(S::textWidth("›",false)+gap));
+        const auto base=result.inset*2.f;
+        if(room<base+cell_min)return result;
+        result.arrow=can_scroll()&&room>=base+cell_min+arrow*2.f?arrow:0.f;
+        result.width=base+result.arrow*2.f;
+        for(auto& widget:visible) {
+            const auto remaining=room-result.width;
+            if(remaining<cell_min)break;
+            const auto icon_width=widget.icon.empty()?0.f:S::textWidth(widget.icon,true);
+            const auto prefix=icon_width+(widget.icon.empty()?0.f:gap);
+            const auto natural=std::clamp(std::ceil(S::textWidth(widget.label,false)+prefix+gap),
+                cell_min,std::max(cell_min,widget.cap));
+            const auto tween=S::barExtent("hbar.plugin."+std::to_string(result.items.size()),natural);
+            const auto width=std::clamp(tween,cell_min,remaining);
+            const auto text_room=std::max(0.f,width-prefix-gap);
+            result.items.push_back({std::move(widget),width,text_room});
+            result.width+=width;
+        }
+        return result;
+    }
+    bool can_scroll() const {return visible_count()>1;}
     void move(int direction) {
-        if(!can_scroll())return;
-        if(direction<0)cursor_=cursor_==0?items_.size()-1:cursor_-1;
-        else cursor_=(cursor_+1)%items_.size();
+        if(can_scroll())advance_cursor(direction);
+    }
+    void scroll_delta(double delta) {
+        if(!can_scroll() || !std::isfinite(delta))return;
+        if(scroll_*delta<0)scroll_=0;
+        scroll_+=delta;
+        if(std::abs(scroll_)>=6){move(scroll_>0?1:-1);scroll_=0;}
     }
     void scroll(const vw::ScrollEvent& e) {
-        if(!can_scroll() || !std::isfinite(e.delta))return;
-        if(scroll_*e.delta<0)scroll_=0;
-        scroll_+=e.delta;
-        if(std::abs(scroll_)>=6){move(scroll_>0?1:-1);scroll_=0;}
+        scroll_delta(e.delta);
     }
 };
 
@@ -143,11 +354,11 @@ inline std::array<std::string,4> power_text(const VarsData& v) {
     if(laptop&&phone) {
         const auto left=name+"  "+charge+"%", right=hostname()+"  "+lbat+"%";
         const auto compact=charge+"% L: "+lbat+"%";
-        return {left+"   "+right,left+"  "+right,compact,compact};
+        return {left+"   "+right,left+"  "+right,compact,{}};
     }
-    if(phone) return {name+"  "+charge+"%",{},charge+"%",charge+"%"};
-    if(laptop) return {hostname()+"  "+lbat+"%",{},lbat+"%",lbat+"%"};
-    return {"","","",""};
+    if(phone) return {name+"  "+charge+"%",{},charge+"%",{}};
+    if(laptop) return {hostname()+"  "+lbat+"%",{},lbat+"%",{}};
+    return {"","","",""};
 }
 inline std::array<std::string,5> camera_text(const BarData& b) {
     const auto full=b.get_camera_str();
@@ -229,7 +440,10 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
     auto background=S::Rectangle(ui,{.color="bg1",.type=1,.width=width,.height=barH,
         .depth=0,.place={.x=x,.y=y}});
     const auto inner=std::max(1.f,barH-2*m);
-    const auto px=std::clamp(m+3,4.f,10.f);
+    const auto ink_guard=rounded_geometry::content_guard(S::rad(1.f),inner,std::max(18.f,S::fontSize()*1.12f));
+    const auto px=std::max(std::clamp(m+3,4.f,10.f),ink_guard);
+    const auto clock_left=std::max(S::clockLeading(),ink_guard);
+    const auto clock_right=std::max(S::clockTrailing(),ink_guard);
     const auto launch_inset=std::min(m,(inner-1.f)*.5f);
     const auto aw=inner-2*launch_inset;
     const auto measure=[&](const std::string& s,bool icon=false){return s.empty()?0.f:S::textWidth(s,icon);};
@@ -246,13 +460,12 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         while(end>0 && (static_cast<unsigned char>(title[end])&0xc0)==0x80) --end;
         title.resize(end);
     }
-    const auto status=s.vars.is_plr_playing()?"󰏤":"󰐊";
     auto time=s.show_date?s.current_date:s.current_time;
-    const std::string time_icon=s.show_date?"":"󱑎";
-    const auto weather=s.vars.get_wthr_str(), weather_icon=s.vars.get_wthr_icon();
-    const auto volume=s.vars.get_vol_str(), volume_icon=s.vars.get_vol_icon();
+    const auto weather=s.vars.get_wthr_str();
+    const float dycon_size=std::min(inner,18.f);
+    const float transport_size=std::min(inner,15.f);
+    const auto volume=s.vars.get_vol_str();
     const auto kb=s.bar.kbLayout;
-    const std::string kb_icon="󰌏";
     const auto title_win=s.bar.get_active_window_str();
     const auto power=power_text(s.vars);
     const auto coords=camera_text(s.bar);
@@ -261,19 +474,21 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         return measure(icon,true)+measure(text)+(icon.empty()||text.empty()?0:4)+2*px;
     };
     Input in{
-        .width=width,.pad=m,.gap=std::max(2.f,S::spacing()),
-        .clock=pieces(time_icon,time),.weather=weather.empty()?0.f:pieces(weather_icon,weather),
-        .launcher=inner+(name_width>0?name_gap+name_width:0.f),.avatar=inner,.wallpaper=pieces("󰸉",{}),
+        .width=width,.pad=rounded_geometry::end_inset(theme.mainRad,m),.gap=std::max(2.f,S::spacing()),
+        .clock=dycon_size+measure(time)+clock_left+S::clockIconGap()+clock_right+1.f,.weather=weather.empty()?0.f:measure(weather)+dycon_size+5.f+2*px,
+        .launcher=inner+(name_width>0?name_gap+name_width:0.f),.avatar=inner,.wallpaper=dycon_size+2*px,
         .title=pill(title_win)
     };
     if(s.bar.wm_type=="coordinates")for(std::size_t k=0;k<coords.size();++k)in.coordinates[k]=pill(coords[k]);
     const float ws_pad=std::min(2.f,std::max(0.f,(inner-1.f)*.5f));
     const float ws_square=inner-2*ws_pad;
-    for(std::size_t k=0;k<power.size();++k)in.power[k]=pill(power[k]);
-    in.volume=pieces(volume_icon,volume);in.volume_icon=pieces(volume_icon,{});
-    in.keyboard=pieces(kb_icon,kb);
-    in.player_icon=pieces(status,{});in.player_min=in.player_icon+24;
-    in.player=std::min(pieces(status,title)+(artist.empty()?0.f:measure(artist)+6.f),s.nano_player?std::max(in.player_min,s.nano_player_size):width>=2200?420.f:270.f);
+    for(std::size_t k=0;k<power.size();++k)in.power[k]=
+        power[k].empty() && k!=3 ? 0.f : dycon_size+2*px+(power[k].empty()?0.f:4.f+measure(power[k]));
+    in.volume_icon=dycon_size+2*px;
+    in.volume=in.volume_icon+(volume.empty()?0.f:4.f+measure(volume));
+    in.keyboard=dycon_size+2*px+(kb.empty()?0.f:4.f+measure(kb));
+    in.player_icon=transport_size+2*px;in.player_min=in.player_icon+24;
+    in.player=std::min((in.player_icon+measure(title)+(title.empty()?0.f:4.f))+(artist.empty()?0.f:measure(artist)+6.f),s.nano_player?std::max(in.player_min,s.nano_player_size):width>=2200?420.f:270.f);
     in.cava=s.show_cava && s.bar.cava_bars.size()>=cava_min_bars
         ? std::min(246.f,cava_pad+12.f*float(s.bar.cava_bars.size())):0;
     in.arrow=carousel.can_scroll()?std::max(13.f,px*2):0;
@@ -287,9 +502,24 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
     if(!s.show_date && (l.workspace_room+.01f<navigation_width ||
         !l.power || !l.volume || !l.keyboard || l.clock.w+.01f<in.clock)) {
         time=s.current_time.substr(0,5);
-        in.clock=pieces(time_icon,time);
+        in.clock=dycon_size+measure(time)+clock_left+S::clockIconGap()+clock_right+1.f;
         l=solve(in);
     }
+    const auto extent=[](std::string slot,float target) {
+        return S::barExtent("adaptive."+slot,target);
+    };
+    in.clock=extent("clock",in.clock); in.weather=extent("weather",in.weather);
+    in.launcher=extent("launcher",in.launcher); in.avatar=extent("avatar",in.avatar);
+    in.wallpaper=extent("wallpaper",in.wallpaper); in.title=extent("title",in.title);
+    // Live camera values change continuously: use their current width without tweening.
+    for(std::size_t k=0;k<in.power.size();++k)in.power[k]=extent("power."+std::to_string(k),in.power[k]);
+    in.keyboard=extent("keyboard",in.keyboard); in.volume=extent("volume",in.volume);
+    in.volume_icon=extent("volume-icon",in.volume_icon);
+    in.player=extent("player",in.player); in.player_min=extent("player-min",in.player_min);
+    in.player_icon=extent("player-icon",in.player_icon); in.cava=extent("cava",in.cava);
+    in.arrow=extent("carousel-nav",in.arrow);
+    for(std::size_t k=0;k<in.widgets.size();++k) in.widgets[k]=extent("widget."+std::to_string(k),in.widgets[k]);
+    l=solve(in);
     workspace_strip::Layout strip;
     if(workspace_mode) {
         const auto start=l.wallpaper?l.wallpaper.right()+l.gap:l.launch.right()+l.gap;
@@ -329,6 +559,17 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         label(text,at,c.right()-at-px,color);
     };
 
+    auto dycon_ink=[&](Cell c,dycon::Glyph glyph,const std::string& value,float hover=0.f) {
+        if(!c) return;
+        const float side=std::min(dycon_size,std::max(1.f,c.w-2*px));
+        const float at=c.x+px;
+        const auto visual=dycon::is_volume(glyph)
+            ? dycon::volume_visual("bar.adaptive.volume-glyph",glyph)
+            : dycon::Visual{.from=glyph,.to=glyph,.power_hover=hover};
+        dycon::draw(ui,visual,side,theme.accent,
+                    {.x=x+at,.y=yy+(inner-side)*.5f});
+        label(value,at+side+4.f,c.right()-at-side-4.f-px,"font");
+    };
     // Captured action references point to AppActions, not the per-frame snapshot.
     if(l.launch){
         const facet::Children content([&](vw::Ui& ui){
@@ -340,10 +581,9 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
                 } catch(const std::exception&) {}
             }
             if(out.empty()){
-                out.push_back(S::Text(ui,{.text="󰀄",
-                    .place={.x=launch_inset,.y=std::max(0.f,(inner-S::fontSize())*.42f),
-                        .clip=vw::Clip{launch_inset,launch_inset,aw,aw,0}},
-                    .color="accent",.icon_font=true,.width=aw,.max_lines=1,.align="center"}));
+                const auto side=std::min(aw,dycon_size);
+                out.push_back(dycon::draw(ui,{.from=dycon::Glyph::user,.to=dycon::Glyph::user},side,S::text_color("accent"),
+                    {.x=launch_inset+(aw-side)*.5f,.y=(inner-side)*.5f}));
             }
             if(l.show_name&&name_width>0.f){
                 const auto at=launch_inset+aw+name_gap;
@@ -358,7 +598,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
             .on_click=[&actions]{actions.toggle_launcher();}},content);
     }
     button("wallpaper",l.wallpaper,[&actions]{actions.wall_toggle();});
-    ink(l.wallpaper,"󰸉",{});
+    dycon_ink(l.wallpaper,dycon::Glyph::wallpaper,{});
     box(l.coordinates);
     ink(l.coordinates,{},coords[l.coordinate_mode]);
     if(l.wheel){
@@ -366,26 +606,41 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         box(l.wheel,"bg2",scroll);
         if(l.arrow>0){
             Cell prev{l.wheel.x,l.arrow}, next{l.wheel.right()-l.arrow,l.arrow};
-            button("wheel.prev",prev,[&carousel]{carousel.move(-1);},{},scroll);
-            button("wheel.next",next,[&carousel]{carousel.move(1);},{},scroll);
+            button("wheel.prev",prev,[&carousel]{carousel.move(-1);},{},scroll,"transparent");
+            button("wheel.next",next,[&carousel]{carousel.move(1);},{},scroll,"transparent");
             label("‹",prev.x+2,prev.w-3,"accent");
             label("›",next.x+2,next.w-3,"accent");
         }
         for(std::size_t n=0;n<l.widgets.size();++n){
             const auto cell=l.widgets[n];
-            // Let the shared wheel receive scroll anywhere within its group.
-            box(cell,"bg1");
-            auto icon=widgets[n].icon;
-            if(icon.empty()&&l.compact_widget)icon="󰐃";
-            ink(cell,icon,l.compact_widget?std::string{}:widgets[n].label);
+            // A typed action is available only for the widget's own existing tab.
+            const auto& widget=widgets[n];
+            if(widget.popup)PluginButton(ui,{.id=widget.uid,.variant="transparent",
+                .place={.x=x+cell.x,.y=yy},.depth=1,.width=cell.w,.height=inner,
+                .on_scroll=scroll},empty);
+            else if(!widget.target.empty())button("widget."+widget.uid,cell,
+                [&actions,target=widget.target,uuid=widget.uuid]{actions.open_bar_widget(target,uuid);},{},scroll,"transparent");
+            auto icon=widget.icon;
+            if(icon.empty()&&l.compact_widget)dycon_ink(cell,dycon::Glyph::plug,{});
+            else ink(cell,icon,l.compact_widget?std::string{}:widgets[n].label);
         }
     }
     box(l.title);
     ink(l.title,{},title_win);
+
     button("weather",l.weather,[&actions]{actions.show_panel("weather");});
-    ink(l.weather,weather_icon,weather);
+    const auto weather_glyph=static_cast<dycon::Glyph>(s.vars.get_dycon_weather());
+    dycon_ink(l.weather,weather_glyph,weather);
     button("clock",l.clock,[&actions]{actions.toggle_clock();},[&actions]{actions.show_panel("calendar");});
-    ink(l.clock,time_icon,time);
+    if(l.clock) {
+        const float side=std::min(dycon_size,std::max(1.f,l.clock.w-clock_left-clock_right));
+        const float at=l.clock.x+clock_left;
+        dycon::draw(ui,{.from=dycon::Glyph::clock,.to=dycon::Glyph::calendar,
+                .mix=S::barClockProgress("bar.adaptive.clock-glyph",s.show_date),
+                .dial=dycon::animate_clock("bar.adaptive.dial."+std::string(vw::current_output().name),s.current_time)},side,theme.accent,
+            {.x=x+at,.y=yy+(inner-side)*.5f});
+        label(time,at+side+S::clockIconGap(),l.clock.right()-at-side-S::clockIconGap()-clock_right,"font");
+    }
     if(l.cava && inner>5){
         box(l.cava);
         const auto& bars=s.bar.cava_bars;
@@ -417,7 +672,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
     if(l.player){
         const float player_x=x+l.player.x;
         player_backdrop(ui,artwork,player_x,yy,l.player.w,inner);
-        const float icon_w=std::min(measure(status,true)+1.f,l.player.w-2*px);
+        const float icon_w=std::min(transport_size,l.player.w-2*px);
         const float names_x=px+std::max(0.f,icon_w)+3.f;
         const float names_width=std::max(0.f,l.player.w-names_x-px);
         const float artist_width=artist.empty()?0.f:std::min(measure(artist)+1.f,names_width*.44f);
@@ -426,8 +681,9 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         const facet::Children contents([&](vw::Ui& ui){
             std::vector<vw::Widget> out;
             if(icon_w>0.f)
-                out.push_back(S::Text(ui,{.text=status,.place={.x=px,.y=ty-yy,.clip=vw::Clip{px,0,icon_w,inner,0}},
-                    .color="accent",.icon_font=true,.max_width=icon_w,.max_lines=1}));
+                out.push_back(dycon::draw(ui,{.from=dycon::Glyph::transport_play,.to=dycon::Glyph::transport_pause,
+                        .mix=S::barTransportProgress("bar.adaptive.transport",s.vars.is_plr_playing())},icon_w,S::text_color("accent"),
+                    {.x=px,.y=(inner-icon_w)*.5f}));
             if(artist_width>=6.f)
                 out.push_back(S::Text(ui,{.text=artist,.place={.x=names_x,.y=ty-yy,
                     .clip=vw::Clip{names_x,0,artist_width,inner,0}},.color="font",
@@ -443,14 +699,16 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         player_button(ui,actions,"bar.adaptive.player",player_x,yy,l.player.w,inner,contents);
     }
     box(l.volume,"bg2",[&actions](const vw::ScrollEvent& e){actions.scroll_volume(e.delta);});
-    ink(l.volume,volume_icon,l.volume_full?volume:std::string{});
+    dycon_ink(l.volume,static_cast<dycon::Glyph>(s.vars.get_dycon_volume()),l.volume_full?volume:std::string{});
     box(l.keyboard);
-    ink(l.keyboard,kb_icon,kb);
-    button("power",l.power,[&actions]{actions.show_panel("power");},[&actions]{actions.show_panel("plugin");});
-    ink(l.power,{},power[l.power_mode]);
+    dycon_ink(l.keyboard,dycon::Glyph::keyboard,kb);
+    button("power",l.power,[&actions]{actions.show_panel("power");},[&actions]{actions.show_panel("plugin");},{},"power-morph");
+    dycon_ink(l.power,dycon::Glyph::power,power[l.power_mode],S::button_hover_amount("bar.adaptive.power"));
     if(!l.workspaces.empty()){
         const auto cell=l.workspaces.front();
-        S::Rectangle(ui,{.color="bg2",.opacity=1.f,.width=strip.extent+2.f*ws_pad,.height=inner,
+        const float outer=strip.extent+2.f*ws_pad;
+        const float radius=rounded_geometry::fit_radius(S::rad(1.f),outer,inner);
+        S::Rectangle(ui,{.color="bg2",.opacity=1.f,.width=outer,.height=inner,.radius=radius,
             .place={.x=x+cell.x,.y=yy},.hover_key="bar.adaptive.workspaces",
             .on_hover=[&actions](bool inside){actions.set_workspace_hover(inside);}});
         const facet::Children tiles([&](vw::Ui& ui){
@@ -464,11 +722,32 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
             }
             return out;
         },ui);
-        S::Clip(ui,{.depth=1.2f,.width=strip.extent,.height=ws_square,
+        S::Clip(ui,{.depth=1.2f,.radius=rounded_geometry::inner_radius(radius,ws_pad,strip.extent,ws_square),
+            .width=strip.extent,.height=ws_square,
             .place={.x=x+cell.x+ws_pad,.y=yy+ws_pad}},tiles);
     }
     background.end=ui.scene().rectangles.size();
     return background;
 }
+// Facet's Row resolves coordinates after its children render. Keep the scene
+// rectangle index, then resolve the real post-layout geometry in BarPresentation.
+struct PluginButtonFrame {
+    inline static thread_local Carousel* active=nullptr;
+    Carousel* previous=active;
+    explicit PluginButtonFrame(Carousel& carousel) { active=&carousel; }
+    ~PluginButtonFrame() { active=previous; }
+    PluginButtonFrame(const PluginButtonFrame&)=delete;
+};
+inline vw::Widget PluginButton(vw::Ui& ui,const PluginButtonProps& props,const facet::Children& children) {
+    auto* carousel=PluginButtonFrame::active;
+    auto button=props;
+    if(carousel)button.on_click=[carousel,uid=props.id,output=std::string(vw::current_output().name)]{
+        carousel->toggle_popup(uid,output);
+    };
+    auto result=JES::spectralium::Button(ui,button,children);
+    if(carousel)carousel->add_anchor(props.id,result.begin);
+    return result;
+}
+
 } // namespace adaptive_bar
 } // namespace JES

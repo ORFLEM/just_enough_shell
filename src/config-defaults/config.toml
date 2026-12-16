@@ -1,6 +1,7 @@
 # Just Enough Shell settings. Existing settings are never replaced by initConf.
 [settings]
 wm = "auto"
+nameFallback = true # Allow legacy plugin authorization by name; false requires matching UUIDs.
 wm_type = "auto"
 # bar-position = "top" # top, bottom, left or right
 barHeight = 30

@@ -22,7 +22,7 @@
 │   ├── roundCorners/, utils/  # Shared UI utilities
 │   ├── jes_lib/, CoreAura/    # Shared widgets, Spectralium, system notices
 │   ├── scripts/               # Service and compositor scripts
-│   └── helpers/go/            # Vendored Go helpers
+│   └── helpers/native/        # Нативные хелперы C++
 ├── packaging/                # Nix-independent distro package recipes
 ├── documentation/            # User and developer guides
 ├── CMakeLists.txt            # Shared configure/build/install entry
@@ -72,6 +72,8 @@ JES работает внутри запущенного Wayland-компози�
 name = "about-tile"
 active = true
 ```
+
+Живые виджеты и события плагинов не добавляют сборщиков данных в JES; [границы ядра и плагинов](plugin-api-architecture.md).
 
 ### [Подробная инструкция по созданию плагинов](./plugins_rus.md)
 ### [Инструкция по созданию адаптера WM](./wm_rus.md)

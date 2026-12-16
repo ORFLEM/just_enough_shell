@@ -1,5 +1,9 @@
 # Plugin creation guide
 
+Use **Plugin API 1.1.0** for new plugins. It supports live bar widgets and can open a tab in the same add-on. **1.0.0** plugins still load; the Jwindow worker ABI is unchanged. [Live bar 1.1](plugin-bar-1.1.md) · [Host and add-on responsibilities](plugin-api-architecture.md).
+
+[API 1.2 draft](plugin-bar-1.2-draft.md) is experimental and not required for 1.1 plugins.
+
 ## Rule No. 1
 - A plugin **must always** reside in its own separate folder.
 
@@ -14,7 +18,7 @@
 
 ## Creating, building and unpacking a plugin
 
-1. Run `jes-cli initPlugin about-tile` for a native starter, or create `~/.config/JES/plugins/about-tile/` and write the two files below.
+1. Run `jes-cli initPlugin about-tile` for a native starter, or create `~/.config/JES/plugins/about-tile/` and write the two files below. The current development build scaffolds API 1.2.0; to target 1.1.0, set `api_version` to `1.1.0` in every generated manifest and use only 1.1 features.
 2. Register the folder in `config.toml` as shown under “Connecting a plugin to JES”. Open the center with `jes-cli togglePlugin`.
 3. Pack the tested folder with `jes-cli makePlugin about-tile`. This creates an ordinary ZIP archive named `about-tile.jes.pb` in the plugin directory, with the files at the archive root.
 4. To install a trusted archive, place it in the plugin directory, run `jes-cli debuildPlugin about-tile.jes.pb`, then activate the extracted folder. If the destination already exists, the command extracts to a separate directory; review the result before replacing an installed copy.
@@ -25,7 +29,11 @@ Packing does not compile Facet. The VW runtime loads extracted folders, not the 
 
 ## Visual part
 
-Use JES's semantic roles (`bg1`, `bg2`, `font`, `accent`, etc.) rather than hard-coding Light/Dark colors. The runtime import exposes `Rectangle`, `Text`, `Button` and `Clip`. Keep stable tags for interactive widgets and use the host's width, height, padding, spacing and font inputs. See [the bar](../src/bar/bar.facet) for the UI's visual style, and [the runtime bridge](../src/jes_lib/runtime_spectralium.hpp) for callable properties.
+Use JES's semantic roles (`bg1`, `bg2`, `font`, `accent`, etc.) rather than hard-coding Light/Dark colors. The runtime import exposes `Rectangle`, `Text`, `Button` and `Clip`. Keep stable tags for interactive widgets and use the host's width, height, padding, spacing and font inputs. See [the bar](../src/bar/hbar.facet) for the UI's visual style, and [the runtime bridge](../src/jes_lib/runtime_spectralium.hpp) for callable properties.
+
+[Spectralium guidelines](spectralium-guidelines.md) · [JES.dycon reference](dycon-api.md) · [Working icon plugin](../examples/dycon-preview).
+
+`JES.dycon` is optional and available in Facet Plugin Center tiles and Jwindow tabs. It draws icons without granting new capabilities. Older builds may need an update.
 
 Save this as `entry.facet` in `about-tile/`:
 
@@ -56,9 +64,10 @@ Save this real **`center.plugin.json`** alongside `entry.facet`:
 
 ```json
 {
-  "api_version": "1.0.0",
+  "api_version": "1.1.0",
   "api": 1,
   "name": "about-tile",
+  "uuid": "f272a1fd-d0a9-4faa-9aae-125be79ad952",
   "enabled": true,
   "permissions": [
     "jwindow.open"
@@ -76,24 +85,28 @@ Save this real **`center.plugin.json`** alongside `entry.facet`:
 }
 ```
 
-`api_version` is the JES plugin API version string; integer `api` is the native manifest's schema marker. Declare both in new manifests. `enabled` is a boolean, `permissions` is an array of strings and `tiles` is an array of objects. Name and/or UUID identify the plugin (the folder name is the fallback). The plugin still needs user activation:
+`api_version` is the JES plugin API version string; integer `api` is the native manifest's schema marker. Declare both in new manifests. `enabled` is a boolean, `permissions` is an array of strings and `tiles` is an array of objects.
+
+Use a permanent UUID for identity and a readable name for display. Copy the same UUID into each manifest and TOML. `[settings].nameFallback` defaults to `true` for older plugins; set it to `false` to require matching UUIDs.
 
 ```toml
 [[plugin]]
 name = "about-tile"
+uuid = "f272a1fd-d0a9-4faa-9aae-125be79ad952"
 active = true
 ```
 
 Put this block in `~/.config/JES/config.toml` (see `[settings].directory` for a custom root; `enableFolders = false` disables folder add-ons). Keep names/UUIDs unambiguous. Remove the entry or set `active = false` to revoke access. Opening Plugin Center rechecks its files; a malformed edit can retain the last valid view. `jes-cli reload-daemon` re-reads configuration if you need a clean restart.
 
 ## Connecting a plugin to JES
-Use **`addon.plugin.json`** for launcher and other add-on slots, not the Center manifest. Keep any combination of the `launcher`, `osd` and `jwindow` sections in that one file. This complete example includes all three; it needs the `jwindow.facet` below to show the tab.
+Use **`addon.plugin.json`** for launcher and other add-on slots, not the Center manifest. Keep any combination of the `launcher`, `osd`, `jwindow` and `bar` sections in that one file. This example shows launcher, OSD and Jwindow; it needs the `jwindow.facet` below to show the tab.
 
 ```json
 {
-  "api_version": "1.0.0",
+  "api_version": "1.1.0",
   "api": 1,
   "name": "about-tile",
+  "uuid": "f272a1fd-d0a9-4faa-9aae-125be79ad952",
   "enabled": true,
   "launcher": {
     "title": "JES",
@@ -134,6 +147,9 @@ Launcher `rows` have `label` and `url`; `icon` is an optional glyph. `search_url
 ## Connecting to the JES plugin center
 The grid is **3 columns × 7 rows**. Each tile has a unique string `id`, a `title`, a relative `source` filename and the Facet `view` name. `colSpan` / `rowSpan` are integers within grid bounds, and optional integer `order` sorts tiles. Tile drawing and input are clipped to their slot; a tile cannot configure the host surface.
 
+## Live bar widget
+Request `bar` in the public `manifest.json`, declare the widget under `addon.plugin.json → bar.widgets` and enable the same UUID in TOML. API 1.1 supports snapshot `text/icon/visible` and an action to the same add-on’s Jwindow. [Format and working example](plugin-bar-1.1.md).
+
 ## Connecting to JES OSD
 The `osd.feeds` example above is a declarative fixture, not a process-driven feed. In TOML, opt in by setting `osd = true` in the same `[[plugin]]` block. An `id` is unique within the add-on; `type` is `text` or `percent`. A `text` sample uses `text`, a `percent` sample uses `value` (integer 0–100) and `sign`. `interval_seconds` is an integer from 2 to 300. No `command` field is run.
 
@@ -149,7 +165,7 @@ view Panel(width,height,pad,gap,font) {
 }
 ```
 
-For a compiled Jwindow extension the manifest instead declares `jwindow.native_library` and `jwindow.tabs` (each with `id`, `title`, optional `width`/`height`; optional `jwindow.group` groups the tabs). The user must explicitly set `native = "about-tile/module.so"` to match the actual directory and library name. This is native code in the JES process: install only trusted modules and build against the same JES and VW revision. The ABI is defined in [native_addon.hpp](../src/jes_lib/native_addon.hpp) and is separate from plugin API v1.0.0.
+New native tabs use the [isolated worker API](jwindow-native-worker.md). The old in-process ABI no longer runs; port those modules to the worker SDK.
 
 ## Connecting other WMs to JES
 Use a [WM adapter profile](./wm_eng.md): it is the separate `wm_connect` manifest/registry route, not a custom Facet bar replacement.

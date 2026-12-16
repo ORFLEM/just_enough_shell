@@ -373,10 +373,12 @@ EOF_INIT
 }
 EOF_CENTER
     cat > "$pdir/Main.facet" << 'EOF_FACET'
-let [ JES.spectralium as S ] in
+let [ JES.spectralium as S, JES.dycon as D ] in
 view Panel(width,height,pad,gap,font) {
   S.Rectangle(width: width, height: height, color: "bg2") {
-    S.Text(text: "Hello from JES", place: { x: pad, y: pad })
+    D.Icon(name: "plug", size: 18, place: { x: pad, y: pad })
+    S.Text(text: "Hello from JES", size: font, max_width: width - 2 * pad - 18 - gap,
+           max_lines: 1, place: { x: pad + 18 + gap, y: pad })
   }
 }
 EOF_FACET
@@ -396,6 +398,13 @@ make_plugin() {
     local plugins_dir
     plugins_dir="$(get_plugin_dir)"
     [ -d "$plugins_dir/$name" ] || { echo "Plugin '$name' not found in $plugins_dir" >&2; return 1; }
+
+    local uuid
+    uuid=$(jq -er '.uuid | strings' "$plugins_dir/$name/manifest.json" 2>/dev/null) || uuid=''
+    if [[ ! "$uuid" =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]]; then
+        echo "Plugin '$name' needs a permanent UUID in manifest.json before packaging." >&2
+        return 1
+    fi
 
     (
         cd "$plugins_dir/$name" || exit 1
@@ -507,7 +516,7 @@ completion_plugin_paths() {
 }
 
 completion_shaders() {
-    local custom dir path name
+    local custom path name
     custom=$(awk '
         /^[[:space:]]*\[/ { in_dirs = ($0 ~ /^[[:space:]]*\[dirs\][[:space:]]*(#.*)?$/) }
         in_dirs && /^[[:space:]]*shader_dir[[:space:]]*=/ {
@@ -518,19 +527,16 @@ completion_shaders() {
             exit
         }' "$HOME/.config/JES/wallpaper.toml" 2>/dev/null)
     [[ "$custom" == "~/"* ]] && custom="$HOME/${custom:2}"
-    for dir in "$custom" "$SCRIPT_DIR/wallpaper-shaders" \
-               "$(dirname "$BRIGHTNESS_SCRIPT")/../wallpaper-shaders" "$SCRIPT_DIR/shaders/wallpaper"; do
-        [[ -d "$dir" ]] || continue
-        for path in "$dir"/*.{vws,comp}; do
-            [[ -f "$path" ]] || continue
-            name=${path##*/}
-            case "$name" in
-                *.frag.comp) name=${name%.frag.comp} ;;
-                *.farg.comp) name=${name%.farg.comp} ;;
-                *) name=${name%.*} ;;
-            esac
-            printf '%s\n' "$name"
-        done
+    [[ -d "$custom" ]] || return 0
+    for path in "$custom"/*.{vws,comp}; do
+        [[ -f "$path" ]] || continue
+        name=${path##*/}
+        case "$name" in
+            *.frag.comp) name=${name%.frag.comp} ;;
+            *.farg.comp) name=${name%.farg.comp} ;;
+            *) name=${name%.*} ;;
+        esac
+        printf '%s\n' "$name"
     done
 }
 

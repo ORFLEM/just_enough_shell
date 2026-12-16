@@ -11,10 +11,12 @@ struct VarsData;
 
 class Osd {
 public:
-    Osd(int update_fd, std::string scripts, std::filesystem::path plugins);
+    Osd(int update_fd, std::string scripts, std::filesystem::path plugins, bool quiet=false);
     ~Osd();
     void stop();
     void reload_plugins(bool force=false);
+    bool refresh_events();
+    void set_quiet(bool quiet);
     bool consume(const VarsData* vars = nullptr);
     int deadline_fd() const;
     bool expire();

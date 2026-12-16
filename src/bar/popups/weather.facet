@@ -1,33 +1,36 @@
 let [ JES.spectralium as S ] in
 
-view WeatherPopup(state, actions, width, surfaceHeight, offset, scroll, bodyHeight, background) {
+view WeatherPopup(state, actions, width, surfaceHeight, offset, scroll, bodyHeight, background, headlineSize) {
     let font = S.fontSize()
     let half = (width - 26) / 2
     let pad = S.margins()
+    let rightX = width - pad - half
     let forecastHeight = 96.0 - pad
     let forecastWidth = width - 2 * pad
     let forecastGap = 33.0 - pad
     let detailY = 142 + (font - 17) * 4
+    let iconSize = half < 102.0 ? half : 102.0
+    let dayIconSize = forecastHeight < 75 ? 25.0 : 30.0
     S.Clip(width: width, height: surfaceHeight, radius: 0, depth: 0) {
         S.Rectangle(width: width, height: bodyHeight, gradient: background ? "popup" : "", opacity: background ? 0.85 : 0, depth: 0, place: { x: 0, y: offset }) {
             S.Text(text: state.city, max_width: half - 6, max_lines: 1, place: { x: 9, y: 3 })
             S.Text(id: updated, text: state.updated, size: font - 2, color: "base05", max_width: half, max_lines: 1, place: { x: 6 + half * 2 - updated.width, y: 3 })
-            S.Text(text: state.temperature, font: "FreeSans", bold: true, color: "accent", size: font * 4.4, max_width: half, align: "center", place: { x: 3, y: 24 })
+            S.Text(text: state.temperature, bold: true, color: "accent", size: headlineSize, max_width: half, max_lines: 1, align: "center", place: { x: 3, y: 24 })
             S.Text(text: state.description, max_width: half, max_lines: 2, align: "center", place: { x: 3, y: detailY - font * 1.4 })
-            S.Rectangle(width: half, height: 110, color: "transparent", center_children: true, place: { x: 6 + half, y: 30 }) {
-                S.Text(text: state.icon, bold: true, size: font * 5.5)
-            }
+            S.DyconIcon(kind: state.kind, previous: state.previous, progress: state.progress, drift: state.drift,
+                rainPhase: state.rainPhase, rainStrength: state.rainStrength, size: iconSize, color: "accent",
+                place: { x: rightX + (half - iconSize) / 2, y: 30 + (110 - iconSize) / 2 })
             S.Text(text: state.feels, size: font - 2, color: "base05", max_width: half, align: "center", place: { x: 3, y: detailY })
             S.Text(text: state.humidity, size: font - 2, color: "base05", max_width: half, align: "center", place: { x: 3, y: detailY + font + 1 })
-            S.Text(text: state.wind, size: font - 2, color: "base05", max_width: half, align: "center", place: { x: 23 + half, y: detailY })
-            S.Text(text: state.pressure, size: font - 2, color: "base05", max_width: half, align: "center", place: { x: 23 + half, y: detailY + font + 1 })
+            S.Text(text: state.wind, size: font - 2, color: "base05", max_width: half, align: "center", place: { x: rightX, y: detailY })
+            S.Text(text: state.pressure, size: font - 2, color: "base05", max_width: half, align: "center", place: { x: rightX, y: detailY + font + 1 })
             S.Rectangle(width: forecastWidth, height: forecastHeight, opacity: 0.65, color: "bg2", depth: 1, place: { x: pad, y: bodyHeight - forecastHeight - pad }, on_scroll: (event) => actions.weather_scroll(event.delta), on_scroll_x: (event) => actions.weather_scroll(event.delta)) {
                 S.Clip(width: forecastWidth - 6, height: forecastHeight - 6, radius: 0, place: { x: 3, y: 3 }) {
                     S.Row(spacing: forecastGap, place: { x: -scroll, y: 0 }) {
                         for day in state.forecast {
                             S.Rectangle(width: 70, height: forecastHeight - 6, color: "transparent", place: { x: 0, y: 0 }) {
                                 S.Text(text: day.day, max_width: 70, align: "center", place: { x: 0, y: 0 })
-                                S.Text(text: day.icon, bold: true, size: font * 2.5, max_width: 70, align: "center", place: { x: 0, y: font + 2 })
+                                S.DyconIcon(kind: day.kind, size: dayIconSize, place: { x: (70 - dayIconSize) / 2, y: font + 5 })
                                 S.Text(text: day.temperatures, size: font - 2, color: "base05", max_width: 70, align: "center", place: { x: 0, y: font * 3.65 + 4 })
                             }
                         }

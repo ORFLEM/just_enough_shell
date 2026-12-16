@@ -9,6 +9,8 @@
 
 Spectralium ist das Desktop-Designsystem von JES und der Name seiner nativen Farb-Engine. Das Designsystem legt fest, wie eine dichte Oberfläche aufgebaut und gelesen wird; die Engine liefert die Palette. Die Stimmung kann wärmer, kühler oder fast monochrom werden, während Bedienung und Verschachtelung vertraut bleiben.
 
+**Eigene UI?** Die [Spectralium-Richtlinien (EN)](spectralium-guidelines.md) enthalten Regeln und eine Checkliste.
+
 ***
 
 ## -- Konzept: ein Desktop aus Funktionsblöcken --:
@@ -95,7 +97,7 @@ Die Geometrie von JES entstand aus Waybar und einem Tiling-Setup. Am Anfang stan
 | `accent`, `accent2` | Primärer und sekundärer Akzent. |
 | `selection`, `selectionInk` | Auswahlfläche und dazugehörige Textfarbe. |
 
-JES schreibt die fertigen Paletten `light` und `dark` in `~/.local/state/JES_palettes.json` als `#rrggbb`, nicht die Zwischenfarben einer Animation. Dieselben Rollen stehen in [Vorlagen](#templates) bereit, etwa als `{{ backgroundAlt1.hex }}` oder `{{ selectionInk.hex_stripped }}`.
+JES schreibt die fertigen Paletten `light` und `dark` in `~/.local/state/JES_palettes.json` als `#rrggbb`, nicht die Zwischenfarben einer Animation. Plugins und separate Werkzeuge können diese Paletten lesen. JES verarbeitet keine Anwendungsvorlagen und startet keine anwendungsspezifischen Theme-Hooks.
 
 ***
 
@@ -109,56 +111,4 @@ Die Farbberechnung ist in C++ implementiert. FFmpeg dekodiert die Proben, nlohma
 
 > **Hinweis:** Der Katalog nutzt dieselbe Datei für Standbilder und ein separates `video_rows`-Array. Videopalette und Index verwenden dieselbe Analyse des ersten Bildes: Duo, Foggy Mono, Mono, Mono + und Color. Die Palette bleibt während der Wiedergabe fest. Nach einem Update oder einer Änderung des Seitenverhältnisses berechnet **Test themes** im Video-Tab die Bezeichnungen neu. Semantische Tags und Beschreibungen liegen in getrennten Feldern und werden nicht von Spectralium erzeugt.
 
-Quellcode: [Bildanalyse](../src/wallpaper/wallpaper.cpp), [Grundpalette und Kontrast](../src/jes_lib/spectralium_palette.hpp), [räumliches Duo und Foggy](../src/jes_lib/spectralium_rc2.hpp), [gemeinsame Videoanalyse](../src/wallpaper/video_theme.hpp), [Vorlagenexport](../src/jes_lib/external_themes.hpp).
-
-***
-
-<a id="templates"></a>
-
-## -- Vorlagen für Programme --:
-
-Spectralium Engine `v1.0` verwendet `~/.config/JES/templates.toml`. JES setzt Farbrollen in eine Textvorlage ein; manuelle Schrift-, Tasten- und andere Einstellungen bleiben erhalten. Die eigene `foot.ini` kommt nach `~/.config/JES/programs_template/`.
-
-### -- Erste Vorlage --:
-
-```toml
-[settings]
-enabled = true
-
-[templates.foot]
-template = "foot.ini"
-file = "foot.ini"
-format = "foot"
-```
-
-Die Farbwerte in der Foot-Vorlage ersetzen, zum Beispiel:
-
-```ini
-[colors]
-background={{ background1.hex_stripped }}
-foreground={{ font.hex_stripped }}
-selection-background={{ selection.hex_stripped }}
-selection-foreground={{ selectionInk.hex_stripped }}
-```
-
-- `template` ist relativ zu `programs_template/`. Absolute und `~/`-Pfade sind erlaubt. `file` bezeichnet den eindeutigen Dateinamen. Die Ausgaben liegen in `~/.local/state/JES_external/{light,dark,current}/`.
-- `format = "plain"` ist Standard. `format = "foot"` kombiniert beide Farbblöcke in `current/`; die übrigen Einstellungen stammen aus dem aktiven Modus.
-- Beim ersten Test `output` und Hooks weglassen. Danach kann das Programm eine Datei unter `current/` laden oder `output` die aktive Vorlage direkt dorthin schreiben. Die alte Datei sichern. Wenn Matugen dorthin schreibt, dessen Ziel deaktivieren. JES ersetzt keine beliebigen vorhandenen Symlinks.
-
-### -- Light / Dark --:
-
-`foot.light.ini` und/oder `foot.dark.ini` neben `foot.ini` legen. Der Zusatz steht vor der letzten Erweiterung und ersetzt die ganze Vorlage im jeweiligen Modus. Im Register bleibt `template = "foot.ini"`. Ohne Variante gilt die Basisdatei; mit beiden Varianten ist die Basis optional. So lassen sich etwa ANSI- und Syntaxfarben trennen.
-
-### -- Format der Token --:
-
-- `{{ accent }}` und `{{ accent.hex }}` enthalten `#`; `{{ accent.hex_stripped }}` enthält es nicht. Matugen-Farbtoken werden nicht direkt akzeptiert.
-- Filter: `lighten`, `darken`, `set_saturation`, `saturate`, `desaturate` (HSL-Prozent), `set_hue` (Grad), `mix:Rolle:Prozent`. Beispiel: `{{ backgroundAlt1.hex | mix:accent:40 }}`.
-- `saturation` (0–2, Standard 1), `darkness`, `lightness`, `mixing` (0–1, Standard 0) ändern die Rollen für das jeweilige Programm, nicht die JES-Oberfläche.
-- `{{ wallpaper.json }}` liefert eine maskierte JSON-Zeichenfolge inklusive Anführungszeichen. Bei Video liefert sie den Pfad zum JPEG des ersten Bildes, sofern vorhanden; bei Shadern ohne Probe eine leere Zeichenfolge.
-- Ein unbekanntes Token lässt die letzte funktionierende Ausgabe bestehen. JES liest das Register neu ein und behält bei einem Fehler die letzte gültige Fassung.
-
-### -- Hooks und Wechsel von alpha --:
-
-- `after_load` einer Vorlage ist ein Argument-Array oder Shell-Befehl. Der Hook erhält `JES_THEME_FILE` und `JES_THEME_MODE` (`light` / `dark`). Ob offene Fenster sofort wechseln, hängt vom Programm ab.
-- `[settings].after_publish` erhält `JES_THEME_MODE` nach der ersten erfolgreichen Ausgabe und bei einem Moduswechsel. Das [GTK/Qt-Beispiel](../src/scripts/jes-desktop-mode.py) ändert die GTK-Einstellung und aktualisiert konfigurierte Qtct-Paletten. Manche Qt-Programme müssen neu geöffnet werden. Matugen-Hooks werden nicht importiert.
-- Ohne `templates.toml` gelten `[settings].user_gen` und `[user_gen.<app>]` in `config.toml`. Das Register hat Vorrang. `enabled = false` schaltet den nativen Export ohne Rückgriff auf das alte Schema ab. Vorhandene Ausgaben werden nicht zurückgesetzt.
+Quellcode: [Bildanalyse](../src/wallpaper/wallpaper.cpp), [Spectralium-Engine](../src/jes_lib/spectralium_tengine.cpp), [gemeinsame Videoanalyse](../src/wallpaper/video_theme.hpp).

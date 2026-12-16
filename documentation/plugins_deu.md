@@ -1,5 +1,9 @@
 # Anleitung zur Plugin-Erstellung
 
+Verwende für neue Plugins die **Plugin-API 1.1.0**. Sie unterstützt Live-Bar-Widgets und kann einen Tab desselben Add-ons öffnen. Plugins für **1.0.0** bleiben kompatibel; die Jwindow-Worker-ABI bleibt unverändert. [Live-Bar 1.1](plugin-bar-1.1.md) · [Aufgaben von Host und Add-on](plugin-api-architecture.md).
+
+Der [API-Entwurf 1.2](plugin-bar-1.2-draft.md) ist experimentell und für 1.1-Plugins nicht nötig.
+
 ## Regel Nr. 1
 - Ein Plugin **muss immer** in einem eigenen Ordner liegen.
 
@@ -14,7 +18,7 @@
 
 ## Ein Plugin erstellen, packen und entpacken
 
-1. Starte `jes-cli initPlugin about-tile` für eine native Vorlage oder erstelle `~/.config/JES/plugins/about-tile/` mit den zwei Dateien unten.
+1. Starte `jes-cli initPlugin about-tile` für eine native Vorlage oder erstelle `~/.config/JES/plugins/about-tile/` mit den zwei Dateien unten. Der aktuelle Entwicklungsbuild erzeugt eine Vorlage für 1.2.0. Für 1.1.0 setze `api_version` in allen erzeugten Manifesten auf `1.1.0` und verwende nur 1.1-Funktionen.
 2. Registriere den Ordner in `config.toml` wie im Abschnitt zur Anbindung gezeigt. `jes-cli togglePlugin` öffnet das Plugin-Center.
 3. `jes-cli makePlugin about-tile` packt den Ordner als normales ZIP-Archiv `about-tile.jes.pb` im Plugin-Verzeichnis. Die Dateien stehen an der Wurzel des Archivs.
 4. Lege ein vertrauenswürdiges Archiv ins Plugin-Verzeichnis, führe `jes-cli debuildPlugin about-tile.jes.pb` aus und aktiviere den entpackten Ordner. Existiert das Ziel schon, entpackt der Befehl getrennt; prüfe das Ergebnis vor dem Ersetzen.
@@ -25,7 +29,11 @@ Das Packen kompiliert Facet nicht. Die VW-Laufzeit lädt entpackte Ordner, nicht
 
 ## Visueller Teil
 
-Nutze die semantischen JES-Farben (`bg1`, `bg2`, `font`, `accent` usw.) statt fester Light/Dark-Farben. Der Laufzeitimport enthält `Rectangle`, `Text`, `Button` und `Clip`. Vergib stabile Tags, nutze Breite, Höhe, Innenabstand, Zwischenraum und Schriftgröße des Hosts. [Die Bar](../src/bar/bar.facet) ist die visuelle Referenz; [die Laufzeitbrücke](../src/jes_lib/runtime_spectralium.hpp) definiert die verfügbaren Eigenschaften.
+Nutze die semantischen JES-Farben (`bg1`, `bg2`, `font`, `accent` usw.) statt fester Light/Dark-Farben. Der Laufzeitimport enthält `Rectangle`, `Text`, `Button` und `Clip`. Vergib stabile Tags, nutze Breite, Höhe, Innenabstand, Zwischenraum und Schriftgröße des Hosts. [Die Bar](../src/bar/hbar.facet) ist die visuelle Referenz; [die Laufzeitbrücke](../src/jes_lib/runtime_spectralium.hpp) definiert die verfügbaren Eigenschaften.
+
+[Spectralium-Richtlinien (EN)](spectralium-guidelines.md) · [JES.dycon-Referenz (EN)](dycon-api.md) · [Beispiel-Plugin](../examples/dycon-preview).
+
+`JES.dycon` ist ein optionaler Import für Facet-Kacheln im Plugin Center und Jwindow-Tabs. Er zeichnet Symbole, ohne weitere Berechtigungen zu erteilen. Ältere Builds müssen gegebenenfalls aktualisiert werden.
 
 Speichere das Beispiel als `entry.facet` in `about-tile/`:
 
@@ -56,9 +64,10 @@ Speichere dieses funktionsfähige **`center.plugin.json`** neben `entry.facet`:
 
 ```json
 {
-  "api_version": "1.0.0",
+  "api_version": "1.1.0",
   "api": 1,
   "name": "about-tile",
+  "uuid": "f272a1fd-d0a9-4faa-9aae-125be79ad952",
   "enabled": true,
   "permissions": [
     "jwindow.open"
@@ -76,24 +85,28 @@ Speichere dieses funktionsfähige **`center.plugin.json`** neben `entry.facet`:
 }
 ```
 
-`api_version` ist die Versionszeichenkette der JES-Plugin-API; die Ganzzahl `api` kennzeichnet das Schema des nativen Manifests. Gib in neuen Manifesten beides an. `enabled` ist boolesch, `permissions` ein Array aus Zeichenketten und `tiles` ein Array aus Objekten. Name und/oder UUID identifizieren das Plugin; ohne Namen gilt der Ordnername. Zusätzlich muss der Nutzer den Ordner aktivieren:
+`api_version` ist die Versionszeichenkette der JES-Plugin-API; die Ganzzahl `api` kennzeichnet das Schema des nativen Manifests. Gib in neuen Manifesten beides an. `enabled` ist boolesch, `permissions` ein Array aus Zeichenketten und `tiles` ein Array aus Objekten.
+
+Nutze eine dauerhafte UUID zur Identifikation und einen lesbaren Namen zur Anzeige. Verwende dieselbe UUID in allen Manifesten und in TOML. `[settings].nameFallback` ist für ältere Plugins standardmäßig `true`; mit `false` ist eine übereinstimmende UUID nötig.
 
 ```toml
 [[plugin]]
 name = "about-tile"
+uuid = "f272a1fd-d0a9-4faa-9aae-125be79ad952"
 active = true
 ```
 
 Der Block gehört in `~/.config/JES/config.toml`. `[settings].directory` legt bei Bedarf einen anderen Ordner fest; `enableFolders = false` deaktiviert Ordner-Add-ons. Vermeide doppelte IDs. Zum Abschalten entferne den Eintrag oder setze `active = false`. Beim Öffnen prüft das Center die Dateien erneut; ein fehlerhafter Edit kann die letzte gültige Ansicht stehen lassen. Für einen sauberen Neustart gibt es `jes-cli reload-daemon`.
 
 ## Anbindung eines Plugins an JES
-Für Launcher und weitere Slots nutze **`addon.plugin.json`** statt des Center-Manifests. `launcher`, `osd` und `jwindow` lassen sich in einer Datei kombinieren. Das folgende Beispiel enthält alle drei; für den Tab wird zusätzlich `jwindow.facet` unten benötigt.
+Für Launcher und weitere Slots nutze **`addon.plugin.json`** statt des Center-Manifests. `launcher`, `osd`, `jwindow` und `bar` lassen sich in einer Datei kombinieren. Das folgende Beispiel zeigt Launcher, OSD und Jwindow; für den Tab wird zusätzlich `jwindow.facet` unten benötigt.
 
 ```json
 {
-  "api_version": "1.0.0",
+  "api_version": "1.1.0",
   "api": 1,
   "name": "about-tile",
+  "uuid": "f272a1fd-d0a9-4faa-9aae-125be79ad952",
   "enabled": true,
   "launcher": {
     "title": "JES",
@@ -134,6 +147,9 @@ Für Launcher und weitere Slots nutze **`addon.plugin.json`** statt des Center-M
 ## Anbindung an das JES-Plugin-Center
 Das Raster hat **3 Spalten × 7 Zeilen**. Eine Kachel braucht eine eindeutige String-`id`, `title`, einen relativen `source`-Dateinamen und den `view`-Namen. `colSpan`/`rowSpan` sind ganze Zahlen innerhalb des Rasters; optional sortiert `order`. Darstellung und Eingabe bleiben in der Kachel; sie kann die Host-Oberfläche nicht konfigurieren.
 
+## Live-Bar-Widget
+Fordere im öffentlichen `manifest.json` die Berechtigung `bar` an, deklariere das Widget unter `addon.plugin.json → bar.widgets` und aktiviere dieselbe UUID in TOML. API 1.1 unterstützt `text/icon/visible` aus dem Snapshot und den Aufruf des eigenen Jwindow-Tabs. [Format und lauffähiges Beispiel](plugin-bar-1.1.md).
+
 ## Anbindung an JES OSD
 `osd.feeds` ist ein deklaratives Beispiel, kein Prozessstrom. Setze zur Freigabe `osd = true` im selben `[[plugin]]`-Block. `id` ist je Add-on eindeutig, `type` ist `text` oder `percent`. Ein Textbeispiel nutzt `text`, ein Prozentbeispiel `value` (Ganzzahl 0–100) und `sign`. `interval_seconds` liegt ganzzahlig zwischen 2 und 300. Ein `command` wird nicht ausgeführt.
 
@@ -149,7 +165,7 @@ view Panel(width,height,pad,gap,font) {
 }
 ```
 
-Für eine kompilierte Jwindow-Erweiterung deklariert das Manifest stattdessen `jwindow.native_library` und `jwindow.tabs` (jeweils `id`, `title`, optional `width`/`height`; optional fasst `jwindow.group` Tabs zusammen). Der Nutzer muss mit `native = "about-tile/module.so"` ausdrücklich den passenden Ordner und Bibliotheksnamen freigeben. Nativer Code läuft im JES-Prozess: verwende vertrauenswürdige Module, gebaut gegen dieselben JES- und VW-Revisionen. Die ABI in [native_addon.hpp](../src/jes_lib/native_addon.hpp) ist von Plugin-API v1.0.0 getrennt.
+Neue native Tabs verwenden den [separaten Worker](jwindow-native-worker.md). Das alte In-Process-ABI wird nicht mehr geladen; portiere das Modul auf das Worker-SDK.
 
 ## Anbindung anderer WMs an JES
 Verwende ein [WM-Adapterprofil](./wm_deu.md). `wm_connect` verwendet den separaten Manifest-/Registerweg und ersetzt keine Facet-Bar.

@@ -1,0 +1,22 @@
+{
+  "api": 1,
+  "api_version": "1.0.0",
+  "name": "dycon-preview",
+  "enabled": true,
+  "permissions": [],
+  "required_settings": [
+    "preview_volume"
+  ],
+  "settings": {
+    "preview_volume": 62
+  },
+  "tiles": [
+    {
+      "id": "dycon",
+      "title": "Dycon",
+      "source": "entry.facet",
+      "view": "Panel"
+    }
+  ],
+  "uuid": "b4b96c57-0245-4ffc-bccf-37d1b3cfa4ee"
+}

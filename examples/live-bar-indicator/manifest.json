@@ -1,0 +1,6 @@
+{
+  "api_version": "1.1.0",
+  "name": "Live Bar Indicator",
+  "uuid": "8a243800-d7f1-46c9-b965-7aba6101c784",
+  "api_request": ["bar"]
+}

@@ -1,4 +1,5 @@
 #pragma once
+#include "dycon/geometry.hpp"
 #include <atomic>
 #include <charconv>
 #include <cmath>
@@ -29,7 +30,9 @@ struct VarsData {
         const auto level = safe_str(vol, "vol", "0");
         return level == "muted" ? level : level + "%";
     }
-    std::string get_vol_icon() const { return safe_str(vol, "sign", "󰕾"); }
+    int get_dycon_volume() const {
+        return static_cast<int>(dycon::volume_glyph(safe_str(vol,"vol")));
+    }
 
     // ── Player ──
     std::string get_plr_title()  const { return safe_str(plr, "title"); }
@@ -76,23 +79,24 @@ struct VarsData {
         return parsed.ec == std::errc{} && parsed.ptr == end && std::isfinite(value)
             ? temp + "°C" : std::string{};
     }
-    std::string get_wthr_icon() const { return safe_str(wthr, "icon"); }
+    int get_dycon_weather() const {
+        return static_cast<int>(dycon::weather_glyph(safe_str(wthr,"icon_code"),safe_str(wthr,"icon")));
+    }
 
     // ── Battery ──
-    std::string get_bat_str(bool isWide) const {
+    std::string get_bat_text(bool isWide) const {
         std::string bat_name   = safe_str(bat, "name", "null");
         std::string bat_charge = safe_str(bat, "charge", "0");
-        std::string bat_icon   = safe_str(bat, "icon");
         bool lbat_is_laptop    = lbat.is_object() && lbat.value("its_laptop", false);
         std::string lbat_cap   = safe_str(lbat, "capacity", "0");
 
         if (bat_name.empty() || bat_name == "null") {
             if (lbat_is_laptop) return lbat_cap + "%";
-            return "";
+            return {};
         }
         std::string s = isWide
-            ? bat_name + "  " + bat_charge + "% " + bat_icon
-            : bat_charge + "% " + bat_icon;
+            ? bat_name + "  " + bat_charge + "%"
+            : bat_charge + "%";
         if (lbat_is_laptop) s += "  PC: " + lbat_cap + "%";
         return s;
     }

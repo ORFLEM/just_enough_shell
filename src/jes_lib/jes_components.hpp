@@ -1,4 +1,5 @@
 #pragma once
+#include "dycon/geometry.hpp"
 
 #include <algorithm>
 #include <array>
@@ -17,6 +18,7 @@
 namespace JES::spectralium {
 
     struct ButtonHover;
+    float button_hover_amount(const std::string& id);
 
     struct ButtonFrame {
         using States = std::unordered_map<std::string, std::shared_ptr<ButtonHover>>;
@@ -69,6 +71,31 @@ namespace JES::spectralium {
     inline float fontSize()  { return JES::theme.fontSize;   }
     inline float mainRad()   { return JES::theme.mainRad;    }
     inline float animations(){ return JES::theme.animations; }
+    inline float keyboardIconKind(){ return static_cast<float>(dycon::Glyph::keyboard); }
+    inline float clockLeading(){ return 4.f; }
+    inline float clockIconGap(){ return 3.f; }
+    inline float clockTrailing(){ return 6.f; }
+    inline float barClockIconKind(bool date){ return static_cast<float>(date?dycon::Glyph::calendar:dycon::Glyph::clock); }
+    inline float barClockProgress(const std::string& slot,bool date) {
+        return static_cast<float>(vw::animate(slot,date?1.0:0.0,
+            {.duration=dycon::clock_recipe::duration*JES::theme.animations,
+             .easing=vw::Easing::in_out_cubic,.min=0.0,.max=1.0}));
+    }
+    inline float barTransportIconKind(bool playing){ return static_cast<float>(playing?dycon::Glyph::transport_pause:dycon::Glyph::transport_play); }
+    inline float barTransportProgress(const std::string& slot,bool playing) {
+        return static_cast<float>(vw::animate(slot,playing?1.0:0.0,
+            {.duration=dycon::transport_recipe::duration*JES::theme.animations,
+             .easing=vw::Easing::in_out_cubic,.min=0.0,.max=1.0}));
+    }
+    inline float barExtent(const std::string& slot,float target) {
+        if(!std::isfinite(target)) target=0.f;
+        target=std::max(0.f,target);
+        if(JES::theme.animations<=0.f) return target;
+        return std::max(0.f,float(vw::animate("jes.extent."+std::string(vw::current_output().name)+"."+slot,target,
+            {.duration=JES::theme.geometry_moving?0.:.18*JES::theme.animations,.easing=vw::Easing::in_out_cubic})));
+    }
+    inline float barWallpaperIconKind(){ return static_cast<float>(dycon::Glyph::wallpaper); }
+    inline float barAvatarIconKind(){ return static_cast<float>(dycon::Glyph::user); }
     inline bool  lightMode() { return JES::theme.light_mode; }
     inline bool  barOnTop()  { return JES::theme.barOnTop;    }
     inline float animate(const std::string& key, float target, float duration_seconds) {
@@ -138,6 +165,24 @@ namespace JES::spectralium {
         bool pixel_snap = true;
         float depth = -1.0f;
     };
+
+    struct DyconIconProps {
+        float kind = 0.f;
+        float previous = -1.f;
+        float progress = 1.f;
+        float drift = 0.f;
+        float rainPhase = 0.f;
+        float rainStrength = 0.f;
+        float menuMotion = 0.f;
+        std::string hoverButton;
+        std::string volumeSlot;
+        std::string clockTime;
+        float size = 16.f;
+        std::string color = "accent";
+        vw::Placement place{};
+    };
+
+    vw::Widget DyconIcon(vw::Ui& ui, const DyconIconProps& props);
 
     // ── Button ──────────────────────────────────────────────
     struct ButtonProps {

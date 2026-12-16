@@ -109,7 +109,7 @@ PanelModel PanelState::model(const VarsData& data) {
                 action(row, "Disconnect", helper("network", {"disconnect", name}));
         }
         add("Wi-Fi").color = "accent";
-        action(view.rows.back(), "Rescan", launch({"nmcli", "device", "wifi", "rescan"}));
+        action(view.rows.back(), "Rescan", helper("network", {"rescan"}));
         for (const auto& ap : list(data.network, "wifi")) {
             const auto ssid = value(ap, "ssid");
             if (ssid.empty()) continue;

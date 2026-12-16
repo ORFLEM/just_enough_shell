@@ -28,6 +28,7 @@ get_weather_data() {
 
     local current
     current=$(python3 -B "$SCRIPT_DIR/weather_fetch.py" weather "$CITY") || return 1
+    echo "$current" | jq -e '(.main.temp | type) == "number"' >/dev/null || return 1
 
     local temp feels humidity pressure wind icon_code icon desc
     temp=$(echo "$current" | jq -r '.main.temp | round')
@@ -71,6 +72,7 @@ get_weather_data() {
         --arg pressure "$pressure" \
         --arg wind "$wind" \
         --arg icon "$icon" \
+        --arg icon_code "$icon_code" \
         --arg desc "$desc" \
         --arg updated "$updated" \
         --argjson forecast "$forecast" \
@@ -82,6 +84,7 @@ get_weather_data() {
             pressure: $pressure,
             wind: $wind,
             icon: $icon,
+            icon_code: $icon_code,
             desc: $desc,
             updated: $updated,
             forecast: $forecast
@@ -92,8 +95,14 @@ update_cache() {
     local data
     data=$(get_weather_data)
     [ -z "$data" ] && return 1
-    echo "$data" > "$CACHE_FILE"
-    echo "$data"
+    local tmp
+    mkdir -p -- "${CACHE_FILE%/*}" || return 1
+    tmp=$(mktemp "${CACHE_FILE}.XXXXXX") || return 1
+    if ! printf '%s\n' "$data" > "$tmp" || ! mv -fT -- "$tmp" "$CACHE_FILE"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+    printf '%s\n' "$data"
 }
 
 if [ -f "$CACHE_FILE" ]; then

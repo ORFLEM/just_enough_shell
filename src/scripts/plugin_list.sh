@@ -32,6 +32,21 @@ ENABLE_FOLDERS=$(grep -E '^[[:space:]]*enableFolders[[:space:]]*=' "$CONFIG_FILE
     | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;s/^"//;s/"$//' | tr -d "'")
 ENABLE_FOLDERS="${ENABLE_FOLDERS:-true}"
 
+# Only the [settings] table may change identity fallback.
+NAME_FALLBACK=$(awk '
+    /^[[:space:]]*\[/ { settings=($0 ~ /^[[:space:]]*\[settings\][[:space:]]*(#.*)?$/) }
+    settings && /^[[:space:]]*nameFallback[[:space:]]*=/ {
+        sub(/^[^=]*=[[:space:]]*/, "")
+        if ($0 ~ /^false[[:space:]]*(#.*)?$/) print "false"
+        else print "true"
+        exit
+    }' "$CONFIG_FILE")
+NAME_FALLBACK=${NAME_FALLBACK:-true}
+UUID_PATTERN='^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$'
+safe_registry_key() {
+    [[ -n "$1" && ${#1} -le 128 && "$1" != .* && "$1" != */* && "$1" != *\\* && "$1" != *[[:cntrl:]]* ]]
+}
+
 # --- Пути ---
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/plugin_api.sh" || exit 1
@@ -72,11 +87,15 @@ fi
 getPlugin() {
     local manifest="$1"
     local uuid
-    uuid=$(jq -r '.uuid // ""' "$manifest" 2>/dev/null)
-    if [[ -n "$uuid" && "$uuid" != "null" ]]; then
+    uuid=$(jq -r '.uuid | strings' "$manifest" 2>/dev/null) || return 1
+    if [[ "$uuid" =~ $UUID_PATTERN ]]; then
         printf '%s' "$uuid"
+    elif [[ "$NAME_FALLBACK" == true ]]; then
+        local name
+        name=$(getPluginName "$manifest") || return 1
+        safe_registry_key "$name" && printf '%s' "$name"
     else
-        jq -r '.name // ""' "$manifest" 2>/dev/null
+        return 1
     fi
 }
 
@@ -94,26 +113,27 @@ getPluginName() {
 # search — uuid или name; ищем по обоим полям [[plugin]]-блока.
 get_plugin_state() {
     local search="$1"
-    awk -v n="$search" '
-        BEGIN { state = "unset"; found = 0 }
-        /^[[:space:]]*\[\[plugin\]\]/ { in_plugin = 1; cur_matched = 0; next }
-        /^[[:space:]]*\[/ && !/^[[:space:]]*\[\[plugin\]\]/ { in_plugin = 0 }
+    awk -v n="$search" -v fallback="$NAME_FALLBACK" '
+        BEGIN { state = "unset" }
+        function flush() { if (in_plugin && matched) state=active }
+        /^[[:space:]]*\[/ {
+            flush()
+            in_plugin=($0 ~ /^[[:space:]]*\[\[plugin\]\]/)
+            active="false"; matched=0; next
+        }
         in_plugin && /^[[:space:]]*(name|uuid)[[:space:]]*=/ {
-            val = $0
-            sub(/^[[:space:]]*(name|uuid)[[:space:]]*=[[:space:]]*/, "", val)
-            gsub(/^"|"$/, "", val)
-            if (val == n) { cur_matched = 1; found = 1 }
+            if (fallback=="false" && $0 !~ /^[[:space:]]*uuid[[:space:]]*=/) next
+            val=$0
+            sub(/^[^=]*=[[:space:]]*/, "", val)
+            if (val ~ /^"/) { sub(/^"/, "", val); sub(/".*$/, "", val) }
+            else if (val ~ /^\047/) { sub(/^\047/, "", val); sub(/\047.*$/, "", val) }
+            if (val==n) matched=1
         }
-        in_plugin && cur_matched && /^[[:space:]]*active[[:space:]]*=/ {
-            val = $0
-            sub(/^[[:space:]]*active[[:space:]]*=[[:space:]]*/, "", val)
-            gsub(/^"|"$/, "", val)
-            state = tolower(val) == "true" ? "true" : "false"
+        in_plugin && /^[[:space:]]*active[[:space:]]*=/ {
+            val=$0; sub(/^[^=]*=[[:space:]]*/, "", val)
+            active=(val ~ /^true[[:space:]]*(#.*)?$/) ? "true" : "false"
         }
-        END {
-            if (found == 1 && state == "unset") state = "false"
-            print state
-        }
+        END { flush(); print state }
     ' "$CONFIG_FILE" | tr -d '\n\r'
 }
 
@@ -126,9 +146,9 @@ get_plugin_config_json() {
         echo "{}"
         return
     fi
-    echo "$CONFIG_JSON" | jq -c --arg n "$search" '
+    echo "$CONFIG_JSON" | jq -c --arg n "$search" --arg fallback "$NAME_FALLBACK" '
         (.plugin // [])
-        | map(select(.name == $n or .uuid == $n))[0] // {}
+        | map(select(.uuid == $n or ($fallback == "true" and .name == $n)))[0] // {}
         | del(.name, .uuid, .active)
     ' 2>/dev/null || echo "{}"
 }
@@ -144,8 +164,8 @@ check_compatibility() {
     local host_ver="$1"
     local plugin_ver="$2"
 
-    if [[ "$host_ver" != "$plugin_ver" ]]; then
-        echo "INCOMPATIBLE:Plugin API $host_ver required (declared $plugin_ver); Quickshell plugins are not supported"
+    if ! jes_plugin_api_supported "$plugin_ver"; then
+        echo "INCOMPATIBLE:JES $host_ver supports Plugin API $JES_PLUGIN_LEGACY_API_VERSION, $JES_PLUGIN_LIVE_BAR_API_VERSION and $JES_PLUGIN_API_VERSION (declared $plugin_ver); Quickshell plugins are not supported"
         return 1
     fi
     echo "COMPATIBLE:"
@@ -181,7 +201,7 @@ _write_plugin_settings() {
 
     # сначала пробуем по uuid, потом по name (обратная совместимость)
     pcfg=$(get_plugin_config_json "$uuid")
-    if [[ "$pcfg" == "{}" && "$uuid" != "$name" ]]; then
+    if [[ "$pcfg" == "{}" && "$NAME_FALLBACK" == true && "$uuid" != "$name" ]]; then
         pcfg=$(get_plugin_config_json "$name")
     fi
     [[ -z "$pcfg" || "$pcfg" == "null" ]] && pcfg="{}"
@@ -264,7 +284,11 @@ cache_plugins() {
             continue
         fi
 
-        puuid2=$(getPlugin "$manifest_path")
+        if ! puuid2=$(getPlugin "$manifest_path") || [[ -z "$puuid2" ]]; then
+            echo "[cache] skipped plugin without usable UUID/identity: $archive" >&2
+            rm -rf "$tmp_dir"
+            continue
+        fi
         pname2=$(getPluginName "$manifest_path")
         manifest_dir=$(dirname "$manifest_path")
 
@@ -308,8 +332,8 @@ _plugin_entry_json() {
     [[ -z "$puuid" ]] && return 1
 
     uuid_warning=""
-    if [[ -z "$raw_uuid" || "$raw_uuid" == "null" ]]; then
-        uuid_warning="plugin has no uuid, falling back to name"
+    if [[ ! "$raw_uuid" =~ $UUID_PATTERN ]]; then
+        uuid_warning="plugin has no valid UUID, falling back to name"
     fi
 
     pdir=$(dirname "$manifest")
@@ -351,7 +375,7 @@ _plugin_entry_json() {
 
     # --- Статус: сначала по uuid, потом по name (обратная совместимость) ---
     cfg_state=$(get_plugin_state "$puuid")
-    if [[ "$cfg_state" == "unset" && "$puuid" != "$pname" ]]; then
+    if [[ "$cfg_state" == "unset" && "$NAME_FALLBACK" == true && "$puuid" != "$pname" ]]; then
         cfg_state=$(get_plugin_state "$pname")
     fi
 
@@ -389,7 +413,7 @@ _plugin_entry_json() {
     reqset=$(jq -c '.required_settings // [] | if type == "array" then . else [] end' "$manifest" 2>/dev/null)
 
     pcfg=$(get_plugin_config_json "$puuid")
-    if [[ "$pcfg" == "{}" && "$puuid" != "$pname" ]]; then
+    if [[ "$pcfg" == "{}" && "$NAME_FALLBACK" == true && "$puuid" != "$pname" ]]; then
         pcfg=$(get_plugin_config_json "$pname")
     fi
 

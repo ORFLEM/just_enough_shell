@@ -17,10 +17,12 @@ struct PluginConfig {
     struct Entry {
         bool active=false, osd=false;
         Json values=Json::object();
+        std::string uuid;
+        std::size_t record_id=0;
         bool operator==(const Entry&) const = default;
     };
     Path directory;
-    bool folders=true;
+    bool folders=true, name_fallback=true;
     std::map<std::string,Entry,std::less<>> entries;
     std::set<std::string,std::less<>> ambiguous;
     bool operator==(const PluginConfig&) const = default;
@@ -68,12 +70,16 @@ struct PluginConfig {
     static PluginConfig parse(const toml::table& cfg) {
         PluginConfig p;
         p.folders=cfg["settings"]["enableFolders"].value_or(true);
+        p.name_fallback=cfg["settings"]["nameFallback"].value_or(true);
         auto dir=cfg["settings"]["directory"].value_or(std::string{});
         if (dir.starts_with("~/")) if (const char* h=std::getenv("HOME");h && *h) dir.replace(0,1,h);
         if (!dir.empty() && Path(dir).is_absolute()) p.directory=Path(dir).lexically_normal();
+        std::size_t record=0;
         if (const auto* list=cfg["plugin"].as_array()) for (const auto& node:*list) {
             if (const auto* t=node.as_table()) {
                 Entry e{.active=(*t)["active"].value_or(false),.osd=(*t)["osd"].value_or(false),.values=public_value(*t)};
+                e.uuid=(*t)["uuid"].value_or(std::string{});
+                e.record_id=++record;
                 for (const auto* key:{"name","uuid","active","osd"}) e.values.erase(key);
                 std::set<std::string> ids;
                 for (const auto* field:{"name","uuid"}) {
@@ -89,7 +95,24 @@ struct PluginConfig {
         const auto i=m.find(key);
         return i!=m.end()&&i->is_string() ? i->get<std::string>() : std::string{};
     }
+    static bool valid_uuid(std::string_view id) {
+        if(id.size()!=36)return false;
+        for(std::size_t i=0;i<id.size();++i) {
+            if(i==8||i==13||i==18||i==23) { if(id[i]!='-')return false; }
+            else if(std::string_view("0123456789abcdefABCDEF").find(id[i])==std::string_view::npos)return false;
+        }
+        return true;
+    }
+    const Entry* find_exact(std::string_view id) const {
+        if(id.empty()||ambiguous.contains(id))return nullptr;
+        const auto it=entries.find(id);
+        return it==entries.end()?nullptr:&it->second;
+    }
     const Entry* find(std::string_view name,std::string_view uuid={}) const {
+        if(!name_fallback) {
+            const auto* entry=valid_uuid(uuid)?find_exact(uuid):nullptr;
+            return entry&&entry->uuid==uuid?entry:nullptr;
+        }
         for (const auto id:{uuid,name}) {
             if (id.empty()) continue;
             if (ambiguous.contains(id)) return nullptr;

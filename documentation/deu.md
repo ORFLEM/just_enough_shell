@@ -95,7 +95,7 @@ Datei: `~/.config/JES/config.toml` ([settings]).
 - `disableCava / cava_type` — `false / stereospec`: Equalizer; widespect als Alternative.
 
 
-`image_dirs` und `video_dirs` unter `[dirs]` in `wallpaper.toml` setzen. `templates.toml` steuert [externe Vorlagen](./spectralium_deu.md#templates). `jes-cli start-daemon` und `jes-cli initConf` legen fehlende Konfigurationen an. `jes-cli editConf wallpaper` bearbeitet die Hintergrundordner, `jes-cli editConf` die allgemeinen Einstellungen. Der Editor folgt `$VISUAL` / `$EDITOR`.
+`image_dirs` und `video_dirs` unter `[dirs]` in `wallpaper.toml` setzen. `jes-cli start-daemon` und `jes-cli initConf` legen fehlende Konfigurationen an. `jes-cli editConf wallpaper` bearbeitet die Hintergrundordner, `jes-cli editConf` die allgemeinen Einstellungen. Der Editor folgt `$VISUAL` / `$EDITOR`.
 
 ## CoreAura
 
@@ -172,7 +172,7 @@ Spectralium ist das JES-Designsystem und der eigene Palettengenerator. Geometrie
 
 Ein kompatibles VW/Facet-Plugin ins Plugin-Verzeichnis entpacken (standardmäßig `~/.config/JES/plugins/`, einstellbar über `[settings].directory`) und ausdrücklich aktivieren:
 
-> **Wichtig:** JES Plugin API `v1.0.0` ist mit allen früheren API-Versionen inkompatibel. `.jes.pb` bleibt ein Archivformat; das Entpacken portiert kein QML-Plugin zu Facet.
+> JES VW lädt APIs 1.0 und 1.1. Der Entwurf für 1.2 ergänzt verankerte Karten, Live-Zeilen und Ereignis-OSD. [Vertrag für 1.2](plugin-bar-1.2-draft.md). Das Entpacken portiert kein altes QML-Plugin.
 
 ~~~toml
 [[plugin]]
@@ -222,99 +222,12 @@ nix build .#jes-shell
 
 <a id="build-dependencies"></a>
 
-**Abhängigkeiten:** C++23, CMake 3.25+, Go 1.25.2+, Ninja, VW/Facet, nlohmann/json, toml++, shaderc, pkg-config und makeWrapper. Das Flake führt auch Cava und sdbus-cpp auf. FFmpeg wird für Hintergrundbilder und `glslc` für eigene Shader benötigt. Cava sowie Audio-, Aufnahme- und Helligkeitsprogramme gehören zu ihren Integrationen und nicht zur nativen Palettenberechnung.
+**Abhängigkeiten:** C++23, CMake 3.25+, Ninja, VW/Facet, nlohmann/json, toml++, shaderc, pkg-config und makeWrapper. Das Flake führt auch Cava und sdbus-cpp auf. FFmpeg wird für Hintergrundbilder und `glslc` für eigene Shader benötigt. Cava sowie Audio-, Aufnahme- und Helligkeitsprogramme gehören zu ihren Integrationen und nicht zur nativen Palettenberechnung.
 
-**Eine Build- und Installationsliste.** Nix sowie die Rezepte für Arch, Fedora, ALT und Debian/Ubuntu verwenden die CMake-Regeln. Der Paketinhalt ist gleich; die Abhängigkeiten bleiben distributionsspezifisch. Siehe [Paketierung](../packaging/README.md).
-
-> Historische Installation: Die Pakete für Arch, Fedora, ALT, Debian/Ubuntu und das bisherige NixOS-Modul gehören zu Quickshell. Nicht für VW verwenden. Originalbefehle, manuelle Schritte und Paketlinks stehen in der [archivierten Installationsanleitung](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/deu.md).
-
-### Quickshell-Installationsarchiv
-
-> Nicht für VW verwenden.
-
-- [NixOS](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/deu.md#nixos)
-- [Fedora](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/deu.md#fedora)
-- [ALT Linux](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/deu.md#alt-linux)
-- [Debian / Ubuntu](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/deu.md#debian--ubuntu)
-- [Arch Linux](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/deu.md#arch-linux)
-- [Manuelle Arch-Installation](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/deu.md#manuelle-installation-auf-arch-reservevariante)
-- [Nach der Installation (außer NixOS)](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/deu.md#nach-der-installation-alle-distributionen-außer-nixos)
-
-<details>
-<summary>Quickshell-Installationsarchiv: ursprüngliche Befehle und Pakete</summary>
-
-> Nur für `old-quickshell-jes`. Für VW gilt der Abschnitt oben.
-
-### NixOS
-- im `flake` Folgendes angeben:
-```nix
-{
-	inputs = {
-    jes.url = "github:ORFLEM/just_enough_shell/old-quickshell-jes";
-	}
-	outputs = { your inputs, jes, ... }@inputs:
-  let
-    system = "x86_64-linux";
-    hostname = "nixos";
-
-    specialArgs = { inherit inputs system hostname; };
-
-  in {
-    nixosConfigurations.${hostname} = nixpkgs.lib.nixosSystem {
-      inherit system specialArgs;
-      modules = [
-				jes.nixosModules.default
-			];
-		};
-	};
-}
-```
-- Flake neu bauen
-- in `configuration.nix` Folgendes angeben:
-```nix
-programs.jes = {
-  enable = true;
-  # autoStart = true;  # default - false
-};
-```
-- NixOS neu bauen
-
-### Fedora
-Fertige RPMs (und SRPMs) werden für jeden Tag auf [GitHub Releases](https://github.com/ORFLEM/just_enough_shell/releases) veröffentlicht.
-Build aus dem Quellcode: `packaging/fedora/jes.spec`.
-
-### ALT Linux
-Fertige RPMs (und SRPMs) werden für jeden Tag mit der Markierung alt1 auf [GitHub Releases](https://github.com/ORFLEM/just_enough_shell/releases) veröffentlicht.
-Build aus dem Quellcode: `packaging/alt/jes-shell.spec`.
-
-### Debian / Ubuntu
-Ein fertiges `.deb` wird für jeden Tag auf [GitHub Releases](https://github.com/ORFLEM/just_enough_shell/releases) veröffentlicht.
-
-### Nach der Installation (alle Distributionen außer NixOS)
-- Start: `jes-cli start-daemon`
-- Autostart: `systemctl --user enable --now jes`
-
-### Arch Linux
-```bash
-git clone --branch old-quickshell-jes https://github.com/ORFLEM/just_enough_shell.git
-cd just_enough_shell/packaging/arch
-makepkg -si
-```
-
-### Manuelle Installation auf Arch (Reservevariante)
-```
-1. Arch Linux installieren (zur Vereinfachung empfehle ich EndeavourOS)
-2. yay oder paru installieren (yay: git clone https://aur.archlinux.org/yay.git && cd yay && makepkg -si)
-3. Offizielle Software installieren (sudo pacman -Syu && pacman -S $(cat ./installer/arch_official.txt))
-4. Benutzer-Software installieren (yay -S $(cat ./installer/arch_aur.txt))
-5. .local und .config in die entsprechenden Ordner klonen
-6. Die gesamte Go-Software aus for-quickshell bauen; was wohin geht, siehe flake.nix
-```
-
-</details>
+**Eine Build- und Installationsliste.** Nix sowie die Rezepte für Arch, Fedora, ALT und Debian/Ubuntu verwenden die CMake-Regeln. Der Paketinhalt ist gleich; die Abhängigkeiten bleiben distributionsspezifisch.
 
 ## -- Nachbarprojekte --:
-- [blxshell](https://github.com/binarylinuxx/dots/tree/main) - dots like desktop shell vom Autor von ZWWM
+- [blxshell](https://github.com/binarylinuxx/dots/tree/main) - Desktop-Shell von [binarylinuxx](https://github.com/binarylinuxx)
 
 ## -- Lizenz --:
 
@@ -323,3 +236,15 @@ Die JES-Konfigurationen und der Quellcode stehen unter der [BSD 3-Clause License
 ##### Created by [\_ORFLEM\_](https://github.com/ORFLEM)
 
 ##### Translated by [Kimi K3](https://www.kimi.com/en?chat_enter_method=new_chat)
+
+## Dynamische Symbole
+
+[Dycon](./dycon-mvp.md) zeichnet JES-Systemsymbole in VW, mit kurzen Übergängen für Uhr/Kalender, Wiedergabe, Lautstärke und Energieoptionen. Ein externer Dienst oder Browser ist nicht nötig. Facet-Plugins können diese Symbole über [JES.dycon](dycon-api.md) verwenden.
+
+Bei einer laufenden Änderung von `bar-position` werden angedockte Popups
+ausgeblendet, beide Leisten bewegen sich gleichzeitig, danach erscheinen
+die offenen Popups an der neuen Kante. Mit `animation = 0` wechselt die
+Position sofort. Uhr und Lautstärke passen sich dem sichtbaren Text an;
+die Lautstärke bleibt per Scrollrad bedienbar, ohne beim Klick ein Panel zu öffnen.
+
+[Spectralium-Richtlinien](./spectralium-guidelines.md) · [JES.dycon-API](./dycon-api.md) · [Abgeschlossene Arbeiten](./completed.md).

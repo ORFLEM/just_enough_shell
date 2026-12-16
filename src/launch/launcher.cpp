@@ -2,6 +2,7 @@
 #include "icon_categories.hpp"
 #include "utils/utils.hpp"
 #include "jes_lib/external_addons.hpp"
+#include "jes_lib/jes_theme.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <filesystem>
@@ -16,6 +17,8 @@
 namespace JES {
 namespace {
 constexpr auto list_id = "jes.launch.list";
+float list_spacing() { return std::max(0.f,JES::theme.spacing); }
+float list_viewport() { return std::max(1.f,513.f-2.f*JES::theme.margins); }
 std::string safe_icon(std::string path) {
     std::error_code ec;
     if (!path.empty() && std::filesystem::is_regular_file(path, ec)) return path;
@@ -157,33 +160,33 @@ void LauncherState::refresh_rows() {
 }
 std::vector<VisibleLauncherRow> LauncherState::visible_rows(float height) const {
     float total = 0;
-    for (std::size_t i = 0; i < rows.size(); ++i) total += row_height(i)+3;
-    const auto offset = std::clamp(vw::scroll_offset(list_id), 0.f, std::max(0.f,total-3-height));
+    for (std::size_t i = 0; i < rows.size(); ++i) total += row_height(i)+list_spacing();
+    const auto offset = std::clamp(vw::scroll_offset(list_id), 0.f, std::max(0.f,total-list_spacing()-height));
     std::vector<VisibleLauncherRow> visible;
     float y = -offset;
     for (std::size_t i = 0; i < rows.size() && y < height; ++i) {
         if (y + row_height(i) > 0) visible.push_back({i,y});
-        y += row_height(i)+3;
+        y += row_height(i)+list_spacing();
     }
     return visible;
 }
 void LauncherState::scroll(double delta, float height) {
     if (!std::isfinite(delta)) return;
     float total = 0;
-    for (std::size_t i = 0; i < rows.size(); ++i) total += row_height(i)+3;
+    for (std::size_t i = 0; i < rows.size(); ++i) total += row_height(i)+list_spacing();
     vw::set_scroll_offset(list_id, std::clamp(vw::scroll_offset(list_id) + float(delta), 0.f,
-                                              std::max(0.f,total-3-height)));
+                                              std::max(0.f,total-list_spacing()-height)));
 }
 void LauncherState::move(int delta) {
     selection.move(0,delta,1,items.size());
     if (!selection.index) return;
     const auto selected=*selection.index;
     float top = 0;
-    for (std::size_t i = 0; i < selected; ++i) top += row_height(i) + 3;
+    for (std::size_t i = 0; i < selected; ++i) top += row_height(i) + list_spacing();
     const float bottom = top + row_height(selected);
     const float offset = vw::scroll_offset(list_id);
     if (top < offset) vw::set_scroll_offset(list_id, top);
-    else if (bottom > offset + 507.f) vw::set_scroll_offset(list_id, bottom - 507.f);
+    else if (bottom > offset + list_viewport()) vw::set_scroll_offset(list_id, bottom - list_viewport());
     refresh_rows();
 }
 void LauncherState::click(std::size_t index) {

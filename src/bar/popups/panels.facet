@@ -28,7 +28,7 @@ view BarPanel(state, actions, width, height, radius, nav, pad, bodyWidth) {
             max_lines: 1, ellipsize: "end", place: { x: contentX + 5, y: pad + 1 })
         S.Button(id: "panel.close", width: 28, height: 24, variant: "transparent", depth: 1,
             place: { x: contentX + bodyWidth - 28, y: pad }, on_click: () => actions.close_panel()) {
-            S.Text(text: "×", role: "caption")
+            S.DyconIcon(kind: 70, size: 15, color: "font")
         }
         S.Rectangle(width: bodyWidth, height: 1, color: "font", opacity: 0.15,
             radius: 0, depth: 1, place: { x: contentX, y: pad + headerH })

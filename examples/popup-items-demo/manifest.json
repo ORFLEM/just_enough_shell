@@ -1,0 +1,6 @@
+{
+  "api_version":"1.2.0",
+  "uuid":"00d687cb-39d2-479a-8f77-c7c865516573",
+  "name":"Popup Items Demo",
+  "api_request":["bar","popup_input"]
+}

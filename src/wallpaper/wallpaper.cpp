@@ -1,6 +1,6 @@
 #include "CoreAura/perimeter.hpp"
 #include "wallpaper/wallpaper.hpp"
-#include "jes_lib/spectralium_rc2.hpp"
+#include "jes_lib/spectralium_tengine.hpp"
 #include "wallpaper/media_roots.hpp"
 #include "wallpaper/video_theme.hpp"
 #include "jes_lib/ui_state.hpp"
@@ -264,20 +264,20 @@ WallAppearance analyze_native(const fs::path& sample, bool vibrant, bool static_
         luma+=.2126*rgb[i]+.7152*rgb[i+1]+.0722*rgb[i+2];
     result.lightness=static_cast<float>(luma/(255.*96*96));
     namespace sp=::spectralium;
-    const auto render_rc3 = [&](std::span<const uint8_t> view,const sp::rc2::Sample& c) {
+    const auto render_spatial = [&](std::span<const uint8_t> view,const sp::tengine::Sample& c) {
         const double w=layout.width,h=layout.height;
         const double bar=std::clamp(double(layout.bar)/h,0.,.20),inset=std::clamp(layout.inset/h,0.,.08);
         const double jh=std::clamp(layout.supporting_h/h,0.,.45);
         const std::array zones{
-            sp::v09::Zone{{0,layout.top?0.:1.-bar,1,bar},sp::v09::Tier::permanent},
-            sp::v09::Zone{{std::clamp(layout.inset/w,0.,.08),1.-(layout.top?0.:bar)-jh-inset,
-                          std::clamp(layout.supporting_w/w,0.,1.),jh},sp::v09::Tier::supporting}
+            sp::zones::Zone{{0,layout.top?0.:1.-bar,1,bar},sp::zones::Tier::permanent},
+            sp::zones::Zone{{std::clamp(layout.inset/w,0.,.08),1.-(layout.top?0.:bar)-jh-inset,
+                          std::clamp(layout.supporting_w/w,0.,1.),jh},sp::zones::Tier::supporting}
         };
-        sp::rc2::SpatialVote vote;
-        const auto dark=sp::rc2::render(view,c,false,vibrant,0,zones,&vote);
-        const auto light=sp::rc2::render(view,c,true,vibrant,0,zones);
-        result.rc2_vote=vote.tier;
-        result.rc2_auto=std::array{dark,light};
+        sp::tengine::SpatialVote vote;
+        const auto dark=sp::tengine::render(view,c,false,vibrant,0,zones,&vote);
+        const auto light=sp::tengine::render(view,c,true,vibrant,0,zones);
+        result.zone_vote=vote.tier;
+        result.spatial_auto=std::array{dark,light};
     };
     const auto keep_btime_view = [&](const auto& visible) {
         result.btime_view.assign(visible.begin(),visible.end());
@@ -288,20 +288,20 @@ WallAppearance analyze_native(const fs::path& sample, bool vibrant, bool static_
         const auto evaluated=video_theme::inspect(rgb,video_theme::aspect(layout.width,layout.height),read_pixels);
         if(evaluated.visible_ready) keep_btime_view(evaluated.visible);
         result.native_seed=evaluated.seed;
-        result.rc2_flag=evaluated.flag();
-        if (evaluated.has_special() && !stop.stop_requested()) render_rc3(evaluated.visible,evaluated.special);
+        result.scene_class=evaluated.flag();
+        if (evaluated.has_special() && !stop.stop_requested()) render_spatial(evaluated.visible,evaluated.special);
         return result;
     }
     result.native_seed=::spectralium::analyze(rgb);
     if(static_image && !result.native_seed->sparse_accent){
-        result.native_pair=::spectralium::v07::examine(rgb);
+        result.native_pair=::spectralium::tones::examine(rgb);
         if(result.native_pair.split)
-            result.native_dark_field=::spectralium::v07::dark_field(rgb,result.native_pair);
+            result.native_dark_field=::spectralium::tones::dark_field(rgb,result.native_pair);
     }
     // Fit once in the static wallpaper worker, not again per profile on the UI thread.
     if(static_image && !stop.stop_requested() && !result.native_seed->sparse_accent &&
        (!result.native_pair.split || result.native_pair.balanced)){
-        result.native_duo_fit=::spectralium::candidate::fit_balanced(rgb);
+        result.native_duo_fit=::spectralium::dual::fit_balanced(rgb);
     }
     const bool unresolved=result.native_seed->chroma==0. && ::spectralium::needs_fine_subject(rgb);
     if(!stop.stop_requested() && (unresolved || (static_image && result.native_seed->sparse_accent))){
@@ -313,7 +313,7 @@ WallAppearance analyze_native(const fs::path& sample, bool vibrant, bool static_
                 if(seed.sparse_accent) result.native_seed=seed;
             }
             if(static_image && result.native_seed->sparse_accent)
-                result.native_second=::spectralium::v07::alternate_spot(fine,*result.native_seed);
+                result.native_second=::spectralium::tones::alternate_spot(fine,*result.native_seed);
         }
     }
     if (static_image && layout.width && layout.height && !stop.stop_requested()) {
@@ -330,12 +330,12 @@ WallAppearance analyze_native(const fs::path& sample, bool vibrant, bool static_
                 if (!read_pixels(fine,384,visible)) fine.clear();
             }
             namespace sp=::spectralium;
-            const auto c=sp::rc2::inspect(view,fine);
-            result.rc2_flag=sp::rc2::flag(c.kind);
+            const auto c=sp::tengine::inspect(view,fine);
+            result.scene_class=sp::tengine::flag(c.kind);
             if (!stop.stop_requested() && !result.native_seed->sparse_accent &&
-                (c.kind==sp::rc2::Kind::duo || c.kind==sp::rc2::Kind::muted_duo || c.kind==sp::rc2::Kind::foggy_mono)) {
-                render_rc3(view,c);
-            } else if(result.native_seed->sparse_accent) result.rc2_flag="mono_accent";
+                (c.kind==sp::tengine::Kind::duo || c.kind==sp::tengine::Kind::muted_duo || c.kind==sp::tengine::Kind::foggy_mono)) {
+                render_spatial(view,c);
+            } else if(result.native_seed->sparse_accent) result.scene_class="mono_accent";
         }
     }
     return result;
@@ -370,7 +370,6 @@ Wallpaper::Wallpaper()
 }
 Wallpaper::~Wallpaper() { stop(); if (picker_fd_ >= 0) ::close(picker_fd_); }
 
-void Wallpaper::set_shader_path(fs::path path) { bundled_ = std::move(path); load(); }
 void Wallpaper::close() {
     open = false;
     cards_.clear(); parameter.clear(); grid_focus_=false;
@@ -986,7 +985,7 @@ void Wallpaper::load() {
         shader_dir_ = expand(config["dirs"]["shader_dir"].value_or(std::string{}));
         mode = config["state"]["mode"].value_or(std::string("image"));
         selected = expand(config["state"]["wallpaper"].value_or(std::string{}));
-        shader = config["state"]["shader"].value_or(std::string("aurora_drift"));
+        shader = config["state"]["shader"].value_or(std::string{});
         scheme = config["state"]["colorscheme"].value_or(std::string("scheme-tonal-spot"));
         if (scheme == "classic") scheme = "scheme-tonal-spot";
         if (scheme == "vibrant") scheme = "scheme-vibrant";
@@ -1041,31 +1040,24 @@ void Wallpaper::save() {
 
 fs::path Wallpaper::shader_file(const std::string& name) const {
     if (name.empty() || fs::path(name).filename() != name || name == "." || name == "..") return {};
-    for (const auto& dir : {shader_dir_, bundled_}) {
-        if (dir.empty()) continue;
-        for (const auto* ext : {".vws", ".frag.comp", ".farg.comp", ".comp"})
-            if (auto path = dir / (name + ext); file(path)) return path;
-    }
+    if (shader_dir_.empty()) return {};
+    for (const auto* ext : {".vws", ".frag.comp", ".farg.comp", ".comp"})
+        if (auto path = shader_dir_ / (name + ext); file(path)) return path;
     return {};
 }
 void Wallpaper::list() {
     entries_.clear();
     if (tab == "shader") {
-        auto collect = [&](const fs::path& dir) {
-            if (dir.empty()) return;
-            std::error_code ec;
-            for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-                const auto path = it->path();
-                if (!file(path)) continue;
-                if (path.extension() != ".vws" && path.extension() != ".comp") continue;
-                auto name = path.stem().string();
-                if (name.ends_with(".frag") || name.ends_with(".farg")) name.resize(name.size() - 5);
-                if (shader_file(name) != path) continue;
-                entries_.push_back({name, path.string(), "", "shader", mode == "shader" && shader == name});
-            }
-        };
-        collect(shader_dir_);
-        if (shader_dir_ != bundled_) collect(bundled_);
+        std::error_code ec;
+        for (fs::directory_iterator it(shader_dir_, ec), end; !ec && it != end; it.increment(ec)) {
+            const auto path = it->path();
+            if (!file(path)) continue;
+            if (path.extension() != ".vws" && path.extension() != ".comp") continue;
+            auto name = path.stem().string();
+            if (name.ends_with(".frag") || name.ends_with(".farg")) name.resize(name.size() - 5);
+            if (shader_file(name) != path) continue;
+            entries_.push_back({name, path.string(), "", "shader", mode == "shader" && shader == name});
+        }
     } else {
         const auto& folders = tab == "image" ? images_ : videos_;
         const auto& excluded = tab == "image" ? videos_ : images_;
@@ -1150,7 +1142,7 @@ bool Wallpaper::effective_light() const {
     const auto mode_preference = theme_preference();
     if (mode_preference != "auto") return mode_preference == "light";
     const auto value = appearance();
-    return mode != "shader" && value && value->lightness >= .58f;
+    return mode != "shader" && (value ? value->lightness >= .58f : startup_auto_light.value_or(false));
 }
 std::string Wallpaper::theme_label() const {
     const auto value = theme_preference();
@@ -1167,21 +1159,13 @@ bool Wallpaper::cycle_theme(int direction) {
     theme_mode = previous;
     return false;
 }
-std::string Wallpaper::template_wallpaper() const {
-    if(mode=="image" && file(selected))return selected;
-    if(mode=="video") {
-        const auto info=appearance();
-        if(info && info->template_source==selected && file(info->template_image))return info->template_image;
-    }
-    return {};
-}
 void Wallpaper::refresh_appearance() { update_media(mode, selected, true); }
 void Wallpaper::update_media(std::string kind, std::string path, bool appearance_only) {
     worker_.request_stop();
-    if (kind=="image" || kind=="video") rc2_layout_=active_wallpaper_layout();
+    if (kind=="image" || kind=="video") palette_layout_=active_wallpaper_layout();
     coreaura_layouts_ = (kind=="image" || kind=="video")
         ? coreaura_layouts() : std::vector<aura::OutputLayout>{};
-    worker_ = std::jthread([this, aura_outputs=coreaura_layouts_, kind = std::move(kind), path = std::move(path), dir = cache_, layout=rc2_layout_,
+    worker_ = std::jthread([this, aura_outputs=coreaura_layouts_, kind = std::move(kind), path = std::move(path), dir = cache_, layout=palette_layout_,
                             palette = scheme, appearance_only](std::stop_token stop) {
         std::error_code ec;
         fs::create_directories(dir, ec);
@@ -1212,15 +1196,11 @@ void Wallpaper::update_media(std::string kind, std::string path, bool appearance
         evaluated=analyze_native(native_sample,palette=="scheme-vibrant",kind=="image"&&file(path),stop,layout,video_sample);
         evaluated.coreaura_inks=coreaura_inks(native_sample,aura_outputs,stop);
         if (video_sample) { evaluated.native_source=path; evaluated.native_video=true; }
-        if ((std::getenv("JES_TEST_RC3_AUDIT") || std::getenv("JES_TEST_RC2_AUDIT")) && (kind=="image" || video_sample) && !stop.stop_requested())
-            std::cerr << "[rc3] " << fs::path(path).filename() << " output=" << layout.width << "x" << layout.height
-                      << " class=" << evaluated.rc2_flag << " zone=" << evaluated.rc2_vote
-                      << " applied=" << bool(evaluated.rc2_auto) << '\n';
+        if ((std::getenv("JES_TEST_TENGINE_AUDIT")) && (kind=="image" || video_sample) && !stop.stop_requested())
+            std::cerr << "[tengine] " << fs::path(path).filename() << " output=" << layout.width << "x" << layout.height
+                      << " class=" << evaluated.scene_class << " zone=" << evaluated.zone_vote
+                      << " applied=" << bool(evaluated.spatial_auto) << '\n';
         if (stop.stop_requested()) return;
-        if(video_sample) {
-            evaluated.template_source=path;
-            evaluated.template_image=sample.string();
-        }
         appearance_.store(std::make_shared<const WallAppearance>(std::move(evaluated)));
         appearance_dirty_=true;
     });
@@ -1425,7 +1405,7 @@ bool Wallpaper::poll() {
         sync_video();
         if ((mode=="image" || mode=="video") && file(selected)) {
             const auto layout=active_wallpaper_layout();
-            if ((layout.width && layout != rc2_layout_) || coreaura_layouts()!=coreaura_layouts_) refresh_appearance();
+            if ((layout.width && layout != palette_layout_) || coreaura_layouts()!=coreaura_layouts_) refresh_appearance();
         }
     }
     const auto scan=theme_result_.exchange(0);

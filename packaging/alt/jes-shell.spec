@@ -8,7 +8,8 @@ Url: https://github.com/ORFLEM/just_enough_shell
 Source0: %name-%version.tar.xz
 ExclusiveArch: x86_64
 
-BuildRequires: cmake gcc-c++ golang ninja-build pkg-config binutils
+BuildRequires: cmake gcc-c++ ninja-build pkg-config binutils
+BuildRequires: pkgconfig(libpulse) pkgconfig(libnm) pkgconfig(sdbus-c++)
 BuildRequires: /usr/bin/glslc nlohmann-json-devel libtomlplusplus-devel fontconfig-devel
 %if ! 0%{?jes_bundled_vw}
 BuildRequires: vw-devel

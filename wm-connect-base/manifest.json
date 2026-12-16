@@ -1,0 +1,7 @@
+{
+  "api_version": "1.0.0",
+  "name": "wm-connect-base",
+  "uuid": "d1419236-00b4-478e-a508-044ee5359d52",
+  "api_request": ["wm_connect"],
+  "wm_connect": {"profiles": {"wm-connect-base": "profile.json"}}
+}

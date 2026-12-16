@@ -3,22 +3,72 @@ set(JES_LICENSE_DIR "${CMAKE_INSTALL_DATADIR}/licenses/jes-shell")
 # A raw checkout can run the build using the same relative resource layout.
 set(JES_BUILD_ASSETS "${PROJECT_BINARY_DIR}/share/my-widget")
 file(MAKE_DIRECTORY "${JES_BUILD_ASSETS}/scripts" "${JES_BUILD_ASSETS}/shaders"
-    "${JES_BUILD_ASSETS}/wallpaper-shaders" "${JES_BUILD_ASSETS}/launcher-icons")
+    "${JES_BUILD_ASSETS}/launcher-icons")
 
 # ── Зависимости ───────────────────────────────────────────────
 find_package(vw CONFIG REQUIRED)
 find_program(GLSLC glslc REQUIRED)
-find_program(JES_GO_EXECUTABLE go REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PULSE REQUIRED IMPORTED_TARGET libpulse)
+pkg_check_modules(LIBNM REQUIRED IMPORTED_TARGET libnm)
+pkg_check_modules(SDBUS REQUIRED IMPORTED_TARGET sdbus-c++)
 find_package(Threads REQUIRED)
 find_package(Fontconfig REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(tomlplusplus REQUIRED)
 
 
+# Keep the native tables derived from the exact recipe also read by the Lab.
+set(dycon_transport_input "${CMAKE_CURRENT_SOURCE_DIR}/dycon/recipes/transport.json")
+set(dycon_transport_gen "${CMAKE_CURRENT_SOURCE_DIR}/dycon/recipes/generate_transport.cmake")
+set(dycon_transport_header "${CMAKE_CURRENT_SOURCE_DIR}/dycon/transport_recipe.hpp")
+set(dycon_transport_check "${CMAKE_CURRENT_BINARY_DIR}/dycon-transport-recipe-check.hpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${dycon_transport_input}" "${dycon_transport_gen}" "${dycon_transport_header}")
+execute_process(COMMAND "${CMAKE_COMMAND}" "-DDYCON_IN=${dycon_transport_input}"
+    "-DDYCON_OUT=${dycon_transport_check}" -P "${dycon_transport_gen}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${dycon_transport_header}"
+    "${dycon_transport_check}" RESULT_VARIABLE dycon_transport_mismatch)
+if(dycon_transport_mismatch)
+    message(FATAL_ERROR "Dycon transport tables are stale; regenerate transport_recipe.hpp from transport.json")
+endif()
+
+set(dycon_clock_input "${CMAKE_CURRENT_SOURCE_DIR}/dycon/recipes/clock-calendar.json")
+set(dycon_clock_gen "${CMAKE_CURRENT_SOURCE_DIR}/dycon/recipes/generate_clock.cmake")
+set(dycon_clock_header "${CMAKE_CURRENT_SOURCE_DIR}/dycon/clock_recipe.hpp")
+set(dycon_clock_check "${CMAKE_CURRENT_BINARY_DIR}/dycon-clock-recipe-check.hpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${dycon_clock_input}" "${dycon_clock_gen}" "${dycon_clock_header}")
+execute_process(COMMAND "${CMAKE_COMMAND}" "-DDYCON_IN=${dycon_clock_input}"
+    "-DDYCON_OUT=${dycon_clock_check}" -P "${dycon_clock_gen}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${dycon_clock_header}"
+    "${dycon_clock_check}" RESULT_VARIABLE dycon_clock_mismatch)
+if(dycon_clock_mismatch)
+    message(FATAL_ERROR "Dycon clock tables are stale; regenerate clock_recipe.hpp from clock-calendar.json")
+endif()
+
+set(dycon_volume_input "${CMAKE_CURRENT_SOURCE_DIR}/dycon/recipes/volume.json")
+set(dycon_volume_gen "${CMAKE_CURRENT_SOURCE_DIR}/dycon/recipes/generate_volume.cmake")
+set(dycon_volume_header "${CMAKE_CURRENT_SOURCE_DIR}/dycon/volume_recipe.hpp")
+set(dycon_volume_check "${CMAKE_CURRENT_BINARY_DIR}/dycon-volume-recipe-check.hpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${dycon_volume_input}" "${dycon_volume_gen}" "${dycon_volume_header}")
+execute_process(COMMAND "${CMAKE_COMMAND}" "-DDYCON_IN=${dycon_volume_input}"
+    "-DDYCON_OUT=${dycon_volume_check}" -P "${dycon_volume_gen}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${dycon_volume_header}"
+    "${dycon_volume_check}" RESULT_VARIABLE dycon_volume_mismatch)
+if(dycon_volume_mismatch)
+    message(FATAL_ERROR "Dycon volume tables are stale; regenerate volume_recipe.hpp from volume.json")
+endif()
+
+# One engine library shared by the shell and the wallpaper indexer.
+add_library(jes_tengine STATIC jes_lib/spectralium_tengine.cpp)
+
 # ── 1. Библиотека JES ─────────────────────────────────────────
 add_library(jes_lib STATIC
     jes_lib/jes_bundled_fonts.cpp
     jes_lib/jes_components.cpp
+    jes_lib/jes_dycon.cpp
     jes_lib/jes_input.cpp
     jes_lib/jes_shader.cpp
     jes_lib/jes_shader_manager.cpp
@@ -163,6 +213,13 @@ facet_compile(
 
 add_executable(jes-daemon
     main.cpp 
+    app/config.cpp
+    app/settings.cpp
+    app/actions.cpp
+    app/btime_presentation.cpp
+    bar/snapshot.cpp
+    bar/presentation.cpp
+    bar/popup_presentation.cpp
     vars.cpp 
     bar/bar.cpp
     bar/popups/player.cpp
@@ -202,7 +259,8 @@ add_executable(jes-ipc
 )
 
 target_link_libraries(jes-daemon PRIVATE ${CMAKE_DL_LIBS}
-    jes_lib 
+    jes_lib
+    jes_tengine
     vw::facet
     tomlplusplus::tomlplusplus
 )
@@ -215,9 +273,17 @@ target_include_directories(jes-daemon PRIVATE
 
 add_executable(jes-theme-index wallpaper/theme_index.cpp)
 target_include_directories(jes-theme-index PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(jes-theme-index PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(jes-theme-index PRIVATE jes_tengine nlohmann_json::nlohmann_json)
 
-install(TARGETS jes-daemon jes-ipc jes-theme-index
+# The native worker is deliberately a separate executable, with no VW or JES library.
+add_executable(jes-plugin-host plugin_host/main.cpp)
+target_link_libraries(jes-plugin-host PRIVATE ${CMAKE_DL_LIBS})
+configure_file(plugin_host/jes-native-build "${PROJECT_BINARY_DIR}/jes-native-build" COPYONLY)
+configure_file(plugin_host/jes-native-panel.h "${PROJECT_BINARY_DIR}/jes-native-panel.h" COPYONLY)
+install(PROGRAMS plugin_host/jes-native-build DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(FILES plugin_host/jes-native-panel.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/jes")
+
+install(TARGETS jes-daemon jes-ipc jes-theme-index jes-plugin-host
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
 
@@ -243,12 +309,35 @@ install(FILES completions/jes-cli.bash
     DESTINATION "${CMAKE_INSTALL_DATADIR}/bash-completion/completions"
     RENAME jes-cli
 )
+install(FILES completions/_jes-cli
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/zsh/site-functions")
+install(FILES completions/jes-cli.fish
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/fish/vendor_completions.d")
 
 # Package the same scripts, native helpers and assets on every distro.
 # Deliberately exclude accidental text files and checked-in ELF artifacts.
 set(JES_SCRIPT_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/scripts")
-file(GLOB_RECURSE JES_SCRIPTS CONFIGURE_DEPENDS RELATIVE "${JES_SCRIPT_SOURCE}"
-    "${JES_SCRIPT_SOURCE}/*.sh" "${JES_SCRIPT_SOURCE}/*.py")
+# Explicit runtime allowlist: dropping a local script here does not ship it.
+set(JES_SCRIPTS
+    brightness.sh
+    fetch.sh
+    jes_secrets.py
+    phone.sh
+    plugin_api.sh
+    plugin_list.sh
+    plugin_list_Jwindow.sh
+    plugin_list_center.sh
+    plugin_list_launcher.sh
+    plugin_list_osd.sh
+    vol.sh
+    weather_fetch.py
+    weather_wid.sh
+    wm-connect-driftwm.sh
+    wm-connect-hypr.sh
+    wm-connect-niri.sh
+    wm-connect-sway.sh
+    wm-connect-zwwm.sh
+)
 foreach(script IN LISTS JES_SCRIPTS)
     get_filename_component(folder "${script}" DIRECTORY)
     configure_file("${JES_SCRIPT_SOURCE}/${script}" "${JES_BUILD_ASSETS}/scripts/${script}" COPYONLY)
@@ -260,34 +349,25 @@ foreach(script IN LISTS JES_SCRIPTS)
     endif()
 endforeach()
 
-# Build only the Go commands still used by VW; QML commands are not packaged.
-set(JES_GO_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/helpers/go")
-set(JES_GO_OUTPUT "${JES_BUILD_ASSETS}/scripts")
-if(NOT EXISTS "${JES_GO_SOURCE}/vendor/modules.txt")
-    message(FATAL_ERROR "The source package is missing the vendored Go helpers in src/helpers/go")
-endif()
-file(GLOB_RECURSE JES_GO_INPUTS CONFIGURE_DEPENDS
-    "${JES_GO_SOURCE}/cmd/*.go" "${JES_GO_SOURCE}/vendor/*")
-function(jes_add_go_helper target command)
-    set(out "${JES_GO_OUTPUT}/${target}")
-    add_custom_command(OUTPUT "${out}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${JES_GO_OUTPUT}"
-        COMMAND "${CMAKE_COMMAND}" -E env
-            "CGO_ENABLED=1" "GOPROXY=off" "GOSUMDB=off" "GOTOOLCHAIN=local"
-            "GOWORK=off" "GOFLAGS=" "GOCACHE=${CMAKE_CURRENT_BINARY_DIR}/go-cache"
-            "GOMODCACHE=${CMAKE_CURRENT_BINARY_DIR}/go-module-cache"
-            "${JES_GO_EXECUTABLE}" build -p=2 -mod=vendor -trimpath -buildvcs=false
-            "-ldflags=-B gobuildid" -o "${out}" "./cmd/${command}"
-        WORKING_DIRECTORY "${JES_GO_SOURCE}"
-        DEPENDS "${JES_GO_SOURCE}/go.mod" "${JES_GO_SOURCE}/go.sum" ${JES_GO_INPUTS}
-        VERBATIM)
-    add_custom_target("jes-go-${target}" ALL DEPENDS "${out}")
-    install(PROGRAMS "${out}" DESTINATION "${JES_ASSET_DIR}/scripts")
+# Native helper executables preserve the established CLI and JSON streams.
+# Keep their install names so the daemon/panels do not need a routing change.
+function(jes_add_native_helper name)
+    add_executable(jes-helper-${name} helpers/native/${name}.cpp)
+    set_target_properties(jes-helper-${name} PROPERTIES
+        OUTPUT_NAME "${name}"
+        RUNTIME_OUTPUT_DIRECTORY "${JES_BUILD_ASSETS}/scripts")
+    target_link_libraries(jes-helper-${name} PRIVATE nlohmann_json::nlohmann_json Threads::Threads ${ARGN})
+    install(TARGETS jes-helper-${name} RUNTIME DESTINATION "${JES_ASSET_DIR}/scripts")
 endfunction()
-jes_add_go_helper(Cava-internal cava-internal)
-foreach(helper audio bluetooth cal music network)
-    jes_add_go_helper("${helper}" "${helper}")
-endforeach()
+jes_add_native_helper(audio PkgConfig::PULSE)
+jes_add_native_helper(bluetooth PkgConfig::SDBUS)
+jes_add_native_helper(cal)
+jes_add_native_helper(music PkgConfig::SDBUS)
+jes_add_native_helper(network PkgConfig::LIBNM)
+if(SDBUS_VERSION VERSION_GREATER_EQUAL "2")
+    target_compile_definitions(jes-helper-bluetooth PRIVATE JES_SDBUS_CPP_V2=1)
+    target_compile_definitions(jes-helper-music PRIVATE JES_SDBUS_CPP_V2=1)
+endif()
 
 # Shared packaging payload, registered privately by jes-daemon and jes-lock.
 file(RELATIVE_PATH JES_INSTALLED_FONTS "${CMAKE_INSTALL_FULL_BINDIR}"
@@ -307,14 +387,8 @@ install(FILES fonts/mononoki/LICENSE.txt fonts/mononoki/UPSTREAM
     DESTINATION "${JES_LICENSE_DIR}/fonts/mononoki")
 
 install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION "${JES_LICENSE_DIR}")
-file(GLOB_RECURSE JES_GO_LICENSES RELATIVE "${JES_GO_SOURCE}/vendor"
-    "${JES_GO_SOURCE}/vendor/*/LICENSE*" "${JES_GO_SOURCE}/vendor/*/NOTICE*"
-    "${JES_GO_SOURCE}/vendor/*/COPYING*" "${JES_GO_SOURCE}/vendor/*/PATENTS*")
-foreach(document IN LISTS JES_GO_LICENSES)
-    get_filename_component(folder "${document}" DIRECTORY)
-    install(FILES "${JES_GO_SOURCE}/vendor/${document}"
-        DESTINATION "${JES_LICENSE_DIR}/go/${folder}")
-endforeach()
+install(FILES dycon/reference/rotate-cw.svg dycon/reference/UPSTREAM launch/icons/LICENSE
+    DESTINATION "${JES_LICENSE_DIR}/dycon/lucide")
 add_executable(jes-shader-prepare shaders/prepare.cpp jes_lib/jes_shader_vars.cpp)
 target_include_directories(jes-shader-prepare PRIVATE jes_lib)
 foreach(shader bg)
@@ -332,15 +406,6 @@ vw_compile_shader(OUTPUT "${JES_BUILD_ASSETS}/shaders/popup-bridge.vws"
 add_custom_target(jes-shader-popup-bridge ALL DEPENDS "${JES_BUILD_ASSETS}/shaders/popup-bridge.vws")
 add_dependencies(jes-daemon jes-shader-popup-bridge)
 install(FILES "${JES_BUILD_ASSETS}/shaders/popup-bridge.vws" DESTINATION "${JES_ASSET_DIR}/shaders")
-
-foreach(shader aurora_drift aurora_drift1 raindrops road clock-test)
-    set(asset "${JES_BUILD_ASSETS}/wallpaper-shaders/${shader}.vws")
-    vw_compile_shader(OUTPUT "${asset}"
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/wallpaper/${shader}.frag.comp")
-    add_custom_target(jes-wallpaper-${shader} ALL DEPENDS "${asset}")
-    add_dependencies(jes-daemon jes-wallpaper-${shader})
-    install(FILES "${asset}" DESTINATION "${JES_ASSET_DIR}/wallpaper-shaders")
-endforeach()
 
 vw_compile_shader(OUTPUT "${JES_BUILD_ASSETS}/shaders/screenpicker.vws"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/screenpicker.comp")
@@ -376,22 +441,22 @@ add_custom_target(check-plugin-center
     DEPENDS jes-plugin-center-test
 )
 add_custom_target(verify-plugin-center ALL DEPENDS check-plugin-center)
+add_executable(jes-runtime-dycon-test EXCLUDE_FROM_ALL jes_lib/runtime_dycon_test.cpp)
+target_link_libraries(jes-runtime-dycon-test PRIVATE jes_lib vw::facet tomlplusplus::tomlplusplus)
+add_custom_target(check-runtime-dycon
+    COMMAND jes-runtime-dycon-test "${PROJECT_SOURCE_DIR}/examples/dycon-preview"
+    DEPENDS jes-runtime-dycon-test
+)
+add_dependencies(verify-plugin-center check-runtime-dycon)
+
 
 add_executable(jes-external-addons-test EXCLUDE_FROM_ALL jes_lib/external_addons_test.cpp)
 target_link_libraries(jes-external-addons-test PRIVATE jes_lib vw::facet)
 
-# Native Jwindow modules are separately built and installed, never included by default.
-set_target_properties(jes-daemon PROPERTIES ENABLE_EXPORTS ON)
 target_link_libraries(jes-daemon PRIVATE ${CMAKE_DL_LIBS})
 set(JES_SYSTEMD_LIBRARY "" CACHE FILEPATH "Optional runtime path to libsystemd")
 if(JES_SYSTEMD_LIBRARY)
     target_compile_definitions(jes-daemon PRIVATE JES_SYSTEMD_LIBRARY="${JES_SYSTEMD_LIBRARY}")
-endif()
-
-set(JES_EXTERNAL_NATIVE "" CACHE PATH "Optional external module source")
-set(JES_EXTERNAL_NATIVE_OUTPUT "" CACHE PATH "Separate install destination for an external module")
-if(JES_EXTERNAL_NATIVE AND JES_EXTERNAL_NATIVE_OUTPUT)
-    add_subdirectory("${JES_EXTERNAL_NATIVE}" external-native)
 endif()
 
 # Keep original Lucide SVGs and the license reproducible; runtime uses
@@ -399,3 +464,22 @@ endif()
 file(COPY launch/icons/tintable/ DESTINATION "${JES_BUILD_ASSETS}/launcher-icons")
 install(DIRECTORY launch/icons/tintable/ DESTINATION "${JES_ASSET_DIR}/launcher-icons")
 install(FILES launch/icons/LICENSE launch/icons/UPSTREAM-REVISION DESTINATION "${JES_ASSET_DIR}/launcher-icons")
+
+# Explicit targets: the input fixture creates only a private Unix socket.
+add_executable(jes-plugin-popup-input-test EXCLUDE_FROM_ALL bar/plugin_popup_input_test.cpp)
+target_link_libraries(jes-plugin-popup-input-test PRIVATE nlohmann_json::nlohmann_json)
+add_custom_target(check-plugin-popup-input COMMAND jes-plugin-popup-input-test
+    DEPENDS jes-plugin-popup-input-test)
+add_executable(jes-plugin-popup-icon-test EXCLUDE_FROM_ALL bar/plugin_popup_icon_test.cpp)
+target_include_directories(jes-plugin-popup-icon-test PRIVATE .)
+target_link_libraries(jes-plugin-popup-icon-test PRIVATE vw::facet nlohmann_json::nlohmann_json)
+add_custom_target(check-plugin-popup-icon COMMAND jes-plugin-popup-icon-test
+    DEPENDS jes-plugin-popup-icon-test)
+
+# No compositor, GPU or Nerd Font is required for the Dycon vector tests.
+add_executable(jes-dycon-test EXCLUDE_FROM_ALL dycon/dycon_test.cpp)
+target_include_directories(jes-dycon-test PRIVATE .)
+add_custom_target(check-dycon
+    COMMAND jes-dycon-test
+    DEPENDS jes-dycon-test
+)

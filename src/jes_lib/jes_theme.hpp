@@ -55,6 +55,7 @@ struct Theme {
     float animations  = 1.0f;
     float subInset    = 2.0f; // Базовый инсет/сдвиг для .2 (hover-оверлеи и эффект контура)
     bool  barOnTop    = true;
+    bool geometry_moving = false;
 
     std::string fontFamily = "Mononoki Nerd Font Propo";
     std::string iconFamily = "Mononoki Nerd Font Propo";

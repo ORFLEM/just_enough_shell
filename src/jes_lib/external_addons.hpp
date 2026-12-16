@@ -1,9 +1,11 @@
 #pragma once
 #include "bar/popups/center_plugins.hpp"
-#include "jes_lib/native_addon.hpp"
-#include <dlfcn.h>
+#include "plugin_host/client.hpp"
+#include "jwindow/isolated_panel_view.hpp"
 #include <cctype>
 #include <set>
+#include <thread>
+#include <atomic>
 #include <unordered_map>
 
 namespace JES {
@@ -80,6 +82,30 @@ struct ExternalAddons {
         } catch (const std::exception&) {}
         return out;
     }
+    static std::set<std::string> event_osd(const Path& root=plugin_config.root()) {
+        std::set<std::string> out, claimed, duplicate;
+        for (const auto& m:discover(root)) try {
+            const auto uuid=PluginConfig::field(m.json,"uuid");
+            const auto name=PluginConfig::field(m.json,"name");
+            const auto* consent=plugin_config.find_exact(uuid);
+            if (!PluginConfig::valid_uuid(uuid) || name.empty() || !consent || !consent->osd ||
+                !consent->active || consent->uuid!=uuid || !m.json.value("enabled",false) ||
+                !plugin_api::bar_events(m.json)) continue;
+            if (!claimed.insert(uuid).second) duplicate.insert(uuid);
+            const auto osd=m.json.find("osd");
+            if (osd==m.json.end() || !osd->is_object() || osd->value("events",Json{})!=Json(true) ||
+                !CenterPlugins::regular(m.dir/"manifest.json")) continue;
+            const auto public_manifest=Json::parse(CenterPlugins::read(m.dir/"manifest.json",16*1024));
+            if (!plugin_api::bar_events(public_manifest) ||
+                PluginConfig::field(public_manifest,"uuid")!=uuid ||
+                PluginConfig::field(public_manifest,"name")!=name ||
+                !CenterPlugins::permission(public_manifest.value("api_request",Json::array()),"osd")) continue;
+            out.insert(uuid);
+        } catch (const std::exception&) {}
+        for (const auto& uuid:duplicate) out.erase(uuid);
+        while(out.size()>8) out.erase(std::prev(out.end()));
+        return out;
+    }
     struct Feed {
         std::string id,type;
         int interval;
@@ -119,50 +145,84 @@ struct ExternalAddons {
 struct JwindowAddons {
     using Path = std::filesystem::path;
     using Json = nlohmann::json;
-    struct Native { const NativeAddonApi* api; void* state; };
+    struct Worker {
+        Path source_dir;
+        std::string source,panel;
+        Json config;
+        std::future<isolated_panel::Result> pending;
+        isolated_panel::Result view;
+        isolated_panel::UiState ui;
+        std::optional<std::pair<std::string,std::string>> queued;
+        isolated_panel::Clock::time_point next_refresh{};
+        std::string working_action;
+        static inline std::atomic_uint inflight{};
+        void request(std::string action={},std::string value={}) {
+            if(value.size()>4096 || value.find(char(0))!=value.npos)return;
+            if(pending.valid()) {
+                if(working_action=="refresh"&&!action.empty()&&action!="refresh"&&!queued)
+                    queued.emplace(std::move(action),std::move(value));
+                return;
+            }
+            working_action=action;
+            Json job{{"panel",panel},{"action",std::move(action)},{"settings",config},
+                     {"plugin_dir",source_dir.string()}};
+            if(view.composer)job["composer_action"]=view.composer->action;
+            if(!value.empty())job["text"]=std::move(value);
+            const auto payload=job.dump(-1,' ',false,Json::error_handler_t::replace);
+            auto dir=source_dir;
+            auto src=source;
+            if(inflight.fetch_add(1)>=8){inflight.fetch_sub(1);return;}
+            try {
+                std::packaged_task<isolated_panel::Result()> task(
+                    [dir=std::move(dir),src=std::move(src),payload] {
+                        struct Release {~Release(){Worker::inflight.fetch_sub(1);}} release;
+                        return isolated_panel::run(dir,src,payload);
+                    });
+                pending=task.get_future();
+                std::thread(std::move(task)).detach();
+            } catch(...) { inflight.fetch_sub(1); pending={}; view={}; }
+        }
+        bool tick() {
+            const auto now=isolated_panel::Clock::now();
+            if(!pending.valid()) {
+                if(view.refresh_ms>0&&now>=next_refresh)request("refresh");
+                return false;
+            }
+            if(pending.wait_for(std::chrono::milliseconds(0))!=std::future_status::ready)return false;
+            isolated_panel::Result latest;
+            try {latest=pending.get();}catch(...){}
+            if(latest.ok||working_action!="refresh"||!view.ok) {
+                if(view.timeline!=latest.timeline&&!latest.timeline.empty()) ui.timeline_changed=true;
+                view=std::move(latest);
+            }
+            next_refresh=now+std::chrono::milliseconds(latest.ok?view.refresh_ms:2000);
+            if(queued) {
+                auto [action,value]=std::move(*queued);
+                queued.reset();
+                request(std::move(action),std::move(value));
+            }
+            return true;
+        }
+    };
     struct Tab : CenterPlugins::Tile {
         std::string manifest,script;
         Json config;
-        Native* native=nullptr;
         std::string panel;
         int width=830,height=410;
         std::string group,group_title;
+        std::shared_ptr<Worker> worker;
+        bool blocked_legacy=false;
     };
-    // Keep a loaded instance alive for callbacks that still belong to an old scene.
-    // Turning it off hides the view and stops its polling, but never unloads code
-    // under an outstanding C++ callback.
-    std::map<Path,Native> modules;
-    Native* visible_module=nullptr;
-    std::string visible_panel;
-    Native* load_native(const Path& file) {
-        if (auto old=modules.find(file);old!=modules.end()) return &old->second;
-        if (modules.size()>=8 || !CenterPlugins::regular(file))
-            throw std::runtime_error("некорректный файл нативного модуля");
-        void* handle=::dlopen(file.c_str(),RTLD_NOW|RTLD_LOCAL|RTLD_NODELETE);
-        if (!handle) throw std::runtime_error(::dlerror());
-        const auto entry=reinterpret_cast<NativeAddonEntry>(::dlsym(handle,"jes_native_addon_v1"));
-        const auto* api=entry?entry():nullptr;
-        if (!api || api->abi!=native_addon_abi || !api->create || !api->draw || !api->tick || !api->visible) {
-            const std::string found=api?std::to_string(api->abi):"missing";
-            ::dlclose(handle);
-            throw std::runtime_error("Incompatible Jwindow native ABI (found "+found+
-                ", expected "+std::to_string(native_addon_abi)+"); rebuild the plugin for this JES build");
-        }
-        auto* state=api->create(file.parent_path().c_str());
-        if (!state) { ::dlclose(handle); throw std::runtime_error("не удалось открыть модуль Jwindow"); }
-        return &modules.emplace(file,Native{api,state}).first->second;
-    }
+    std::shared_ptr<Worker> visible_worker;
     void visible(int tab) {
         const auto* t=at(tab);
-        auto* native=t?t->native:nullptr;
-        auto panel=native?t->panel:std::string{};
-        if (native==visible_module && panel==visible_panel) return;
-        if (visible_module) visible_module->api->visible(visible_module->state,nullptr);
-        visible_module=native; visible_panel=std::move(panel);
-        if (native) native->api->visible(native->state,visible_panel.c_str());
+        auto worker=t?t->worker:nullptr;
+        if(worker==visible_worker)return;
+        visible_worker=worker;
+        if(visible_worker)visible_worker->request();
     }
     bool tick() {
-        return visible_module && visible_module->api->tick(visible_module->state);
+        return visible_worker && visible_worker->tick();
     }
     Path root;
     std::vector<int> pages{0,1};
@@ -183,15 +243,29 @@ struct JwindowAddons {
                 const auto* entry=plugin_config.authorized(m.name,m.json);
                 if (!entry) continue;
                 auto config=PluginConfig::settings(*entry,m.json);
-                if (const auto lib=v->find("native_library");lib!=v->end()) {
-                    // A manifest cannot grant itself access to native code.
-                    const auto name=CenterPlugins::string(*v,"native_library",80);
-                    if (!CenterPlugins::token(name) || !name.ends_with(".so")) continue;
-                    if (entry->values.value("native",Json{})!=Json(m.name+"/"+name)) continue;
+                if (v->contains("native_library")||v->contains("native_src")) {
+                    const bool source=v->contains("native_src");
+                    if(source && v->contains("native_library"))continue;
+                    if(source) {
+                        // Explicit opt-in is additionally tied to a folder. A human-facing
+                        // name can differ from its location; old configs used the folder name.
+                        const auto folder=entry->values.value("native_folder",std::string{});
+                        if(!folder.empty()) {
+                            if(!CenterPlugins::token(folder)||folder!=m.name)continue;
+                        } else {
+                            const auto* folder_consent=plugin_config.find_exact(m.name);
+                            if(!folder_consent||folder_consent->record_id!=entry->record_id)continue;
+                        }
+                        if(entry->values.value("allow_native",Json{})!=Json(true))continue;
+                    }
+                    const auto name=CenterPlugins::string(*v,source?"native_src":"native_library",80);
+                    if (!CenterPlugins::token(name))continue;
+                    if (source && !(name.ends_with(".c")||name.ends_with(".cc")||
+                                   name.ends_with(".cpp")||name.ends_with(".cxx")))continue;
+                    if(source && !CenterPlugins::regular(m.dir/name))continue;
                     const auto& declared=v->at("tabs");
                     if (!declared.is_array() || declared.empty() || declared.size()>4) continue;
                     const auto group=v->contains("group")?CenterPlugins::string(*v,"group",120):std::string{};
-                    auto* native=load_native(m.dir/name);
                     std::vector<Tab> incoming;
                     std::set<std::string> ids;
                     for (const auto& decl:declared) {
@@ -200,10 +274,23 @@ struct JwindowAddons {
                             throw std::runtime_error("некорректная нативная вкладка");
                         CenterPlugins::Tile tile{.key=m.name+"/"+panel,
                             .title=CenterPlugins::string(decl,"title",120)};
-                        incoming.push_back({std::move(tile),m.raw,{},config,native,std::move(panel),
+                        incoming.push_back({std::move(tile),m.raw,{},config,std::move(panel),
                             CenterPlugins::small_int(decl,"width",830,320,1600),
                             CenterPlugins::small_int(decl,"height",410,240,1200),
                             group.empty()?std::string{}:m.name,group});
+                        incoming.back().blocked_legacy=!source;
+                        if(source) {
+                            auto& tab=incoming.back();
+                            auto old=previous.find(tab.key);
+                            if(old!=previous.end()&&old->second.worker&&old->second.manifest==m.raw&&old->second.config==config)
+                                tab.worker=old->second.worker;
+                            else {
+                                tab.worker=std::make_shared<Worker>();
+                                tab.worker->panel=tab.panel;
+                                tab.worker->config=config;
+                                tab.worker->source_dir=m.dir;tab.worker->source=name;
+                            }
+                        }
                     }
                     for (auto& t:incoming) if (int(tabs.size())<limit) tabs.push_back(std::move(t));
                     continue;
@@ -215,7 +302,7 @@ struct JwindowAddons {
                     tabs.push_back(std::move(old->second)); continue;
                 }
                 auto plug=std::make_shared<facet::Plugin>(facet::Plugin::parse(script,(m.dir/source).string()));
-                RuntimeSpectralium::attach(*plug,"jwindow.addon."+m.name+".");
+                CenterPlugins::attach_ui(*plug,"jwindow.addon."+m.name+".");
                 plug->set("settings",RuntimeSpectralium::settings(config));
                 CenterPlugins::Tile tile{.key=m.name,.title=CenterPlugins::string(*v,"title",120),
                     .view=CenterPlugins::string(*v,"view",80),.plugin=std::move(plug)};
@@ -235,7 +322,7 @@ struct JwindowAddons {
     int find(std::string_view key) const {
         for (int i=0;i<int(tabs.size());++i) if (tabs[i].key==key) return 2+i;
         for (int i=0;i<int(tabs.size());++i)
-            if (tabs[i].native && tabs[i].key.starts_with(std::string(key)+"/")) return 2+i;
+            if ((tabs[i].worker||tabs[i].blocked_legacy) && tabs[i].key.starts_with(std::string(key)+"/")) return 2+i;
         return -1;
     }
     const Tab* at(int i) const {
@@ -245,8 +332,42 @@ struct JwindowAddons {
         if (const auto* t=at(tab)) try {
             vw::Scene s; s.width=std::max(1.f,width); s.height=std::max(1.f,height);
             vw::Ui plugin(s);
-            const auto result=t->native?t->native->api->draw(t->native->state,t->panel.c_str(),plugin,
-                width,height,pad,gap,font):CenterPlugins::build(*t,plugin,width,height,pad,gap,font);
+            vw::Widget result;
+            if(t->blocked_legacy) {
+                result=spectralium::Text(plugin,{.text="Legacy native ABI: migration required",
+                    .place={.x=pad,.y=pad},.size=font,.max_width=std::max(1.f,width-2.f*pad),.max_lines=1});
+            } else if(auto worker=t->worker) {
+                if(worker->view.rich) {
+                    result=isolated_panel::render(plugin,worker->view,worker->ui,
+                        "jwindow.isolated."+t->key,width,height,pad,gap,font,
+                        [worker](std::string action,std::string value){
+                            worker->request(std::move(action),std::move(value));
+                        });
+                } else {
+                const auto row_h=std::max(22.f,font+2.f*pad);
+                const auto available=std::max(1.f,width-2.f*pad);
+                const facet::Children body([&](vw::Ui& ui) {
+                    const facet::Children empty([](vw::Ui&){return std::vector<vw::Widget>{};},ui);
+                    std::vector<vw::Widget> items;
+                    float top=pad;
+                    if(!worker->view.ok || worker->view.rows.empty()) {
+                        const char* message=worker->pending.valid()?"Загрузка…":
+                            worker->view.ok?"Нет данных":"Нативная вкладка недоступна";
+                        items.push_back(spectralium::Text(ui,{.text=message,.place={.x=pad,.y=top},.size=font,.max_width=available,.max_lines=1}));
+                    }
+                    for(const auto& row:worker->view.rows) {
+                        if(top+row_h>height-pad)break;
+                        if(row.action.empty())items.push_back(spectralium::Text(ui,{.text=row.text,.place={.x=pad,.y=top},.size=font,.max_width=available,.max_lines=1}));
+                        else items.push_back(spectralium::Button(ui,{.id="jwindow.isolated."+t->key+"."+std::to_string(items.size()),
+                            .label=row.text,.place={.x=pad,.y=top},.width=available,.height=row_h,
+                            .on_click=[worker,action=row.action]{worker->request(action);}},empty));
+                        top+=row_h+gap;
+                    }
+                    return items;
+                },plugin);
+                result=spectralium::Rectangle(plugin,{.color="bg1",.width=width,.height=height},body);
+                }
+            } else result=CenterPlugins::build(*t,plugin,width,height,pad,gap,font);
             CenterPlugins::check(s,result);
             const auto first=ui.scene().rectangles.size();
             renderer.insert(ui,s,x,y,width,height);

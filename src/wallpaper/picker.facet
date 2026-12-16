@@ -56,7 +56,11 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
     }
     S.Rectangle(width: width, height: height, color: "bg1", opacity: 0.85, radius: shellRadius, depth: 0) {
         S.Rectangle(width: bodyWidth, height: headH, color: "bg2", opacity: 0.83, radius: frameRad, depth: 1, place: { x: pad, y: pad }) {
-            S.Text(text: lockBackground ? "Фон локскрина" : "󰸉  Wallpaper picker", max_width: titleW, max_lines: 1, place: { x: 8, y: 4 })
+            if !lockBackground && titleW > 28 {
+                S.DyconIcon(kind: 72, size: 16, color: "font", place: { x: 8, y: 7 })
+            }
+            let titleInset = !lockBackground && titleW > 28 ? 21 : 0
+            S.Text(text: lockBackground ? "Фон локскрина" : "Wallpaper picker", max_width: titleW - titleInset, max_lines: 1, place: { x: 8 + titleInset, y: 4 })
             if hueChoice && !compact && !sidebar {
                 S.Button(id: "wall.hue.wide", width: 124, height: 26, depth: 2, variant: "basic", color: state.parameter == "hue" ? "selection" : "bg1",
                     place: { x: hueX, y: 2 }, on_click: () => actions.wall_hue()) {
@@ -65,11 +69,11 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
             }
             if !lockBackground {
                 S.Button(id: "wall.cache", width: 30, height: 26, depth: 2, variant: "transparent", place: { x: cacheX, y: 2 }, on_click: () => actions.wall_cache()) {
-                    S.Text(text: "󰑓", role: "body")
+                    S.DyconIcon(kind: 71, size: 17, color: "font")
                 }
             }
             S.Button(id: "wall.close", width: 34, height: 26, depth: 2, variant: "transparent", place: { x: closeX, y: 2 }, on_click: () => actions.wall_close()) {
-                S.Text(text: "󰅗")
+                S.DyconIcon(kind: 70, size: 17, color: "font")
             }
         }
         if !lockBackground && !sidebar {
@@ -272,7 +276,8 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                                         S.Rectangle(width: tileWidth - 2 * innerPad, height: previewHeight, color: "backgroundAlt2",
                                             opacity: 0.45, depth: 2, place: { x: innerPad, y: innerPad }) {
                                             if item.kind == "video" && !preview.ready {
-                                                S.Text(text: "󰨜 VIDEO", color: "accent", place: { x: 9, y: 7 })
+                                                S.DyconIcon(kind: 73, size: 14, place: { x: 9, y: 9 })
+                                                S.Text(text: "VIDEO", color: "accent", place: { x: 27, y: 7 })
                                             }
                                         }
                                         if preview.ready {
@@ -285,7 +290,15 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                                             color: chosen ? "selectionInk" : "accent", role: "caption", max_width: tileWidth - 14, max_lines: 1,
                                             place: { x: 7, y: previewHeight + 24 })
                                     }
-                                    S.Text(text: (item.selected ? "●  " : shaderTab ? "󰔯  " : "󰋩  ") + item.name, color: chosen ? "selectionInk" : item.selected ? "accent" : "font", max_width: tileWidth - 14, max_lines: 1, role: "caption", place: { x: 7, y: shaderTab ? 8 : previewHeight + 7 })
+                                    let captionInk = chosen ? "selectionInk" : item.selected ? "accent" : "font"
+                                    let captionY = shaderTab ? 8 : previewHeight + 7
+                                    if tileWidth > 35 {
+                                        S.DyconIcon(kind: item.selected ? 75 : shaderTab ? 74 : item.kind == "video" ? 73 : 72,
+                                            size: 14, color: captionInk, place: { x: 7, y: captionY + 1 })
+                                    }
+                                    let captionX = tileWidth > 35 ? 24 : 7
+                                    S.Text(text: item.name, color: captionInk, max_width: tileWidth - captionX - 7,
+                                        max_lines: 1, role: "caption", place: { x: captionX, y: captionY })
                                     if chosen && tileWidth > 14 {
                                         S.Rectangle(width: tileWidth - 14, height: 2, color: "selectionInk",
                                             opacity: 1.0, radius: 1, place: { x: 7, y: rowHeight - 3 })

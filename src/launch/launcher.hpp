@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 #include "launch/clipboard_previews.hpp"
 #include "jes_lib/card_selection.hpp"
+#include "dycon/geometry.hpp"
 namespace JES {
 struct LauncherRow {
     std::string id, name, icon, color;
@@ -33,6 +34,9 @@ struct LauncherState {
     std::string icons_path;
     std::string themed_icon(std::string_view token) const;
     std::string search_symbolic() const;
+    int dycon_search_kind() const { return static_cast<int>(active == 1 ? dycon::Glyph::clipboard : dycon::Glyph::search); }
+    int dycon_app_fallback_kind() const { return static_cast<int>(dycon::Glyph::app_fallback); }
+    bool use_custom_search_icon() const { return active >= 2 && active < tabs.size() && !tabs[active].icon.empty(); }
     std::string query, error, shader_path;
     CardSelection selection;
     std::vector<LauncherRow> rows;

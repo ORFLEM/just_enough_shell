@@ -1,6 +1,6 @@
 #pragma once
 #include "jes_lib/plugin_api.hpp"
-#include "jes_lib/runtime_spectralium.hpp"
+#include "jes_lib/runtime_dycon.hpp"
 #include "jes_lib/plugin_config.hpp"
 #include <nlohmann/json.hpp>
 #include <cerrno>
@@ -102,6 +102,10 @@ struct CenterPlugins {
         if (scene.rectangles.size()>1024 || scene.interactions.size()>256)
             throw std::runtime_error("превышен лимит элементов плитки");
     }
+    static void attach_ui(facet::Plugin& p,const std::string& scope) {
+        RuntimeSpectralium::attach(p,scope);
+        plugin_dycon::Runtime::attach(p,scope);
+    }
     static void placeholder_data(facet::Plugin& p) {
         p.set("system",facet::Value::Object{{"cpu","—"},{"memory","—"},{"uptime","—"}})
          .set("palette",facet::Value::List{})
@@ -156,7 +160,7 @@ struct CenterPlugins {
                        .clipboard=permission(capabilities,"clipboard.palette"),
                        .jwindow=permission(capabilities,"jwindow.open"),
                        .plugin=std::move(plugin)};
-                    RuntimeSpectralium::attach(*tile.plugin,"center."+tile.key+".");
+                    attach_ui(*tile.plugin,"center."+tile.key+".");
                     placeholder_data(*tile.plugin);
                     tile.plugin->set("settings",RuntimeSpectralium::settings(f.config));
                     tile.plugin->on_error([this,key=tile.key](const std::exception& e){ report(key,e.what()); });

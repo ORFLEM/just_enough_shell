@@ -12,7 +12,7 @@ JES ist eine Wayland-Shell, kein Compositor. Der Compositor muss bereits laufen.
 | `driftwm` | `coordinates` | Kamera und Zoom, aktives Fenster, Tastaturbelegung, Fenster für die Minimap | Keine Aktion für nummerierte Workspaces |
 | `zwwm` | `workspaces` | Workspaces, aktives Fenster, Tastaturbelegung, Kamera und Zoom, Fenster für die Minimap | `zwwmctl dispatch tag N` |
 
-Auswahl und Aktionen implementiert die [Bar-Laufzeit](../src/bar/bar.cpp). Die Standardprofile nutzen mitgelieferte [Skripte](../src/scripts), installiert unter `share/my-widget/scripts`. DriftWM hat einen nativen Leser für `driftwm msg subscribe --json` statt der früheren Einzelskripte. Das IPC muss in der laufenden Sitzung erreichbar sein und das jeweilige Client-Programm im `PATH` liegen. Für SwayFX gibt es weder ein eigenes Profil noch einen Alias. Bei Sway-kompatiblem IPC wähle `sway` ausdrücklich, falls die automatische Auswahl es nicht als Sway erkennt.
+Jedes eingebaute Profil nutzt ein ereignisgesteuertes [wm-connect-*.sh](../src/scripts) und dasselbe JSON-Protokoll wie externe Adapter. Aktionen werden separat als argv aufgerufen. Benötigt werden Compositor-IPC, Client, Bash und jq; bei Hyprland auch Python 3. Für kompatibles SwayFX ggf. sway manuell auswählen. [Adaptervorlage](../wm-connect-base/).
 
 ## Profil auswählen
 
@@ -90,5 +90,6 @@ active = true
 - `type` ist `workspaces` oder `coordinates`. Bei `wm_type = "auto"` gilt der Profiltyp.
 - `stream` ist ein nicht leeres Array aus Argumentzeichenketten. Gib pro Zeile ein kompaktes JSON-Objekt aus und nach einem relevanten Compositor-Ereignis einen neuen Zustand.
 - Felder: `active_window` (App-ID als Zeichenkette), `keyboard_layout` (Zeichenkette), `workspaces` (Objekt mit `ws1`, `ws2`, …), `camera` (Zahlen oder Zeichenketten für `x`, `y`, `zoom`), `windows` (Array für die Karte). Workspaces nutzen `icon` und `class` als Zeichenketten (`active`, `urgent`, `occupied`, `empty`).
-- `windows` verwendet Zahlenpaare `position: [x,y]` (Fenstermitte), `size: [w,h]`, eine nicht negative ganzzahlige `id` sowie optional `app_id` und `is_focused`. Siehe den [ZWWM-Minimap-Strom](../src/scripts/minimap-zwwm.sh). Der Workspace-Zustand `invisible` blendet die Schaltfläche aus.
+- `windows` verwendet Zahlenpaare `position: [x,y]` (Fenstermitte), `size: [w,h]`, eine nicht negative ganzzahlige `id` sowie optional `app_id` und `is_focused`. Siehe den [ZWWM-Minimap-Strom](../src/scripts/wm-connect-zwwm.sh). Der Workspace-Zustand `invisible` blendet die Schaltfläche aus.
 - Das optionale Argument-Array `actions.change_workspace` ersetzt `{workspace}` durch die angeklickte Workspace-Nummer. Beginnt das Programm mit `./`, ist der Pfad relativ zum Adapterordner; das gilt auch für das Stream-Programm. Ein echter Adapter abonniert das Compositor-IPC statt einer festen Ausgabe.
+- Optional minimap actions: `actions.focus_window` substitutes `{window}`; `actions.move_camera` substitutes `{x}` and `{y}`. These are argv arrays like the workspace action.

@@ -1,4 +1,5 @@
 #include "notifications/cards.hpp"
+#include "jes_lib/rounded_geometry.hpp"
 #include "notifications/card.facet.hpp"
 
 #include "jes_components.hpp"
@@ -121,7 +122,8 @@ struct ActionButton {
 };
 
 struct Layout {
-    float edge, small, header, capsule, time_y, close_size, text_x, summary_y, body_y, height;
+    float edge, header_edge, small, header, capsule, time_y, close_size, close_width, capsule_radius;
+    float text_x, summary_y, body_y, height;
     std::vector<ActionButton> buttons;
 };
 
@@ -134,8 +136,9 @@ Layout measure(const Card& card, float width, bool has_image) {
     vw::Scene scratch;
     const auto [time_width, time_height] = vw::add_text(scratch, card.time, theme.fontFamily,
         theme.fs("caption"), vw::weight::regular, {});
-    const float header = std::max(14.f, std::ceil(time_height + 2));
-    const float capsule = std::ceil(time_width) + 22;
+    const float header = std::max(24.f, std::ceil(time_height + 4));
+    const float close_width = header;
+    const float capsule = std::ceil(time_width) + close_width + 10.f;
     const auto text_height = [&](const std::string& value, float font, int lines) {
         return value.empty() ? 0.f : vw::add_text(scratch, value, theme.fontFamily, font,
             vw::weight::regular, {}, {.max_width = text_width, .max_lines = lines}).second + gap;
@@ -153,8 +156,13 @@ Layout measure(const Card& card, float width, bool has_image) {
             text_x + (index % columns) * (button_width + gap), y + (index / columns) * (28 + gap), button_width});
     }
     if (!buttons.empty()) y = buttons.back().y + 28;
-    return {edge, small, header, capsule, (header - time_height) / 2, std::max(9.f, theme.fs("caption")),
-            text_x, summary_y, body_y, std::max(y, edge + (has_image ? 40 : 0)) + edge,
+    const float height=std::max(y,edge+(has_image?40.f:0.f))+edge;
+    const float outer=rounded_geometry::fit_radius(theme.mainRad,width,height);
+    const float header_edge=rounded_geometry::end_inset(outer,edge)+.5f;
+    const float capsule_radius=rounded_geometry::inner_radius(outer,edge,capsule,header);
+    return {edge, header_edge, small, header, capsule, (header - time_height) / 2,
+            std::clamp(header-8.f,14.f,20.f), close_width, capsule_radius,
+            text_x, summary_y, body_y, height,
             std::move(buttons)};
 }
 

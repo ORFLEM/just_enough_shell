@@ -56,7 +56,7 @@ struct BarData {
 
 struct WmProfile {
     std::string name, wm_type;
-    std::string workspaces_cmd, camera_cmd, active_window_cmd, kb_layout_cmd;
+    std::string adapter;
 };
 
 struct BarRuntime {
@@ -65,8 +65,7 @@ struct BarRuntime {
     std::mutex mtx;
     std::vector<std::jthread> threads;
     std::string scripts_path, wm, wm_type = "auto";
-    std::vector<std::string> workspace_action;
-    bool external_profile = false;
+    std::vector<std::string> workspace_action, focus_action, camera_action;
     void change_workspace(int id);
 
     std::atomic_bool map_visible{false};
@@ -76,7 +75,7 @@ struct BarRuntime {
     std::atomic<std::shared_ptr<const std::string>>    rt_cameraStr{nullptr};
 
     void start(BarData& data);
-    void start_driftwm(BarData& data);
+    void launch_wm_stream(const std::vector<std::string>& stream, BarData& data);
     void stop();                     // <— добавлено
     ~BarRuntime() { stop(); }
 
@@ -84,6 +83,5 @@ struct BarRuntime {
 
 const WmProfile* find_wm_profile(std::string name);
 std::string detect_wm();
-void change_workspace(const std::string& wm, int id);
 
 } // namespace JES

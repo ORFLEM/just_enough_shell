@@ -1,0 +1,9 @@
+{
+  "api":1, "api_version":"1.2.0", "enabled":true,
+  "uuid":"00d687cb-39d2-479a-8f77-c7c865516573", "name":"Popup Items Demo",
+  "bar":{"widgets":[{
+    "id":"items", "text":"Items", "live":true,
+    "on_click":{"action":"toggle_popup"},
+    "popup":{"title":"Popup Items Demo","lines":["Waiting for the local demo"]}
+  }]}
+}

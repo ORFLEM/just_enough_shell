@@ -32,6 +32,7 @@ struct MiniMap {
     Point center{}, origin{}, camera{};
     double camera_zoom=1, scale=1;
     std::string wm, error, input_x, input_y, input_label;
+    std::vector<std::string> focus_action, camera_action;
     unsigned form_epoch=0;
     float list_offset=0;
     std::vector<Window> windows;
@@ -117,8 +118,12 @@ struct MiniMap {
     void expand() {
         full=!full; follow=true; center=camera; scale=1; editing=deleting=false; pending_delete.reset();
     }
-    void ingest(std::shared_ptr<const Json> w,std::shared_ptr<const Json> c,std::string_view compositor) {
+    void ingest(std::shared_ptr<const Json> w, std::shared_ptr<const Json> c,
+                std::string_view compositor, const std::vector<std::string>& focus,
+                const std::vector<std::string>& move) {
         wm=compositor;
+        if (focus_action != focus) focus_action = focus;
+        if (camera_action != move) camera_action = move;
         if (seen_windows!=w) {
             seen_windows=std::move(w);
             windows.clear();
@@ -155,15 +160,27 @@ struct MiniMap {
         dragging=false;
     }
     void re_center() { follow=true; center=camera; scale=1; }
+    static void substitute(std::vector<std::string>& args, std::string_view key,
+                           const std::string& value) {
+        for (auto& arg : args) {
+            for (std::size_t pos = 0; (pos = arg.find(key, pos)) != std::string::npos;
+                 pos += value.size())
+                arg.replace(pos, key.size(), value);
+        }
+    }
     void focus(std::string id) {
-        if (wm=="driftwm") command({"driftwm","msg","focus","--id",std::move(id)});
-        else error="Фокус с карты поддерживается в DriftWM.";
+        if (focus_action.empty()) { error="Фокус с карты не поддерживается."; return; }
+        auto args = focus_action;
+        substitute(args, "{window}", id);
+        command(std::move(args));
     }
     void jump(Point p) {
-        if (wm=="driftwm") {
-            command({"driftwm","msg","camera",std::to_string(p.x),std::to_string(p.y)});
-            follow=true;
-        } else error="Перемещение камеры с карты поддерживается в DriftWM.";
+        if (camera_action.empty()) { error="Перемещение камеры с карты не поддерживается."; return; }
+        auto args = camera_action;
+        substitute(args, "{x}", std::to_string(p.x));
+        substitute(args, "{y}", std::to_string(p.y));
+        command(std::move(args));
+        follow=true;
     }
     bool poll() {
         bool changed=false;

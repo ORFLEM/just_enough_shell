@@ -1,0 +1,6 @@
+#compdef jes-cli
+# Use the same context and candidate source as the Bash completion.
+local -a prior matches
+(( CURRENT > 2 )) && prior=( "${(@)words[2,CURRENT-1]}" )
+matches=( "${(@f)$(command "${words[1]}" __complete "${prior[@]}" "$PREFIX" 2>/dev/null)}" )
+(( ${#matches} )) && compadd -a matches

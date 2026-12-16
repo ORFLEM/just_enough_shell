@@ -1,4 +1,5 @@
 #include "jes_clip.hpp"
+#include "rounded_geometry.hpp"
 #include "jes_components.hpp"
 #include "jes_theme.hpp"
 #include <vector>
@@ -12,7 +13,8 @@ float slideRadius(float radius, float clearance, float gap) {
 }
 
 vw::Widget Clip(vw::Ui& ui, const ClipProps& props, const facet::Children& children) {
-    const float radius = resolve_radius(props.radius, props.depth, 1);
+    const float radius = rounded_geometry::fit_radius(resolve_radius(props.radius, props.depth, 1),
+        props.width, props.height);
     const vw::Placement final_place = resolve_place(props.place, props.depth, true);
 
     auto frame = ui.rectangle({

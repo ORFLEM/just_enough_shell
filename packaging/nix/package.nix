@@ -4,7 +4,6 @@
   cmake,
   ninja,
   pkg-config,
-  go,
   makeWrapper,
   fontconfig,
   mesa,
@@ -26,9 +25,11 @@
   ffmpeg,
   pamixer,
   pulseaudio,
+  libpulseaudio,
+  networkmanager,
+  glib,
   dbus,
   python3,
-  glib,
   grim,
   wl-clipboard,
   pipewire,
@@ -46,7 +47,6 @@ clangStdenv.mkDerivation {
     cmake
     ninja
     pkg-config
-    go
     makeWrapper
     shaderc
   ];
@@ -58,6 +58,10 @@ clangStdenv.mkDerivation {
     tomlplusplus
     cava
     sdbus-cpp
+    libpulseaudio
+    glib
+    (lib.getDev networkmanager)
+    (lib.getLib networkmanager)
   ];
 
   cmakeFlags = [ "-DJES_BUILD_LOCKSCREEN=ON" "-DJES_SYSTEMD_LIBRARY=${lib.getLib systemd}/lib/libsystemd.so.0" ];
@@ -73,7 +77,7 @@ clangStdenv.mkDerivation {
       --set VW_GLSLC "${lib.getBin shaderc}/bin/glslc" \
       --prefix PATH : ${
         lib.makeBinPath [
-          cava shaderc pamixer pulseaudio dbus ffmpeg python3 glib grim
+          coreutils jq cava shaderc pamixer pulseaudio dbus ffmpeg python3 grim
           wl-clipboard pipewire brightnessctl ddcutil
         ]
       }
@@ -82,7 +86,7 @@ clangStdenv.mkDerivation {
   meta = {
     description = "Desktop shell for Wayland compositors";
     homepage = "https://github.com/ORFLEM/just_enough_shell";
-    license = with lib.licenses; [ bsd3 ofl ];
+    license = with lib.licenses; [ bsd3 ofl isc ];
     mainProgram = "jes-cli";
     platforms = [ "x86_64-linux" ];
   };

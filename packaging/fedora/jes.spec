@@ -9,7 +9,9 @@ ExclusiveArch:  x86_64
 
 BuildRequires:  cmake
 BuildRequires:  gcc-c++
-BuildRequires:  golang >= 1.25.2
+BuildRequires:  pkgconfig(libpulse)
+BuildRequires:  pkgconfig(libnm)
+BuildRequires:  pkgconfig(sdbus-c++)
 BuildRequires:  ninja-build
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  glslc

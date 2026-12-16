@@ -51,15 +51,16 @@ view LockPreview(model, actions, width, height, flash, failure, embedded) {
                     if item != 0 {
                         S.Button(id: "lock.visible." + item, width: 31, height: 29, depth: 1,
                             place: { x: 155, y: 70 + item * 33 }, on_click: () => model.toggle_module(item)) {
-                            S.Text(text: model.enabled(item) ? "✓" : "+", role: "caption")
+                            let pose = S.animate("lock.visible.icon." + item, model.enabled(item) ? 1.0 : 0.0, 0.16 * S.animations())
+                            S.DyconIcon(previous: 76, kind: 78, progress: pose, size: 15, color: "font")
                         }
                     }
                 }
                 S.Text(text: "МАСШТАБ · " + model.scale_label(), role: "caption", place: { x: 10, y: 206 })
                 S.Button(id: "lock.scale.down", width: 86, height: 29, place: { x: 6, y: 228 },
-                    on_click: () => model.resize(-0.1)) { S.Text(text: "−", role: "body") }
+                    on_click: () => model.resize(-0.1)) { S.DyconIcon(kind: 77, size: 16, color: "font") }
                 S.Button(id: "lock.scale.up", width: 86, height: 29, place: { x: 100, y: 228 },
-                    on_click: () => model.resize(0.1)) { S.Text(text: "+", role: "body") }
+                    on_click: () => model.resize(0.1)) { S.DyconIcon(kind: 76, size: 16, color: "font") }
                 S.Button(id: "lock.grid", width: 66, height: 28, place: { x: 6, y: 264 },
                     on_click: () => model.toggle_grid()) { S.Text(text: model.grid ? "Сетка ✓" : "Сетка", role: "caption") }
                 S.Button(id: "lock.snap", width: 110, height: 28, place: { x: 76, y: 264 },

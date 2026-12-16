@@ -57,7 +57,7 @@ while IFS= read -r plugin; do
         '{source: $source, info: $info, plugin_config: $plugin_config}')
 
     result=$(echo "$result" | jq --argjson tab "$tab" '. + [$tab]')
-done < <(jq -c --arg api "$JES_PLUGIN_API_VERSION" '.[] | select(.api_version == $api)' "$PLUGIN_LIST")
+done < <(jes_plugin_api_filter "$PLUGIN_LIST")
 
 echo "$result" > "$OUTPUT_FILE"
 echo "Готово! Список вкладок плагинов записан в $OUTPUT_FILE"

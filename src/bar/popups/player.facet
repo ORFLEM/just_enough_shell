@@ -2,15 +2,17 @@ let [ vw.ui as ui, JES.spectralium as S ] in
 
 let compact_h = 218
 let expanded_h = 518
-view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_attach, right_attach, side_attach, reveal) {
+view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_attach, right_attach, side_attach, reveal, art) {
     let gap = S.wtw()
-    let art = state.vars.get_plr_art()
     let has_art = art != ""
 
     let animated_art_w = S.animate("player.popup.art_width", target_art_w, 0.25 * S.animations())
     let art_w = animated_art_w < art_limit ? animated_art_w : art_limit
-    let controls_x = S.mar(1.0) + art_w + S.spacing()
-    let player_w = controls_x + 172 + S.mar(1.0)
+    let margin = S.mar(1.0)
+    let block_gap = S.spacing()
+    let controls_w = 172
+    let controls_x = margin + art_w + block_gap
+    let player_w = controls_x + controls_w + margin
 
     let preferred_h = state.player.show_image ? expanded_h : compact_h
     let height_limit = popup_h - gap
@@ -18,7 +20,24 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
     let animated_h = S.animate("player.popup.height", target_h, 0.25 * S.animations())
     let body_h = animated_h < height_limit ? animated_h : height_limit
 
-    let cover_h = body_h - S.mar(2.0)
+    let cover_h = body_h - 2 * margin
+    let transport_h = 40
+    let transport_y = body_h - margin - transport_h
+    let info_h = cover_h - transport_h - block_gap
+    let source_size = 24
+    let source_inset = block_gap < 8 ? block_gap : 8
+    let source_y = info_h - source_size - source_inset
+    let source_x = source_size + source_inset
+    let side_arrow_x = controls_w - source_size
+    let source_w = controls_w - 2 * source_x
+    let safely_fits_source = source_y >= 0
+    let meta_h = safely_fits_source ? source_y : info_h
+    let label_h = S.fontSize() + 4
+    let metadata_inset = margin + block_gap
+    let label_w = controls_w - 2 * metadata_inset
+    let title_y = meta_h * 0.24
+    let artist_y = meta_h * 0.60
+    let key_w = controls_w / 3.0
 
     // Only the reveal fraction is animated. An animated width/height must
     // never become the moving target of a second position animation.
@@ -37,7 +56,7 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
         S.Clip(width: player_w, height: body_h, radius: shellRadius, depth: 0) {
             S.Rectangle(color: "bg1", type: 1, width: player_w, height: body_h, radius: 0, depth: 0)
             if has_art {
-                S.Image(path: art, width: player_w, height: body_h, fit: "cover", radius: 0, depth: 0)
+                S.Image(path: art, width: player_w, height: body_h, fit: "cover", radius: 0, depth: 0, resize_animated: true)
                 S.Rectangle(color: "bg1", opacity: 0.75, width: player_w, height: body_h, radius: 0, depth: 0)
             }
         }
@@ -54,7 +73,7 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
             }
         ) {
             S.Image(path: art, width: art_w, height: cover_h, fit: "cover",
-                radius: 0, depth: 1, media_fallback: true)
+                radius: 0, depth: 1, media_fallback: true, resize_animated: true)
             S.Button(
                 id: "player.cover.toggle",
                 radius: coverRadius,
@@ -68,64 +87,49 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
             }
         }
 
-        // Правая информационная колонка.
-        S.Rectangle(
-            color: "bg2",
-            type: 1,
-            width: 172,
-            radius: coverRadius,
-            height: body_h - 40 - S.mar(3.0),
-            depth: 1,
-            place: {
-                x: controls_x,
-                y: S.mar(1.0)
-            }
-        ) {
-            S.MarqueeText(
-                mid: "popupMarquee",
-                text: state.vars.get_plr_title(),
-                width: 172 - S.mar(2.0),
-                height: S.fontSize() + 4,
-                role: "body",
-                color: "font",
-                place: { x: S.mar(1.0), y: 36 }
-            )
-            S.Text(
-                id: artistText,
-                text: state.vars.get_plr_artist_short(),
-                role: "body",
-                color: "font",
-                place: { x: (172 - artistText.width) / 2 , y: 66 + S.fontSize() }
-            )
-            S.Row(place: { x: 0, y: body_h - 74 }) {
-                S.Button(
-                    id: "player.previous-player",
-                    width: 24,
-                    height: 24,
-                    variant: "transparent",
-                    depth: 1,
-                    on_click: () => actions.run_script("music prev-player")
-                ) {
-                    S.Text(text: "<", role: "body", color: "font")
+        // Insets belong inside each block; the two blocks are separated by spacing.
+        if info_h > 1 {
+            S.Rectangle(
+                color: "bg2", type: 1, width: controls_w, radius: coverRadius,
+                height: info_h, depth: 1,
+                place: { x: controls_x, y: margin }
+            ) {
+                if title_y + label_h <= meta_h {
+                    S.MarqueeText(
+                        mid: "popupMarquee", text: state.vars.get_plr_title(),
+                        width: label_w, height: label_h, role: "body", color: "font",
+                        place: { x: metadata_inset, y: title_y }
+                    )
                 }
-
-                S.MarqueeText(
-                    text: state.vars.safe_str(state.vars.plr, "player", "No Player"),
-                    role: "caption",
-                    height: S.fontSize() + 4,
-                    color: "font",
-                    width: 172 - 24 * 2 - S.spacing() * 2
-                )
-
-                S.Button(
-                    id: "player.next-player",
-                    width: 24,
-                    height: 24,
-                    variant: "transparent",
-                    depth: 1,
-                    on_click: () => actions.run_script("music next-player")
-                ) {
-                    S.Text(text: ">", role: "body", color: "font")
+                if artist_y + label_h <= meta_h && artist_y >= title_y + label_h {
+                    S.MarqueeText(
+                        mid: "popupArtist", text: state.vars.get_plr_artist_short(),
+                        width: label_w, height: label_h, role: "body", color: "font",
+                        place: { x: metadata_inset, y: artist_y }
+                    )
+                }
+                if safely_fits_source {
+                    S.Button(
+                        id: "player.previous-player", width: source_size, height: source_size,
+                        variant: "transparent", depth: 1,
+                        place: { x: 0, y: source_y },
+                        on_click: () => actions.run_script("music prev-player")
+                    ) {
+                        S.DyconIcon(kind: 52, size: 15, color: "font")
+                    }
+                    S.MarqueeText(
+                        mid: "popupSource", text: state.vars.safe_str(state.vars.plr, "player", "No Player"),
+                        role: "caption", height: source_size, color: "font", width: source_w,
+                        place: { x: source_x, y: source_y }
+                    )
+                    S.Button(
+                        id: "player.next-player", width: source_size, height: source_size,
+                        variant: "transparent", depth: 1,
+                        place: { x: side_arrow_x, y: source_y },
+                        on_click: () => actions.run_script("music next-player")
+                    ) {
+                        S.DyconIcon(kind: 53, size: 15, color: "font")
+                    }
                 }
             }
         }
@@ -135,46 +139,48 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
             color: "selection",
             opacity: S.lightMode() ? 0.94 : -1.0,
             type: 1,
-            width: 172,
+            width: controls_w,
             radius: coverRadius,
-            height: 40,
+            height: transport_h,
             depth: 1,
             place: {
                 x: controls_x,
-                y: body_h - 40 - S.mar(1.0)
+                y: transport_y
             }
         ) {
             S.Button(
                 id: "player.previous",
-                width: (172 + 4) / 3,
-                height: 40,
+                width: key_w,
+                height: transport_h,
                 variant: S.lightMode() ? "selection-accent-hover" : "itransparent",
                 depth: 1,
                 on_click: () => actions.run_script("music previous")
             ) {
-                S.Text(text: "󰒮", role: "body", color: "selectionInk")
+                S.DyconIcon(kind: 50, size: 20, color: "selectionInk")
             }
             S.Button(
                 id: "player.play-pause",
-                width: (172 + 4) / 3 + 2,
-                height: 40,
+                width: key_w,
+                height: transport_h,
                 variant: S.lightMode() ? "selection-accent-hover" : "itransparent",
                 depth: 1,
-                place: { x: (172) / 3 - 1, y: 0 },
+                place: { x: key_w, y: 0 },
                 on_click: () => actions.run_script("music play-pause")
             ) {
-                S.Text(text: state.vars.get_plr_status(), role: "body", color: "selectionInk")
+                S.DyconIcon(previous: S.barTransportIconKind(false), kind: S.barTransportIconKind(true),
+                    progress: S.barTransportProgress("player.popup.transport", state.vars.is_plr_playing()),
+                    size: 20, color: "selectionInk")
             }
             S.Button(
                 id: "player.next",
-                width: (172 + 4) / 3,
-                height: 40,
+                width: key_w,
+                height: transport_h,
                 variant: S.lightMode() ? "selection-accent-hover" : "itransparent",
                 depth: 1,
-                place: { x: (172) * 2 / 3, y: 0 },
+                place: { x: 2 * key_w, y: 0 },
                 on_click: () => actions.run_script("music next")
             ) {
-                S.Text(text: "󰒭", role: "body", color: "selectionInk")
+                S.DyconIcon(kind: 51, size: 20, color: "selectionInk")
             }
         }
     }

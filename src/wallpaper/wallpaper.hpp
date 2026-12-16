@@ -3,7 +3,7 @@
 
 #include <vw/vw.hpp>
 #include "CoreAura/edge_appearance.hpp"
-#include "jes_lib/spectralium_v09_candidate.hpp"
+#include "jes_lib/spectralium_tengine.hpp"
 #include "wallpaper/wall_catalog.hpp"
 #include <atomic>
 #include <chrono>
@@ -50,17 +50,16 @@ struct WallAppearance {
     float lightness = -1.f;
     std::optional<::spectralium::Seed> native_seed;
     bool native_vibrant = false;
-    ::spectralium::v07::Pair native_pair;
-    ::spectralium::v07::DarkField native_dark_field;
-    std::optional<::spectralium::candidate::Fit> native_duo_fit;
+    ::spectralium::tones::Pair native_pair;
+    ::spectralium::tones::DarkField native_dark_field;
+    std::optional<::spectralium::dual::Fit> native_duo_fit;
     ::spectralium::Seed native_second;
     std::string native_source;
     bool native_video=false;
-    std::string template_source, template_image;
-    // Auto RC2 palettes in Dark/Light order; selecting a manual variant keeps the RC1 route.
-    std::optional<std::array<::spectralium::Roles,2>> rc2_auto;
-    std::string rc2_flag;
-    std::string rc2_vote;
+    // Spatial palettes in Dark/Light order; a manual selection bypasses spatial voting.
+    std::optional<std::array<::spectralium::Roles,2>> spatial_auto;
+    std::string scene_class;
+    std::string zone_vote;
     std::optional<vw::Color> bright, dim, primary, primary_container;
     std::optional<vw::Color> on_surface, on_surface_variant, on_primary, on_primary_container, secondary;
 };
@@ -80,9 +79,9 @@ struct Wallpaper {
     std::string theme_preference() const;
     std::string theme_label() const;
     bool effective_light() const;
+    std::optional<bool> startup_auto_light;
     bool cycle_theme(int direction=1);
     void refresh_appearance();
-    std::string template_wallpaper() const;
     std::vector<std::vector<WallEntry>> rows;
 
     void toggle();
@@ -141,11 +140,10 @@ struct Wallpaper {
     void refresh();
     bool poll();
     void stop();
-    void set_shader_path(std::filesystem::path path);
     void draw(vw::Ui& ui, const vw::Output& output);
 
 private:
-    std::filesystem::path settings_, cache_, previews_, shader_dir_, bundled_;
+    std::filesystem::path settings_, cache_, previews_, shader_dir_;
     std::filesystem::file_time_type config_time_{};
     int accent_choice_ = 0;
     std::string accent_choice_wall_;
@@ -245,7 +243,7 @@ private:
     std::shared_ptr<const vw::Bitmap> video_frame();
     std::atomic<bool> previews_updated_{false};
     std::chrono::steady_clock::time_point next_poll_{};
-    SpatialWallpaperLayout rc2_layout_{};
+    SpatialWallpaperLayout palette_layout_{};
     void load();
     void list();
     void save();

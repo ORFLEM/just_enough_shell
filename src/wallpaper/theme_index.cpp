@@ -1,4 +1,4 @@
-#include "jes_lib/spectralium_rc2.hpp"
+#include "jes_lib/spectralium_tengine.hpp"
 #include "wallpaper/media_roots.hpp"
 #include "wallpaper/wall_catalog.hpp"
 #include "wallpaper/video_theme.hpp"
@@ -128,11 +128,11 @@ bool read_pixels(const fs::path& path, int side, std::span<uint8_t> rgb,
 std::string_view classify(const fs::path& path, const std::string& crop) {
     // Mirrors wallpaper.cpp::analyze_native: the full image's sparse accent can
     // override crop classification, and a 384x384 pass rescues fine details.
-    std::array<uint8_t, sp::rc2::sample_bytes> rgb{}, visible{};
-    std::array<uint8_t, 2 * sp::rc2::sample_bytes> pair{};
+    std::array<uint8_t, sp::tengine::sample_bytes> rgb{}, visible{};
+    std::array<uint8_t, 2 * sp::tengine::sample_bytes> pair{};
     if (read_pixels(path, 96, pair, crop, true)) {
-        constexpr std::size_t row = sp::rc2::sample_width * 3;
-        for (std::size_t y = 0; y < sp::rc2::sample_width; ++y) {
+        constexpr std::size_t row = sp::tengine::sample_width * 3;
+        for (std::size_t y = 0; y < sp::tengine::sample_width; ++y) {
             std::copy_n(pair.data() + 2 * y * row, row, rgb.data() + y * row);
             std::copy_n(pair.data() + (2 * y + 1) * row, row, visible.data() + y * row);
         }
@@ -153,7 +153,7 @@ std::string_view classify(const fs::path& path, const std::string& crop) {
         fine.resize(384 * 384 * 3);
         if (!read_pixels(path, 384, fine, crop)) fine.clear();
     }
-    return sp::rc2::flag(sp::rc2::inspect(visible, fine).kind);
+    return sp::tengine::flag(sp::tengine::inspect(visible, fine).kind);
 }
 
 void save(const fs::path& catalog, const struct stat* before, const std::string& content) {
@@ -253,7 +253,7 @@ std::string_view classify_video(const fs::path& path, const fs::path& jpeg, cons
         usleep(1000);
     }
     if (!WIFEXITED(status) || WEXITSTATUS(status)) return {};
-    std::array<uint8_t, sp::rc2::sample_bytes> rgb{};
+    std::array<uint8_t, sp::tengine::sample_bytes> rgb{};
     if (!read_pixels(jpeg, 96, rgb)) return {};
     return JES::video_theme::inspect(rgb,aspect,[&](std::span<uint8_t> bytes,int side,const std::string& crop) {
         return read_pixels(jpeg,side,bytes,crop);

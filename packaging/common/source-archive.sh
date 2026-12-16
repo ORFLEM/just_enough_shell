@@ -16,6 +16,6 @@ trap 'rm -f -- "$tmp"' EXIT
 cd -- "$root"
 # Explicit source roots, never personal configuration or local executables.
 tar -cJf "$tmp" --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
-    --exclude=src/scripts/txt --transform="s|^|jes-shell-$version/|" \
-    CMakeLists.txt LICENSE README.md flake.lock flake.nix documentation packaging src
+    --transform="s|^|jes-shell-$version/|" \
+    CMakeLists.txt LICENSE README.md flake.lock flake.nix documentation packaging src examples wm-connect-base
 cp -- "$tmp" "$out"

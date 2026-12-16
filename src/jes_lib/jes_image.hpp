@@ -16,6 +16,7 @@ struct ImageProps {
     std::string fit = "cover";
     std::string tint_role;     // Empty preserves original image colors.
     bool media_fallback = false; // Use the media artwork geometry with a themed fallback.
+    bool resize_animated = false; // Reuse cached VW mips instead of refitting every draw size.
     vw::Placement place{};
 };
 
