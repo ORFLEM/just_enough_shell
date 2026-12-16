@@ -11,6 +11,7 @@ struct ForecastDay {
     std::string day;
     int kind = 0;
     std::string temperatures;
+    float drift=0.f, rainPhase=0.f, rainStrength=0.f, snowPhase=-1.f;
 };
 
 struct WeatherHeadlineFit {

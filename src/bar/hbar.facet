@@ -24,10 +24,13 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
         let full_lane = (bar.width - weather_width - full_clock_width - weather_gap) / 2
         let launch_width = S.barExtent("hbar.launch", avatar_size + S.textWidth(state.bar.username, false) + gap + S.mar(2.0))
         let wall_width = S.barExtent("hbar.wallpaper", icon_size + S.mar(2.0) + 6)
-        let ws_x = endPad + launch_width + wall_width + 2 * gap
+        let wall_end = endPad + launch_width + gap + (state.wallpaper_button ? wall_width + gap : 0.0)
         let ws_size = if (inner_h > 4) then inner_h - 4 else 1
-        let full_left_need = ws_x + gap + (state.bar.wm_type == "coordinates" ? 64 :
-                             state.preferred_workspace_extent(ws_size) + 4)
+        let nav_width = state.bar.wm_type == "coordinates" ? 64 : state.preferred_workspace_extent(ws_size) + 4
+        let max_left_lane = state.show_date ? full_lane : full_lane + (time_width - S.textWidth(state.short_clock(), false)) / 2
+        let show_jwindow = state.jwindow_button && wall_end + wall_width + 2 * gap + nav_width <= max_left_lane
+        let ws_x = wall_end + (show_jwindow ? wall_width + gap : 0.0)
+        let full_left_need = ws_x + gap + nav_width
         let volume_text = state.vars.get_vol_str()
         let volume_inset = S.mar(1.0) + 3
         let volume_width = S.barExtent("hbar.volume", icon_size +
@@ -79,9 +82,18 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
                     S.Text(text: state.bar.username, role: "body", color: "accent",)
                 }
             }
-            S.Button(id: btn_wall, width: wall_width, height: inner_h, depth: 1, on_click: () => actions.wall_toggle()) {
-                S.Row(height: inner_h, place: { x: S.mar(1.0) + 3, y: 0 }) {
-                    S.DyconIcon(kind: S.barWallpaperIconKind(), size: icon_size, color: "font")
+            if state.wallpaper_button {
+                S.Button(id: btn_wall, width: wall_width, height: inner_h, depth: 1, on_click: () => actions.wall_toggle()) {
+                    S.Row(height: inner_h, place: { x: S.mar(1.0) + 3, y: 0 }) {
+                        S.DyconIcon(kind: S.barWallpaperIconKind(), size: icon_size, color: "font")
+                    }
+                }
+            }
+            if show_jwindow {
+                S.Button(id: btn_jwindow, width: wall_width, height: inner_h, depth: 1, on_click: () => actions.toggle_jwindow("")) {
+                    S.Row(height: inner_h, place: { x: S.mar(1.0) + 3, y: 0 }) {
+                        S.DyconIcon(kind: S.barJwindowIconKind(), size: icon_size, color: "font")
+                    }
                 }
             }
             if (state.bar.wm_type == "coordinates" && left_room >= 38) {
@@ -281,8 +293,8 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
             on_click: () => actions.show_panel("power"),
             on_right_click: () => actions.show_panel("plugin")) {
             S.Row(height: inner_h, spacing: power_icon_gap, place: { x: S.mar(1.0) + 3, y: 0 }) {
-                S.DyconIcon(kind: 1, size: icon_size, hoverButton: "btn_power")
                 if battery_text != "" { S.Text(id: batText, text: battery_text, role: "body") }
+                S.DyconIcon(kind: 1, size: icon_size, hoverButton: "btn_power")
             }
         }
 

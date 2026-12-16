@@ -30,7 +30,8 @@ view WeatherPopup(state, actions, width, surfaceHeight, offset, scroll, bodyHeig
                         for day in state.forecast {
                             S.Rectangle(width: 70, height: forecastHeight - 6, color: "transparent", place: { x: 0, y: 0 }) {
                                 S.Text(text: day.day, max_width: 70, align: "center", place: { x: 0, y: 0 })
-                                S.DyconIcon(kind: day.kind, size: dayIconSize, place: { x: (70 - dayIconSize) / 2, y: font + 5 })
+                                S.DyconIcon(kind: day.kind, size: dayIconSize, drift: day.drift,
+                                    rainPhase: day.rainPhase, rainStrength: day.rainStrength, snowPhase: day.snowPhase, place: { x: (70 - dayIconSize) / 2, y: font + 5 })
                                 S.Text(text: day.temperatures, size: font - 2, color: "base05", max_width: 70, align: "center", place: { x: 0, y: font * 3.65 + 4 })
                             }
                         }

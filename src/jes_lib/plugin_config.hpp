@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <iostream>
 #include <set>
 #include <string>
 #include <string_view>
@@ -21,8 +22,8 @@ struct PluginConfig {
         std::size_t record_id=0;
         bool operator==(const Entry&) const = default;
     };
-    Path directory;
-    bool folders=true, name_fallback=true;
+    Path directory, source_path;
+    bool folders=true, name_fallback=true, enabled=true;
     std::map<std::string,Entry,std::less<>> entries;
     std::set<std::string,std::less<>> ambiguous;
     bool operator==(const PluginConfig&) const = default;
@@ -75,20 +76,64 @@ struct PluginConfig {
         if (dir.starts_with("~/")) if (const char* h=std::getenv("HOME");h && *h) dir.replace(0,1,h);
         if (!dir.empty() && Path(dir).is_absolute()) p.directory=Path(dir).lexically_normal();
         std::size_t record=0;
-        if (const auto* list=cfg["plugin"].as_array()) for (const auto& node:*list) {
-            if (const auto* t=node.as_table()) {
-                Entry e{.active=(*t)["active"].value_or(false),.osd=(*t)["osd"].value_or(false),.values=public_value(*t)};
-                e.uuid=(*t)["uuid"].value_or(std::string{});
-                e.record_id=++record;
-                for (const auto* key:{"name","uuid","active","osd"}) e.values.erase(key);
-                std::set<std::string> ids;
-                for (const auto* field:{"name","uuid"}) {
-                    auto name=(*t)[field].value_or(std::string{});
-                    if (!name.empty() && name.size()<=128) ids.insert(std::move(name));
-                }
-                for (const auto& id:ids) if (!p.entries.emplace(id,e).second) p.ambiguous.insert(id);
+        if (const auto* list=cfg["plugin"].as_array()) for (const auto& node:*list)
+            if (const auto* t=node.as_table())
+                p.add(*t, (*t)["name"].value_or(std::string{}), ++record);
+        return p;
+    }
+    void add(const toml::table& t, const std::string& name, std::size_t record) {
+        Entry e{.active=t["active"].value_or(false),.osd=t["osd"].value_or(false),.values=public_value(t)};
+        e.uuid=t["uuid"].value_or(std::string{});
+        e.record_id=record;
+        for (const auto* key:{"name","uuid","active","osd"}) e.values.erase(key);
+        std::set<std::string> ids;
+        for (const auto& id:{name,e.uuid})
+            if (!id.empty() && id.size()<=128) ids.insert(id);
+        for (const auto& id:ids) if (!entries.emplace(id,e).second) ambiguous.insert(id);
+    }
+    static PluginConfig load(const toml::table& cfg, const Path& config_path) {
+        const auto* settings=cfg["plugins"].as_table();
+        if (!settings) return parse(cfg);
+        PluginConfig p;
+        p.enabled=(*settings)["enabled"].value_or(true);
+        p.folders=(*settings)["enable-folders"].value_or(true);
+        p.name_fallback=(*settings)["name-fallback"].value_or(true);
+        const auto resolve=[&](std::string value) {
+            if (value.empty() || value.find(char(0))!=std::string::npos) return Path{};
+            if (value.starts_with("~/")) {
+                const auto* home=std::getenv("HOME");
+                if (!home || !*home) return Path{};
+                value.replace(0,1,home);
             }
+            return (config_path.parent_path()/Path(value)).lexically_normal();
+        };
+        p.directory=resolve((*settings)["directory"].value_or(std::string{}));
+        if (!settings->contains("config")) {
+            auto legacy=parse(cfg);
+            p.entries=std::move(legacy.entries);
+            p.ambiguous=std::move(legacy.ambiguous);
+            return p;
         }
+        const auto path=(*settings)["config"].value<std::string>();
+        if (path) p.source_path=resolve(*path);
+        if (!p.enabled) return p;
+        try {
+            if (!p.source_path.empty() && std::filesystem::is_regular_file(p.source_path)) {
+                const auto external=toml::parse_file(p.source_path.string());
+                if (external.empty()) return p;
+                if (const auto* list=external["plugin"].as_table()) {
+                    std::size_t record=0;
+                    for (const auto& [key,node]:*list) {
+                        if (const auto* t=node.as_table())
+                            p.add(*t,std::string(key.str()),++record);
+                        else { p.entries.clear(); p.ambiguous.clear(); break; }
+                    }
+                    if (record==list->size()) return p;
+                }
+            }
+        } catch (const std::exception&) {}
+        // A bad explicitly included file must not re-enable old authorizations.
+        std::cerr << "[plugins] Could not read plugin records from configured file.\n";
         return p;
     }
     static std::string field(const Json& m,const char* key) {
@@ -104,11 +149,12 @@ struct PluginConfig {
         return true;
     }
     const Entry* find_exact(std::string_view id) const {
-        if(id.empty()||ambiguous.contains(id))return nullptr;
+        if(!enabled||id.empty()||ambiguous.contains(id))return nullptr;
         const auto it=entries.find(id);
         return it==entries.end()?nullptr:&it->second;
     }
     const Entry* find(std::string_view name,std::string_view uuid={}) const {
+        if (!enabled) return nullptr;
         if(!name_fallback) {
             const auto* entry=valid_uuid(uuid)?find_exact(uuid):nullptr;
             return entry&&entry->uuid==uuid?entry:nullptr;

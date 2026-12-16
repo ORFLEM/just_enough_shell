@@ -136,23 +136,7 @@ shell_start_time() {
 }
 
 get_plugin_dir() {
-    local cfg_json="$HOME/.cache/JES/JES_config.json"
-    local dir=""
-    if [[ -f "$cfg_json" ]]; then
-        dir=$(jq -r '.directory // empty' "$cfg_json" 2>/dev/null)
-    fi
-    if [[ -z "$dir" ]]; then
-        dir=$(awk -F '=' '
-            /^[[:space:]]*directory[[:space:]]*=/ {
-                v = $2
-                sub(/^[[:space:]]*/, "", v); sub(/[[:space:]]*$/, "", v)
-                gsub(/^"|"$/, "", v)
-                print v; exit
-            }' "$HOME/.config/JES/config.toml" 2>/dev/null)
-    fi
-    [[ "$dir" == "~"* ]] && dir="${HOME}${dir:1}"
-    [[ -z "$dir" ]] && dir="$HOME/.config/JES/plugins"
-    echo "$dir"
+    "$PLUGIN_LIST_SCRIPT" --directory
 }
 
 # ---------- plugin CLI ----------
@@ -284,10 +268,15 @@ config_template() {
     return 1
 }
 
+has_wallpaper_engine_config() {
+    grep -Eq '^[[:space:]]*\[wallpaper-engine\][[:space:]]*(#.*)?$' "$HOME/.config/JES/config.toml"
+}
+
 init_config() {
     local dir="${HOME:?HOME is not set}/.config/JES" file dest template tmp
     mkdir -p -- "$dir" || return
     for file in config.toml wallpaper.toml; do
+        if [[ "$file" == wallpaper.toml ]] && has_wallpaper_engine_config; then continue; fi;
         dest="$dir/$file"
         [[ ! -e "$dest" && ! -L "$dest" ]] || continue
         template=$(config_template "$file") || return
@@ -306,7 +295,7 @@ init_config() {
         rm -f -- "$tmp"
     done
     if [[ "${1:-}" != "--quiet" ]]; then
-        printf 'Wallpaper folders: %s/wallpaper.toml (jes-cli editConf wallpaper)\n' "$dir"
+        printf 'Wallpaper settings: jes-cli editConf wallpaper\n'
     fi
 }
 
@@ -316,10 +305,19 @@ edit_config() {
     case "${1:-config}" in
         config|config.toml) file=config.toml ;;
         wallpaper|wallpaper.toml) file=wallpaper.toml ;;
-        *) printf 'Usage: jes-cli editConf [config|wallpaper]\n' >&2; return 2 ;;
+        plugins|plugins.toml) file=plugins.toml ;;
+        *) printf 'Usage: jes-cli editConf [config|wallpaper|plugins]\n' >&2; return 2 ;;
     esac
     init_config --quiet || return
-    file="$HOME/.config/JES/$file"
+    if [[ "$file" == wallpaper.toml ]] && has_wallpaper_engine_config; then file=config.toml; fi
+    if [[ "$file" == plugins.toml ]]; then
+        file=$("$PLUGIN_LIST_SCRIPT" --config-path) || {
+            printf 'Set [plugins].config in config.toml first.\n' >&2
+            return 1
+        }
+    else
+        file="$HOME/.config/JES/$file"
+    fi
     if [[ ! -f "$file" ]]; then
         printf 'Not a config file: %s\n' "$file" >&2
         return 1
@@ -348,7 +346,8 @@ init_plugin() {
         return 1
     fi
 
-    pdir="$(get_plugin_dir)/$name"
+    pdir=$(get_plugin_dir) || return 1
+    pdir="$pdir/$name"
     mkdir -p -- "$(dirname "$pdir")" && mkdir -- "$pdir" || return 1
     uuid=$(cat /proc/sys/kernel/random/uuid) || return 1
 
@@ -396,7 +395,7 @@ make_plugin() {
     esac
 
     local plugins_dir
-    plugins_dir="$(get_plugin_dir)"
+    plugins_dir=$(get_plugin_dir) || return 1
     [ -d "$plugins_dir/$name" ] || { echo "Plugin '$name' not found in $plugins_dir" >&2; return 1; }
 
     local uuid
@@ -420,7 +419,7 @@ debuild_plugin() {
     name="${name%.jes.pb}"
 
     local plugins_dir
-    plugins_dir="$(get_plugin_dir)"
+    plugins_dir=$(get_plugin_dir) || return 1
     local archive="$plugins_dir/$name.jes.pb"
     [ -f "$archive" ] || { echo "Archive '$archive' not found" >&2; return 1; }
 
@@ -486,7 +485,7 @@ blacklist_clear() {
 
 completion_plugin_ids() {
     local dir plugin
-    dir=$(get_plugin_dir)
+    dir=$(get_plugin_dir) || return 0
     for plugin in "$dir"/*/manifest.json "$HOME/.cache/JES/cached_plugins"/*/manifest.json; do
         [[ -r "$plugin" ]] && printf '%s\0' "$plugin"
     done | xargs -0r jq -r '
@@ -497,7 +496,7 @@ completion_plugin_ids() {
 
 completion_plugin_paths() {
     local dir path name
-    dir=$(get_plugin_dir)
+    dir=$(get_plugin_dir) || return 0
     [[ -d "$dir" ]] || return 0
     case "$1" in
         folders)
@@ -517,27 +516,39 @@ completion_plugin_paths() {
 
 completion_shaders() {
     local custom path name
-    custom=$(awk '
-        /^[[:space:]]*\[/ { in_dirs = ($0 ~ /^[[:space:]]*\[dirs\][[:space:]]*(#.*)?$/) }
-        in_dirs && /^[[:space:]]*shader_dir[[:space:]]*=/ {
-            sub(/^[^=]*=[[:space:]]*/, "")
-            if (match($0, /^"[^"]*"/)) print substr($0, 2, RLENGTH-2)
-            else if (substr($0,1,1) == "\047" && match($0, /^\047[^\047]*\047/))
-                print substr($0, 2, RLENGTH-2)
-            exit
-        }' "$HOME/.config/JES/wallpaper.toml" 2>/dev/null)
-    [[ "$custom" == "~/"* ]] && custom="$HOME/${custom:2}"
-    [[ -d "$custom" ]] || return 0
-    for path in "$custom"/*.{vws,comp}; do
-        [[ -f "$path" ]] || continue
-        name=${path##*/}
-        case "$name" in
-            *.frag.comp) name=${name%.frag.comp} ;;
-            *.farg.comp) name=${name%.farg.comp} ;;
-            *) name=${name%.*} ;;
-        esac
-        printf '%s\n' "$name"
-    done
+    while IFS= read -r -d '' custom; do
+        [[ -d "$custom" ]] || continue
+        for path in "$custom"/*.{vws,comp}; do
+            [[ -f "$path" ]] || continue
+            name=${path##*/}
+            case "$name" in
+                *.frag.comp) name=${name%.frag.comp} ;;
+                *.farg.comp) name=${name%.farg.comp} ;;
+                *) name=${name%.*} ;;
+            esac
+            printf '%s\n' "$name"
+        done
+    done < <(python3 - <<'PYDIR'
+import os, sys, tomllib
+from pathlib import Path
+root = Path.home() / ".config/JES"
+try:
+    with (root / "config.toml").open("rb") as f:
+        paths = tomllib.load(f).get("wallpaper-engine", {}).get("shader-dirs")
+except (OSError, ValueError, AttributeError):
+    paths = None
+if paths is None:
+    try:
+        with (root / "wallpaper.toml").open("rb") as f:
+            paths = [tomllib.load(f).get("dirs", {}).get("shader_dir")]
+    except (OSError, ValueError, AttributeError):
+        paths = []
+if isinstance(paths, list):
+    for path in paths:
+        if isinstance(path, str) and path and "\0" not in path:
+            sys.stdout.buffer.write(os.fsencode(root / Path(path).expanduser()) + b"\0")
+PYDIR
+)
 }
 
 completion_candidates() {
@@ -552,7 +563,8 @@ completion_candidates() {
                 start-daemon|reload-daemon) printf '%s\n' -l --log ;;
                 getPlugin) printf '%s\n' --json ;;
                 pluginBuild) printf '%s\n' --force ;;
-                editConf) printf '%s\n' config wallpaper ;;
+                editConf) printf '%s\n' config wallpaper plugins ;;
+                trustTemplate) printf '%s\n' --all ;;
                 lockPreview) printf '%s\n' aod edit ;;
                 toggleJwindow) printf '%s\n' about lock close ;;
                 wallType) printf '%s\n' 1 2 3 ;;
@@ -631,7 +643,10 @@ Available commands:
   getLog                       - Print the JES logs
 
   initConf                     - Create missing JES configs without overwriting existing files
-  editConf [config|wallpaper]   - Edit a JES config using VISUAL or EDITOR
+  editConf [config|wallpaper|plugins]   - Edit a JES config using VISUAL or EDITOR
+  trustTemplate <folder|--all>  - Approve one revision or confirm a batch
+  revokeTemplate <folder>       - Drop its approval
+  refreshTemplates             - Render active templates again
 
   brightness-up [monitor]      - Increase brightness by 5% (default: all)
   brightness-down [monitor]    - Decrease brightness by 5% (default: all)
@@ -699,6 +714,12 @@ if [ $# -gt 0 ]; then
         getLog)           getLog ;;
         initConf)         init_config ;;
         editConf)         edit_config "${1:-}" ;;
+        trustTemplate|revokeTemplate)
+            [[ $# -eq 1 ]] || { printf 'Usage: jes-cli %s <folder>\n' "$cmd" >&2; exit 2; }
+            template_daemon=$(find_shell_binary) || exit 1
+            if [[ "$cmd" == trustTemplate ]]; then "$template_daemon" --trust-template "$1"
+            else "$template_daemon" --revoke-template "$1"; fi ;;
+        refreshTemplates) call_method refreshTemplates ;;
         ping)             ping ;;
 
         play-pause)       exec "$MUSIC_SCRIPT" play-pause ;;

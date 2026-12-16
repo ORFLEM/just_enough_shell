@@ -140,6 +140,9 @@ void CoreAuraOverlay::power_loop(std::stop_token stop) {
     unsigned cpu_threshold=0,gpu_threshold=0;
     std::condition_variable_any wait;
     std::mutex wait_mutex;
+    auto next_resource_poll=Clock::time_point::min();
+    int poll_interval=0;
+    bool last_cpu=false,last_gpu=false;
     while (!stop.stop_requested()) {
         Power next;
         std::error_code ec;
@@ -176,12 +179,23 @@ void CoreAuraOverlay::power_loop(std::stop_token stop) {
             error_flash=journal->sample(options.kernel_priority_max,options.services,options.dedup_window_sec);
         } else journal.reset();
         // CPU and GPU samples are independent; an unsupported device never appears overloaded.
-        cpu_hot=options.enabled && options.cpu &&
-            aura::overload(sensors.cpu(),options.cpu_threshold,cpu_hot&&cpu_threshold==options.cpu_threshold);
-        gpu_hot=options.enabled && options.gpu &&
-            aura::overload(sensors.gpu(),options.gpu_threshold,gpu_hot&&gpu_threshold==options.gpu_threshold);
-        cpu_threshold=options.cpu_threshold;
-        gpu_threshold=options.gpu_threshold;
+        static constexpr auto earliest=Clock::time_point::min();
+        const auto now=Clock::now();
+        if(next_resource_poll==earliest || now>=next_resource_poll ||
+           cpu_threshold!=options.cpu_threshold || gpu_threshold!=options.gpu_threshold ||
+           poll_interval!=options.resource_poll_interval_sec || last_cpu!=(options.enabled&&options.cpu) ||
+           last_gpu!=(options.enabled&&options.gpu)) {
+            last_cpu=options.enabled&&options.cpu;
+            last_gpu=options.enabled&&options.gpu;
+            cpu_hot=last_cpu && aura::overload(sensors.cpu(),options.cpu_threshold,
+                cpu_hot&&cpu_threshold==options.cpu_threshold);
+            gpu_hot=last_gpu && aura::overload(sensors.gpu(),options.gpu_threshold,
+                gpu_hot&&gpu_threshold==options.gpu_threshold);
+            cpu_threshold=options.cpu_threshold;
+            gpu_threshold=options.gpu_threshold;
+            poll_interval=options.resource_poll_interval_sec;
+            next_resource_poll=now+std::chrono::seconds(poll_interval);
+        }
         auto requests=options.enabled?plugin_glyphs(options.plugin_path):std::vector<Glyph>{};
         bool changed;
         {

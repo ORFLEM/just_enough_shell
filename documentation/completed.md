@@ -2,6 +2,13 @@
 
 ## c = completed; n = not completed; i = in progress; p = planned.
 
+### 17.12.2026
+**[c]** Prepare JES 1.2.0 RC with Plugin API 1.2 beta and Config v2<br>
+**[c]** Keep plugin grants in `plugins.toml` and document the UUID-based packaging flow<br>
+**[c]** Move wallpaper settings into the main config and keep runtime state in the cache<br>
+**[c]** Keep user templates self-contained with exact-revision trust and confirmed batch approval<br>
+**[c]** Keep the player transport hit targets intact while separating hover fills by 2 px<br>
+
 ### 16.12.2026
 **[c]** Implement the Plugin API 1.2 draft: anchored cards, live item rows with bounded icons, opt-in typed popup input and event OSD; keep Jwindow separate and leave SNI/metrics providers outside core<br>
 **[c]** Use `fontFamily` for current temperature in the weather popup; fit long temperatures to the available column<br>

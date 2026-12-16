@@ -24,7 +24,10 @@ public:
     std::string config_path;
 
     void reload_theme();
+    void refresh_templates() { last_export={}; reload_theme(); }
     void reload_config(bool with_theme = true);
+    void sync_wallpaper_config(bool update_appearance);
+    bool write_theme_setting(std::string_view key,std::string_view value);
     void restore_startup_theme();
     void refresh_wallpaper_theme();
     bool set_theme_frame_timer(bool enabled);
@@ -36,6 +39,8 @@ private:
     int watch_desc = -1;
     int theme_watch_desc = -1;
     int weather_watch_desc = -1;
+    int plugin_watch_desc = -1;
+    void watch_plugins();
     JES::Theme source_palette;
     nlohmann::json last_export;
     bool startup_palette_pending = false;

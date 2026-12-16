@@ -107,6 +107,25 @@ int main() {
     }
     assert(paint({Glyph::rain,Glyph::rain,1,0},96)!=paint({Glyph::rain,Glyph::rain,1,.8f},96));
 
+    for (unsigned size:{25u,30u}) {
+        auto pose=Visual{.from=Glyph::snow,.to=Glyph::snow,.snow_phase=0.f};
+        const auto still=paint(pose,size);
+        assert(still==paint({Glyph::snow,Glyph::snow},size));
+        pose.rain_strength=1.f;
+        const auto first=paint(pose,size);
+        unsigned moving_frames=0;
+        for (int i=1;i<=60;++i) {
+            pose.snow_phase=i/60.f;
+            const auto frame=paint(pose,size);
+            // No changes in the cloud region; flakes remain inside the icon.
+            const auto cloud_end=size*14/24*size;
+            assert(std::equal(first.begin(),first.begin()+cloud_end,frame.begin()));
+            assert(compose(pose).size()==6);
+            moving_frames+=frame!=first;
+        }
+        assert(moving_frames>=55);
+        assert(paint(pose,size)==first); // seamless wrap
+    }
     auto steadyRain=paint({Glyph::rain,Glyph::rain,1,0,0,0},96);
     assert(steadyRain==paint({Glyph::rain,Glyph::rain,1,0,.81f,0},96));
     auto fallingRain=paint({Glyph::rain,Glyph::rain,1,0,.15f,1},96);

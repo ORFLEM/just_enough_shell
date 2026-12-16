@@ -10,6 +10,7 @@
 #include <cmath>
 #include <toml++/toml.hpp>
 #include <nlohmann/json.hpp>
+#include <cstdio>
 #include <array>
 #include <algorithm>
 #include <cctype>
@@ -362,7 +363,8 @@ void draw_video(vw::Ui& ui, const vw::Bitmap& bitmap, float width, float height)
 }
 
 Wallpaper::Wallpaper()
-    : settings_(home(".config/JES/wallpaper.toml")), cache_(home(".cache/JES/walls")),
+    : settings_(home(".config/JES/wallpaper.toml")),
+      state_path_(home(".cache/JES/wallpaper-engine.json")), cache_(home(".cache/JES/walls")),
       previews_(home(".cache/JES/wall_prevs")) {
     picker_fd_ = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     if (const auto path=UiState::location(); !path.empty())
@@ -385,6 +387,7 @@ void Wallpaper::close() {
     job_stop_.request_stop();
 }
 void Wallpaper::toggle() {
+    if (!enabled) return;
     if (open) { close(); return; }
     open = true;
     picker_release_ = {};
@@ -958,98 +961,113 @@ void Wallpaper::filter_entries() {
     vw::set_scroll_offset("jes.wallpaper.list", 0);
 }
 void Wallpaper::load() {
-    if (!file(settings_)) return;
+    using Json=nlohmann::json;
     try {
-        const auto config = toml::parse_file(settings_.string());
-        auto read_dirs = [&](const char* name) {
-            std::vector<std::string> dirs;
-            if (const auto* list = config["dirs"][name].as_array()) {
-                for (const auto& item : *list)
-                    if (auto path = item.value<std::string>()) dirs.push_back(expand(*path));
-            }
-            return dirs;
+        Json state;
+        if(std::ifstream input(state_path_); input) {
+            state=Json::parse(input,nullptr,false);
+            if(!state.is_object() || state["version"]!=1) state=nullptr;
+        }
+        toml::table legacy;
+        if ((!configured_engine || !configured_engine->complete() || !configured_images || !configured_videos || !configured_shaders || state.is_null()) && file(settings_)) {
+            try { legacy=toml::parse_file(settings_.string()); }
+            catch(const toml::parse_error&) {} // Legacy migration is optional.
+        }
+        const auto dirs=legacy["dirs"], options=legacy["settings"];
+        const auto legacy_list=[&](const char* name) {
+            std::vector<std::string> paths;
+            if (const auto* list=dirs[name].as_array()) for (const auto& item:*list)
+                if(auto value=item.value<std::string>()) paths.push_back(expand(*value));
+            return paths;
         };
-        images_ = read_dirs("image_dirs");
+        const auto legacy_shader=expand(dirs["shader_dir"].value_or(std::string{}));
+        if (configured_engine) {
+            images_=configured_images.value_or(legacy_list("image_dirs"));
+            videos_=configured_videos.value_or(legacy_list("video_dirs"));
+            shaders_=configured_shaders.value_or(legacy_shader.empty()?std::vector<std::string>{}:std::vector<std::string>{legacy_shader});
+        } else {
+            images_=legacy_list("image_dirs"); videos_=legacy_list("video_dirs");
+            shaders_=legacy_shader.empty()?std::vector<std::string>{}:std::vector<std::string>{legacy_shader};
+        }
+        const auto engine=configured_engine.value_or(EngineConfig{});
         const auto old_file=catalog_file_, old_root=catalog_root_, old_public=catalog_public_file_;
-        catalog_file_=expand(config["dirs"]["catalog_file"].value_or(std::string{}));
-        catalog_public_file_=expand(config["dirs"]["catalog_public_file"].value_or(std::string{}));
-        catalog_root_=wall_media::normalize(expand(config["dirs"]["catalog_root"].value_or(
-            images_.empty() ? std::string{} : images_.front())));
+        catalog_file_=engine.catalog_file.value_or(expand(dirs["catalog_file"].value_or(std::string{})));
+        catalog_public_file_=engine.catalog_public_file.value_or(expand(dirs["catalog_public_file"].value_or(std::string{})));
+        const auto root=engine.catalog_root.value_or(expand(dirs["catalog_root"].value_or(std::string{})));
+        catalog_root_=wall_media::normalize(root.empty() && !images_.empty() ? images_.front():root);
         if(old_file!=catalog_file_ || old_root!=catalog_root_ || old_public!=catalog_public_file_){
             catalog_={}; known_public_.clear(); loaded_catalog_visibility_=false;
         }
-        video_catalog_file_=expand(config["dirs"]["video_catalog_file"].value_or(std::string{}));
-        videos_ = read_dirs("video_dirs");
-        video_request_fps_ = std::clamp(config["settings"]["video_fps"].value_or(0),0,60);
-        video_vaapi_ = config["settings"]["video_vaapi"].value_or(true);
-        shader_dir_ = expand(config["dirs"]["shader_dir"].value_or(std::string{}));
-        mode = config["state"]["mode"].value_or(std::string("image"));
-        selected = expand(config["state"]["wallpaper"].value_or(std::string{}));
-        shader = config["state"]["shader"].value_or(std::string{});
-        scheme = config["state"]["colorscheme"].value_or(std::string("scheme-tonal-spot"));
-        if (scheme == "classic") scheme = "scheme-tonal-spot";
-        if (scheme == "vibrant") scheme = "scheme-vibrant";
-        theme_mode = config["state"]["theme_mode"].value_or(std::string{});
-        accent_choice_=std::clamp(config["state"]["accent_choice"].value_or(0),0,2);
-        accent_choice_wall_=expand(config["state"]["accent_choice_wallpaper"].value_or(std::string{}));
+        video_catalog_file_=engine.video_catalog_file.value_or(expand(dirs["video_catalog_file"].value_or(std::string{})));
+        video_request_fps_=engine.video_fps.value_or(std::clamp(options["video_fps"].value_or(0),0,60));
+        video_vaapi_=engine.video_vaapi.value_or(options["video_vaapi"].value_or(true));
+        const auto old=legacy["state"];
+        const auto str=[&](const char* key,std::string fallback) {
+            if (state.is_null()) return old[key].value_or(fallback);
+            const auto v=state.find(key);
+            return v!=state.end()&&v->is_string()?v->get<std::string>():fallback;
+        };
+        mode=str("mode","image");
+        if(mode!="image"&&mode!="video"&&mode!="shader") mode="image";
+        selected=expand(str("wallpaper",{}));
+        shader=str("shader",{});
+        scheme=str("colorscheme","scheme-tonal-spot");
+        if (scheme=="classic") scheme="scheme-tonal-spot";
+        if (scheme=="vibrant") scheme="scheme-vibrant";
+        if (configured_style) scheme=*configured_style=="vibrant"?"scheme-vibrant":"scheme-tonal-spot";
+        theme_mode=str("theme_mode",{});
+        accent_choice_=state.is_null()?std::clamp(old["accent_choice"].value_or(0),0,2):0;
+        if(auto v=state.find("accent_choice");v!=state.end()&&v->is_number_integer() && *v>=0 && *v<=2)
+            accent_choice_=v->get<int>();
+        accent_choice_wall_=expand(str("accent_choice_wallpaper",{}));
         std::error_code ec;
-        config_time_ = fs::last_write_time(settings_, ec);
-    } catch (const std::exception& e) { error = e.what(); }
+        config_time_=fs::last_write_time(settings_,ec);
+        // Keep old user data even after the old configuration is removed.
+        if (state.is_null() && old.is_table() && !old.as_table()->empty()) save();
+    } catch (const std::exception& e) { error=e.what(); }
 }
 void Wallpaper::save() {
+    fs::path pending;
     try {
-        std::ifstream input(settings_);
-        std::string original((std::istreambuf_iterator<char>(input)), {});
-        auto config = toml::parse(original);
-        auto* current = config["state"].as_table();
-        toml::table state = current ? *current : toml::table{};
-        state.insert_or_assign("mode", mode);
-        state.insert_or_assign("wallpaper", selected);
-        state.insert_or_assign("shader", shader);
-        state.insert_or_assign("colorscheme", scheme);
-        if (!theme_mode.empty()) state.insert_or_assign("theme_mode", theme_mode);
-        state.erase("theme_engine");
+        nlohmann::json state={{"version",1},{"mode",mode},{"wallpaper",selected},{"shader",shader}};
+        if (!configured_style) state["colorscheme"]=scheme;
+        if (!configured_mode && !theme_mode.empty()) state["theme_mode"]=theme_mode;
         if (accent_choice_ && accent_choice_wall_==selected && mode=="image") {
-            state.insert_or_assign("accent_choice",accent_choice_);
-            state.insert_or_assign("accent_choice_wallpaper",accent_choice_wall_);
-        } else {
-            state.erase("accent_choice");
-            state.erase("accent_choice_wallpaper");
+            state["accent_choice"]=accent_choice_;
+            state["accent_choice_wallpaper"]=accent_choice_wall_;
         }
-        const auto pending = settings_.string() + ".jes-tmp";
-        fs::create_directories(settings_.parent_path());
-        {
-            std::ofstream out(pending);
-            out.exceptions(std::ios::failbit | std::ios::badbit);
-            // Preserve the bytes of other sections, including directory comments.
-            const auto start = original.starts_with("[state]") ? 0 : original.find("\n[state]");
-            if (start == std::string::npos) {
-                out << original << "\n[state]\n" << toml::toml_formatter{state} << '\n';
-            } else {
-                const auto header = start == 0 ? 0 : start + 1;
-                const auto end = original.find("\n[", header + 1);
-                out << original.substr(0, header) << "[state]\n" << toml::toml_formatter{state} << '\n';
-                if (end != std::string::npos) out << original.substr(end + 1);
-            }
-        }
-        fs::rename(pending, settings_);
-        config_time_ = fs::last_write_time(settings_);
+        const auto payload=state.dump(2)+'\n';
+        fs::create_directories(state_path_.parent_path());
+        auto tmp=state_path_.string()+".XXXXXX";
+        const int fd=::mkstemp(tmp.data());
+        if (fd<0) throw std::runtime_error("Cannot create wallpaper state file.");
+        pending=tmp;
+        auto* out=::fdopen(fd,"wb");
+        if (!out) { ::close(fd); throw std::runtime_error("Cannot open wallpaper state file."); }
+        const bool ok=std::fwrite(payload.data(),1,payload.size(),out)==payload.size();
+        const bool closed=std::fclose(out)==0;
+        if (!ok || !closed) throw std::runtime_error("Cannot write wallpaper state file.");
+        fs::rename(pending,state_path_);
         error.clear();
-    } catch (const std::exception& e) { error = e.what(); }
+    } catch (const std::exception& e) {
+        if (!pending.empty()) { std::error_code ignored; fs::remove(pending,ignored); }
+        error=e.what();
+    }
 }
 
 fs::path Wallpaper::shader_file(const std::string& name) const {
     if (name.empty() || fs::path(name).filename() != name || name == "." || name == "..") return {};
-    if (shader_dir_.empty()) return {};
-    for (const auto* ext : {".vws", ".frag.comp", ".farg.comp", ".comp"})
-        if (auto path = shader_dir_ / (name + ext); file(path)) return path;
+    for(const auto& dir:shaders_)
+        for (const auto* ext : {".vws", ".frag.comp", ".farg.comp", ".comp"})
+            if (auto path = fs::path(dir) / (name + ext); file(path)) return path;
     return {};
 }
 void Wallpaper::list() {
     entries_.clear();
     if (tab == "shader") {
+        for(const auto& dir:shaders_) {
         std::error_code ec;
-        for (fs::directory_iterator it(shader_dir_, ec), end; !ec && it != end; it.increment(ec)) {
+        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
             const auto path = it->path();
             if (!file(path)) continue;
             if (path.extension() != ".vws" && path.extension() != ".comp") continue;
@@ -1057,6 +1075,7 @@ void Wallpaper::list() {
             if (name.ends_with(".frag") || name.ends_with(".farg")) name.resize(name.size() - 5);
             if (shader_file(name) != path) continue;
             entries_.push_back({name, path.string(), "", "shader", mode == "shader" && shader == name});
+        }
         }
     } else {
         const auto& folders = tab == "image" ? images_ : videos_;
@@ -1135,6 +1154,7 @@ void Wallpaper::choose_scheme(const std::string& value) {
     else scheme = previous;
 }
 std::string Wallpaper::theme_preference() const {
+    if(configured_mode) return *configured_mode;
     return theme_mode == "auto" || theme_mode == "light" || theme_mode == "dark"
         ? theme_mode : default_theme_mode;
 }
@@ -1395,7 +1415,7 @@ bool Wallpaper::poll() {
     next_poll_ = now + std::chrono::milliseconds(450);
     std::error_code ec;
     const auto stamp = fs::last_write_time(settings_, ec);
-    const bool config_changed = !ec && stamp != config_time_;
+    const bool config_changed = !configured_engine && !ec && stamp != config_time_;
     if (config_changed) {
         const auto previous_mode = mode, previous_wall = selected, previous_scheme = scheme;
         refresh();

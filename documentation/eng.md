@@ -85,6 +85,7 @@ File: `~/.config/JES/config.toml` ([settings]).
 - `mainRad / barHeight / barOnTop` — `10 / 30 / true`: radius, panel height and position.
 - `minibar / minibar-size` — `false / 1920`: centered compact bar and its width in logical pixels (limited by the screen and its margins).
 - `bar-position`: screen edge (`top`, `bottom`, `left`, `right`). If unset, falls back to `barOnTop`. For a vertical bar, `barHeight` sets thickness and `minibar-size` the vertical length.
+- `jwindow_button = true` adds a button next to the wallpaper picker. It toggles the same Jwindow as the keyboard shortcut without moving it. Off by default.
 - `autoWS / showWS / maxWS` — `false / 5 / 10`: manually show `showWS` slots (1 to `maxWS`), or show occupied workspaces, the active one and one empty slot if there is room. More slide out on hover. `maxWS` (1–15) limits slots, but the active workspace stays visible beyond it. Nonexistent Niri slots and ZWWM tags above 9 are hidden. If space runs out, the expanded strip overlays its neighbors without moving them. In a tight bar the clock drops seconds.
 - `fontSize / fontFamily / iconFamily` — `17 / Mononoki Nerd Font Propo / fontFamily`: text and icons.
 - `wtw / spacing / margins` — `6 / 3 / 3`: widget separation, block gaps and nested insets.

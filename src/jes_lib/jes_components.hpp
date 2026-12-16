@@ -94,6 +94,7 @@ namespace JES::spectralium {
         return std::max(0.f,float(vw::animate("jes.extent."+std::string(vw::current_output().name)+"."+slot,target,
             {.duration=JES::theme.geometry_moving?0.:.18*JES::theme.animations,.easing=vw::Easing::in_out_cubic})));
     }
+    inline float barJwindowIconKind(){ return static_cast<float>(dycon::Glyph::jwindow); }
     inline float barWallpaperIconKind(){ return static_cast<float>(dycon::Glyph::wallpaper); }
     inline float barAvatarIconKind(){ return static_cast<float>(dycon::Glyph::user); }
     inline bool  lightMode() { return JES::theme.light_mode; }
@@ -173,6 +174,7 @@ namespace JES::spectralium {
         float drift = 0.f;
         float rainPhase = 0.f;
         float rainStrength = 0.f;
+        float snowPhase = -1.f;
         float menuMotion = 0.f;
         std::string hoverButton;
         std::string volumeSlot;
@@ -201,6 +203,8 @@ namespace JES::spectralium {
         vw::ScrollHandler on_scroll;
         vw::HoverHandler on_hover;
         bool hover_style = true;
+        float hover_inset_left = -1.f;
+        float hover_inset_right = -1.f;
     };
 
     vw::Widget Rectangle(vw::Ui& ui, const RectangleProps& props,

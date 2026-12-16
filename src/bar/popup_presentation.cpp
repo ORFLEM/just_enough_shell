@@ -114,6 +114,9 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
         JES::spectralium::ButtonFrame frame(launcher_buttons);
         if (!launcher.open) return;
         launcher.shader_path = current_cfg.changeShader;
+        std::error_code image_error;
+        launcher.picture_path = std::filesystem::is_regular_file(current_cfg.launcher_picture,image_error)
+            ? current_cfg.launcher_picture : std::string{};
         if (launcher.shader_path.starts_with("~/")) {
             if (const char* home = std::getenv("HOME")) launcher.shader_path.replace(0, 1, home);
         }
@@ -454,7 +457,10 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
         }
         if (std::chrono::duration<float>(now - bridge_started).count() < bridge_duration)
             vw::request_animation_continuation();
-        if (bridge_frame.visible[0] <= 0) weather_glyph_motion.reset();
+        if (bridge_frame.visible[0] <= 0) {
+            weather_glyph_motion.reset();
+            forecast_glyph_motion.reset();
+        }
         if (!open[0] && !open[1] && bridge_frame.visible[0] <= 0 && bridge_frame.visible[1] <= 0)
             return;
 
@@ -533,6 +539,40 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
                                                   - (weather_width - 2 * theme.margins - 6));
             actions.weather_offset = std::clamp(actions.weather_offset, 0.f, actions.weather_max_offset);
             const float scroll = animate("scroll", actions.weather_offset);
+            // Forecast cards share one weather phase, independent of the
+            // current conditions. Only visible precipitation keeps it alive.
+            const float forecast_height = 96.f - theme.margins;
+            const float day_icon = forecast_height < 75.f ? 25.f : 30.f;
+            const float clip_x = x[0] + theme.margins + 3.f;
+            const float clip_y = y[0] + weather_height - forecast_height - theme.margins + 3.f;
+            const float clip_left = std::max(clip_x, 0.f);
+            const float clip_right = std::min(clip_x + weather_width - 2.f * theme.margins - 6.f,
+                                              float(surface_width));
+            const float icon_y = clip_y + theme.fontSize + 5.f;
+            const bool forecast_visible = open[0] && clip_right > clip_left &&
+                icon_y + day_icon > std::max(clip_y, 0.f) &&
+                icon_y < std::min(clip_y + forecast_height - 6.f, float(height));
+            const auto loops_here = [&](std::size_t i) {
+                const auto kind = static_cast<JES::dycon::Glyph>(actions.weather.forecast[i].kind);
+                const float icon_x = clip_x - scroll + float(i) * (103.f - theme.margins)
+                    + (70.f - day_icon) * .5f;
+                return forecast_visible && JES::dycon::loops(kind) &&
+                    icon_x + day_icon > clip_left && icon_x < clip_right;
+            };
+            bool animate_forecast = false;
+            for (std::size_t i=0; i<actions.weather.forecast.size(); ++i)
+                animate_forecast |= loops_here(i);
+            const auto forecast = forecast_glyph_motion.sample(JES::dycon::Glyph::snow,
+                animate_forecast, animate_forecast, theme.animations>0.f, now);
+            for (std::size_t i=0; i<actions.weather.forecast.size(); ++i) {
+                auto& day = actions.weather.forecast[i];
+                const bool moving = loops_here(i);
+                day.drift = moving ? forecast.visual.drift : 0.f;
+                day.rainPhase = moving ? forecast.visual.rain_phase : 0.f;
+                day.rainStrength = moving ? forecast.visual.rain_strength : 0.f;
+                day.snowPhase = moving ? forecast.snow_phase : -1.f;
+            }
+            if (forecast.tick) vw::request_animation_continuation();
             const float headline_size=weather_headline.size_for(actions.weather.temperature,theme.fontFamily,
                 theme.fontSize,(weather_width-26.f)*.5f);
             ui.move(views::WeatherPopup(ui, actions.weather, actions, weather_width, height,

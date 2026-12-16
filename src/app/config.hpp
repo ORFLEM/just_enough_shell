@@ -4,6 +4,7 @@
 #include "jes_lib/plugin_config.hpp"
 #include "bar/workspace_strip.hpp"
 #include "utils/cava.hpp"
+#include "wallpaper/wallpaper.hpp"
 #include <optional>
 
 namespace JES::app {
@@ -32,7 +33,13 @@ struct AppConfig {
     float nanoPlrSize = 200;
     bool enable_base16 = false;
     bool remember_ui = true;
+    bool jwindow_button = false;
     JES::PluginConfig plugins;
+    std::optional<JES::Wallpaper::EngineConfig> wallpaper_engine;
+    std::optional<std::vector<std::string>> wallpaper_static_dirs, wallpaper_video_dirs, wallpaper_shader_dirs;
+    std::optional<std::string> theme_style, v2_theme_mode;
+    bool user_theme_templates=false, high_contrast=false;
+    std::string launcher_picture;
     std::string theme_mode = "dark";
 };
 

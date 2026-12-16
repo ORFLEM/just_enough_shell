@@ -49,6 +49,8 @@ struct UiSnapshot {
         return out;
     }
     bool show_date = false;
+    bool jwindow_button = false;
+    bool wallpaper_button = true;
     bool nano_player = false;
     float nano_player_size = 200;
     bool show_cava = true;

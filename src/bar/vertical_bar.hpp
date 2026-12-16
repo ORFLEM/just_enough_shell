@@ -170,7 +170,8 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
 
     auto nick=glyphs(s.bar.username,12);
     const float nick_step=font*1.04f;
-    if(top_end-first<w+float(nick.size())*nick_step+3*m+item+215.f)nick.clear();
+    const float shortcut=s.jwindow_button?item+spacing:0.f;
+    if(top_end-first<w+float(nick.size())*nick_step+3*m+item+shortcut+215.f)nick.clear();
     // Match BaseBar's square avatar: one normal margin on each side.
     // The username uses its own text padding, not the avatar padding.
     const float avatar_pad=std::min(m,(w-1.f)*.5f);
@@ -207,10 +208,18 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
             .width=w,.height=plate.extent,.on_click=[&actions]{actions.toggle_launcher();}},guarded);
     }
     const auto wall_h=size_of("wallpaper",item);
-    if(const float at=take_top(wall_h);at>=0){
-        button("wallpaper",at,wall_h,[&actions]{actions.wall_toggle();});
-        dycon_icon(dycon::Glyph::wallpaper,at+(wall_h-step)*.5f);
+    const float wp_at=s.wallpaper_button?take_top(wall_h):-1.f;
+    if(wp_at>=0.f){
+        button("wallpaper",wp_at,wall_h,[&actions]{actions.wall_toggle();});
+        dycon_icon(dycon::Glyph::wallpaper,wp_at+(wall_h-step)*.5f);
     }
+    const float mini_nav=s.bar.wm_type=="workspaces" ? ws_square+2*ws_pad+spacing
+        : s.bar.wm_type=="coordinates" ? pad_y+4*step+spacing : 0.f;
+    if(s.jwindow_button && (!s.wallpaper_button||wp_at>=0.f) && top_end-first>=wall_h+spacing+mini_nav)
+        if(const auto jw_at=take_top(wall_h);jw_at>=0.f) {
+            button("jwindow",jw_at,wall_h,[&actions]{actions.toggle_jwindow("");});
+            dycon_icon(dycon::Glyph::jwindow,jw_at+(wall_h-step)*.5f);
+        }
     workspace_strip::Layout ws_strip;
     float workspace_at=-1.f;
     if(s.bar.wm_type=="workspaces"){
@@ -320,8 +329,10 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
     if(const float at=take_bottom(power_h);at>=0){
         button("power",at,power_h,[&actions]{actions.show_panel("power");},
               [&actions]{actions.show_panel("plugin");},{},{},{},"power-morph");
-        dycon_icon(dycon::Glyph::power,at+pad_y*.5f,S::button_hover_amount("vbar.power"));
-        column(power_chars,at+pad_y*.5f+step,step);
+        const float content_y=at+pad_y*.5f;
+        column(power_chars,content_y,step);
+        dycon_icon(dycon::Glyph::power,content_y+float(power_chars.size())*step,
+                    S::button_hover_amount("vbar.power"));
     }
     const auto layout=glyphs(s.bar.kbLayout,3);
     const float kb_full=(float(layout.size())+1.f)*step+pad_y;

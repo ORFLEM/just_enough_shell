@@ -68,7 +68,7 @@ clangStdenv.mkDerivation {
 
   postFixup = ''
     wrapProgram "$out/bin/jes-cli" --prefix PATH : ${
-      lib.makeBinPath [ coreutils findutils gawk gnugrep gnused jq zip unzip ]
+      lib.makeBinPath [ coreutils findutils gawk gnugrep gnused jq zip unzip python3 ]
     }
     wrapProgram "$out/bin/jes-lock" --prefix PATH : ${lib.makeBinPath [ ffmpeg ]} --run 'if [ ! -r /run/opengl-driver/share/vulkan/icd.d/lvp_icd.x86_64.json ]; then export VK_ADD_DRIVER_FILES="''${VK_ADD_DRIVER_FILES:+$VK_ADD_DRIVER_FILES:}${mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json"; fi'
     wrapProgram "$out/bin/jes-theme-index" --prefix PATH : ${lib.makeBinPath [ ffmpeg ]}

@@ -234,36 +234,63 @@ void BarPresentation::mount(vw::App& app, AppActions& actions, AppState& state,
 
     // This is a separate, input-shaped surface, not a Jwindow tab.
     app.surface([this](vw::Ui& ui) {
+        constexpr auto slide="jes.plugin-popup.slide";
+        const auto clear = [&] {
+            if(painted_plugin_popup) vw::animate(slide,0,{.duration=0});
+            painted_plugin_popup.reset();
+            painted_popup_output.clear();
+            plugin_popup_buttons.clear();
+        };
+        if(!popup_visible()){clear();return;}
         const auto output_name=bar_carousel.popup_output();
-        if(output_name.empty()||!popup_visible()){plugin_popup_buttons.clear();return;}
-        auto output=vw::current_output();
-        for(const auto& candidate:vw::outputs())if(candidate.name==output_name){output=candidate;break;}
-        const auto card=bar_carousel.popup(output.name);
-        if(!card)return;
+        auto live=bar_carousel.popup(output_name);
+        const bool open=live.has_value();
+        if(open) {
+            if(painted_plugin_popup &&
+               (painted_plugin_popup->uid!=live->uid || painted_popup_output!=output_name))clear();
+            painted_popup_output=output_name;
+            painted_plugin_popup=std::move(live);
+        } else if(!output_name.empty() || !bar_carousel.popup_closing()) {
+            // Invalidated anchors and revoked plugins must disappear immediately.
+            clear();
+            return;
+        }
+        if(!painted_plugin_popup)return;
+        const auto outputs=vw::outputs();
+        const auto output_at=std::ranges::find(outputs,painted_popup_output,&vw::Output::name);
+        if(output_at==outputs.end()){clear();return;}
+        const auto& output=*output_at;
+        const auto& card=*painted_plugin_popup;
+        const float progress=static_cast<float>(vw::animate(slide,open?1.:0.,{
+            .duration=(open?.22:.18)*JES::theme.animations,.initial=0.,
+            .easing=open?vw::Easing::out_cubic:vw::Easing::in_out_cubic,.min=0.,.max=1.
+        }));
+        if(!open&&progress<=0.f){clear();return;}
         using P=JES::plugin_popup::Edge;
         const auto edge=bar_relocation.active();
         const auto placement=edge==Edge::top?P::top:edge==Edge::bottom?P::bottom:edge==Edge::left?P::left:P::right;
-        const float gap=std::clamp(JES::theme.wtw,2.f,24.f);
+        const float gap=std::max(0.f,JES::theme.wtw);
         const float pad=std::clamp(JES::theme.margins*2.f,8.f,16.f);
         const float font=std::clamp(JES::theme.fontSize,12.f,20.f);
-        const float line=std::ceil(font*1.35f), header=line+gap;
+        const float line=std::ceil(font*1.35f), header=line+std::clamp(gap,2.f,24.f);
         const float row_gap=std::clamp(JES::theme.spacing,1.f,4.f);
         const float row_h=std::max(24.f,line+4);
-        const auto& content=card->card;
+        const auto& content=card.card;
         const float avail_w=float(output.width)-(JES::bar_relocation::side(edge)?JES::theme.panelHeight()+gap:0.f);
         const float avail_h=float(output.height)-(JES::bar_relocation::side(edge)?0.f:JES::theme.panelHeight()+gap);
-        if(avail_w<100.f+2*gap||avail_h<2*pad+header+2*gap)return;
+        if(avail_w<100.f+2*gap||avail_h<2*pad+header+2*gap){clear();return;}
         const float width=std::floor(std::min(300.f,avail_w-2*gap));
         const float budget=avail_h-2*gap-2*pad-header;
         const auto rows=std::min(content.items.size(),std::size_t(budget/(row_h+row_gap)));
         const auto count=std::min(content.lines.size(),
             std::size_t(std::max(0.f,budget-(row_h+row_gap)*rows)/line));
         const float height=std::ceil(2*pad+header+line*count+(row_h+row_gap)*rows);
-        const auto target=JES::plugin_popup::place(card->anchor,placement,float(output.width),
+        const auto target=JES::plugin_popup::place(card.anchor,placement,float(output.width),
             float(output.height),width,height,gap);
-        if(!target)return;
+        if(!target){clear();return;}
         const int x=int(std::lround(target->x)),y=int(std::lround(target->y));
         const auto radius=JES::rounded_geometry::fit_radius(JES::theme.rad(0),width,height);
+        const auto begin=ui.scene().rectangles.size();
         ui.rectangle({.width=width,.height=height,.radius=radius,.color=JES::theme.bg1});
         namespace S=JES::spectralium;
         const auto ink=[&](const std::string& value,float at,float cap,const char* tone) {
@@ -279,14 +306,14 @@ void BarPresentation::mount(vw::App& app, AppActions& actions, AppState& state,
             const float ypos=pad+header+line*count+(row_h+row_gap)*row+row_gap;
             const float row_width=width-2*pad;
             using Action=JES::plugin_popup::Action;
-            const auto dispatch=[this,uid=card->uid,revision=card->revision,id=item.id](Action action,int delta=0) {
+            const auto dispatch=[this,uid=card.uid,revision=card.revision,id=item.id](Action action,int delta=0) {
                 if(popup_visible())bar_carousel.popup_action(uid,revision,id,action,delta);
             };
-            const auto can=[&](Action action){return card->interactive&&item.allows(action);};
+            const auto can=[&](Action action){return open&&card.interactive&&item.allows(action);};
             S::ButtonProps props{
-                .id="plugin-popup/"+card->uid+"/"+item.id,.color="bg2",
+                .id="plugin-popup/"+card.uid+"/"+item.id,.color="bg2",
                 .place={.x=pad,.y=ypos},.depth=1,.width=row_width,.height=row_h,
-                .hover_style=card->interactive&&item.actions!=0};
+                .hover_style=open&&card.interactive&&item.actions!=0};
             if(can(Action::click)) props.on_click=[dispatch]{dispatch(Action::click);};
             if(can(Action::right_click)) props.on_right_click=[dispatch]{dispatch(Action::right_click);};
             if(can(Action::middle_click)) props.on_middle_click=[dispatch]{dispatch(Action::middle_click);};
@@ -317,17 +344,42 @@ void BarPresentation::mount(vw::App& app, AppActions& actions, AppState& state,
             S::Button(ui,props,label);
         }
         const facet::Children empty([](vw::Ui&){return std::vector<vw::Widget>{};},ui);
-        S::Button(ui,{.id="plugin-popup.close",.label="×",.variant="transparent",
-                      .place={.x=width-pad-line,.y=pad},.width=line,.height=line,
-                      .on_click=[this]{bar_carousel.close_popup();}},empty);
-        ui.keyboard([this](const vw::KeyEvent& key) {
-            if(key.name!="Escape")return false;
-            bar_carousel.close_popup();
-            return true;
-        },vw::Keyboard::on_demand);
-        ui.surface({.width=int(width),.height=int(height),.anchor=vw::anchor::top|vw::anchor::left,
-                    .layer=vw::Layer::top,.margin={y,0,0,x},.exclusive_zone=-1,
-                    .surface_namespace="jes-plugin-popup",.output=output.name});
+        S::ButtonProps close{.id="plugin-popup.close",.label="×",.variant="transparent",
+                      .place={.x=width-pad-line,.y=pad},.width=line,.height=line};
+        if(open) {
+            close.on_click=[this]{bar_carousel.close_popup(true);};
+            ui.keyboard([this](const vw::KeyEvent& key) {
+                if(key.name!="Escape")return false;
+                bar_carousel.close_popup(true);
+                return true;
+            },vw::Keyboard::on_demand);
+        }
+        S::Button(ui,close,empty);
+        // The fixed viewport begins at the rail's inner edge, not at
+        // the resting card. The card crosses wtw as part of the slide.
+        const bool side=placement==P::left||placement==P::right;
+        const bool from_start=placement==P::left||placement==P::top;
+        const int rail_edge=static_cast<int>(std::lround(side
+            ? card.anchor.x+(from_start?card.anchor.w:0.f)
+            : card.anchor.y+(from_start?card.anchor.h:0.f)));
+        const int resting_edge=side?x+(from_start?0:int(width)):y+(from_start?0:int(height));
+        const int inset=std::max(0,from_start?resting_edge-rail_edge:rail_edge-resting_edge);
+        const int surface_x=x-(side&&from_start?inset:0);
+        const int surface_y=y-(!side&&from_start?inset:0);
+        const float surface_w=width+(side?inset:0), surface_h=height+(side?0:inset);
+        const float slide_offset=(from_start?-1.f:1.f)*(side?surface_w:surface_h)*(1.f-progress);
+        const float offset=slide_offset+(from_start?inset:0);
+        const float dx=side?offset:0.f, dy=side?0.f:offset;
+        const vw::Widget group{begin,ui.scene().rectangles.size(),width,height};
+        if(dx!=0.f||dy!=0.f)ui.move(group,dx,dy);
+        ui.clip(group,{.x=0,.y=0,.width=surface_w,.height=surface_h});
+        // Only the visible card can capture input, never the gap or close animation.
+        std::vector<std::array<std::int32_t,4>> input;
+        if(open&&progress>0.f)popup_input(input,dx,dy,width,height,surface_w,surface_h);
+        ui.surface({.width=int(surface_w),.height=int(surface_h),.anchor=vw::anchor::top|vw::anchor::left,
+                    .layer=vw::Layer::top,.margin={surface_y,0,0,surface_x},.exclusive_zone=-1,
+                    .surface_namespace="jes-plugin-popup",.output=output.name,
+                    .input_regions=std::move(input)});
     });
 
     // Отдельная Surface для резервирования места под панель

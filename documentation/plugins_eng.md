@@ -18,8 +18,8 @@ Use **Plugin API 1.1.0** for new plugins. It supports live bar widgets and can o
 
 ## Creating, building and unpacking a plugin
 
-1. Run `jes-cli initPlugin about-tile` for a native starter, or create `~/.config/JES/plugins/about-tile/` and write the two files below. The current development build scaffolds API 1.2.0; to target 1.1.0, set `api_version` to `1.1.0` in every generated manifest and use only 1.1 features.
-2. Register the folder in `config.toml` as shown under “Connecting a plugin to JES”. Open the center with `jes-cli togglePlugin`.
+1. Run `jes-cli initPlugin about-tile` for a native starter, or create `~/.config/JES/plugins/about-tile/` and write the three files below. The current development build scaffolds API 1.2.0; to target 1.1.0, set `api_version` to `1.1.0` in every generated manifest and use only 1.1 features.
+2. Register the folder in `plugins.toml`, as shown under “Plugin registration and tile manifest”. Open the center with `jes-cli togglePlugin`.
 3. Pack the tested folder with `jes-cli makePlugin about-tile`. This creates an ordinary ZIP archive named `about-tile.jes.pb` in the plugin directory, with the files at the archive root.
 4. To install a trusted archive, place it in the plugin directory, run `jes-cli debuildPlugin about-tile.jes.pb`, then activate the extracted folder. If the destination already exists, the command extracts to a separate directory; review the result before replacing an installed copy.
 
@@ -87,16 +87,36 @@ Save this real **`center.plugin.json`** alongside `entry.facet`:
 
 `api_version` is the JES plugin API version string; integer `api` is the native manifest's schema marker. Declare both in new manifests. `enabled` is a boolean, `permissions` is an array of strings and `tiles` is an array of objects.
 
-Use a permanent UUID for identity and a readable name for display. Copy the same UUID into each manifest and TOML. `[settings].nameFallback` defaults to `true` for older plugins; set it to `false` to require matching UUIDs.
+Save this as the root **`manifest.json`**. The packer reads its permanent UUID from this file.
+
+```json
+{
+  "api_version": "1.1.0",
+  "plugin_version": "1.0",
+  "name": "about-tile",
+  "uuid": "f272a1fd-d0a9-4faa-9aae-125be79ad952",
+  "api_request": [],
+  "main_source": "entry.facet"
+}
+```
+
+Use the same permanent UUID in all manifests and in TOML. The table header is the readable name; do not add a separate `name` key. In `~/.config/JES/config.toml`, set:
 
 ```toml
-[[plugin]]
-name = "about-tile"
+[plugins]
+config = "plugins.toml"
+name-fallback = false
+```
+
+In `~/.config/JES/plugins.toml`, add:
+
+```toml
+[plugin."About Tile"]
 uuid = "f272a1fd-d0a9-4faa-9aae-125be79ad952"
 active = true
 ```
 
-Put this block in `~/.config/JES/config.toml` (see `[settings].directory` for a custom root; `enableFolders = false` disables folder add-ons). Keep names/UUIDs unambiguous. Remove the entry or set `active = false` to revoke access. Opening Plugin Center rechecks its files; a malformed edit can retain the last valid view. `jes-cli reload-daemon` re-reads configuration if you need a clean restart.
+`name-fallback = false` requires UUID matching. Use `true` only for old manifests without a UUID. Changing `active` to `false` revokes access. If the file in `[plugins].config` is missing or malformed, JES does not fall back to old inline grants. Folder loading and its root are controlled by `[plugins].enable-folders` and `[plugins].directory`.
 
 ## Connecting a plugin to JES
 Use **`addon.plugin.json`** for launcher and other add-on slots, not the Center manifest. Keep any combination of the `launcher`, `osd`, `jwindow` and `bar` sections in that one file. This example shows launcher, OSD and Jwindow; it needs the `jwindow.facet` below to show the tab.
@@ -151,7 +171,7 @@ The grid is **3 columns × 7 rows**. Each tile has a unique string `id`, a `titl
 Request `bar` in the public `manifest.json`, declare the widget under `addon.plugin.json → bar.widgets` and enable the same UUID in TOML. API 1.1 supports snapshot `text/icon/visible` and an action to the same add-on’s Jwindow. [Format and working example](plugin-bar-1.1.md).
 
 ## Connecting to JES OSD
-The `osd.feeds` example above is a declarative fixture, not a process-driven feed. In TOML, opt in by setting `osd = true` in the same `[[plugin]]` block. An `id` is unique within the add-on; `type` is `text` or `percent`. A `text` sample uses `text`, a `percent` sample uses `value` (integer 0–100) and `sign`. `interval_seconds` is an integer from 2 to 300. No `command` field is run.
+The `osd.feeds` example above is a declarative fixture, not a process-driven feed. In TOML, opt in by setting `osd = true` in the same `[plugin."About Tile"]` table. An `id` is unique within the add-on; `type` is `text` or `percent`. A `text` sample uses `text`, a `percent` sample uses `value` (integer 0–100) and `sign`. `interval_seconds` is an integer from 2 to 300. No `command` field is run.
 
 ## Connecting to JES Jwindow
 Save this as `jwindow.facet` next to `addon.plugin.json`:

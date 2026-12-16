@@ -1,5 +1,6 @@
 #include "app/actions.hpp"
 #include "app/settings.hpp"
+#include "app/user_templates.hpp"
 #include "bar/popup_presentation.hpp"
 #include "bar/plugin_feed.hpp"
 #include "app/btime_presentation.hpp"
@@ -40,6 +41,8 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
+    if(argc==3 && (std::string_view(argv[1])=="--trust-template" || std::string_view(argv[1])=="--revoke-template"))
+        return user_templates::trust_cli(std::string_view(argv[1])=="--revoke-template",argv[2]);
     JES::register_bundled_fonts();
     // ── 1. SIGINT/SIGTERM блокируем ДО всех потоков, ловим через signalfd ──
     sigset_t sigmask;
@@ -75,10 +78,8 @@ int main(int argc, char** argv) {
     actions.minimap.icons_path=launcher.icons_path;
     actions.minimap.outline_icons=launcher.mono_icons;
     actions.plugin_center.init();
-    actions.wallpaper.enabled = !current_cfg.custom_wallpaper_engine;
-    actions.wallpaper.default_theme_mode = current_cfg.theme_mode;
-    actions.wallpaper.refresh();
     settings.theme_wallpaper = &actions.wallpaper;
+    settings.sync_wallpaper_config(false);
     settings.restore_startup_theme();
     actions.wallpaper.refresh_appearance();
     actions.panels.scripts_path = actions.scripts_path;
@@ -111,6 +112,7 @@ int main(int argc, char** argv) {
     ipc.bind("toggleJwindow", [&](const std::string& tab) { actions.toggle_jwindow(tab); });
     ipc.bind("toggleMap", [&] { actions.toggle_map(); });
     ipc.bind("cycleTheme", [&] { actions.wall_theme(); });
+    ipc.bind("refreshTemplates", [&] { settings.refresh_templates(); });
     ipc.bind("cycleAccent", [&] { actions.wall_accent(); });
     ipc.bind("cycleWallpaperHue", [&] { actions.wall_hue(); });
     ipc.bind("wallType", [&](const std::string& type) {
@@ -467,7 +469,6 @@ int main(int argc, char** argv) {
             if (notification_service.running) notification_cards.set_quiet(current_cfg.do_not_disturb);
             screenpicker.set_notifications(current_cfg.enableScreenshotNotif);
             configure_aura();
-            actions.wallpaper.enabled = !current_cfg.custom_wallpaper_engine;
             if (actions.wallpaper.poll()) settings.refresh_wallpaper_theme();
             if (std::exchange(settings.weather_cache_changed, false)) {
                 if (auto weather = JES::read_weather_cache(); weather.is_object()) {

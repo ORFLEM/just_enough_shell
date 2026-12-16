@@ -12,6 +12,17 @@ int main() {
     const auto sample=[](std::string id) {
         return Json{{"osd_event",{{"id",id},{"title","Status"},{"body","Fixture"}}}};
     };
+    const auto compact=[](Json event){return parse(Json{{"osd_event",std::move(event)}});};
+    assert(compact({{"id","new"},{"text","Done"}})->text=="Done");
+    assert(compact({{"id","level"},{"value",0}})->level==0);
+    assert(compact({{"id","level"},{"value",100}})->level==100);
+    assert(!compact({{"id","level"},{"value",UINT64_MAX}}));
+    assert(!compact({{"id","level"},{"value",-1}}));
+    assert(!compact({{"id","level"},{"value",101}}));
+    assert(!compact({{"id","level"},{"value",true}}));
+    assert(!compact({{"id","level"},{"value",70.0}}));
+    assert(!compact({{"id","level"},{"value",70},{"icon","speaker"}}));
+    assert(!compact({{"id","text"},{"text","carriage\nreturn"}}));
     fs::path home=fs::temp_directory_path()/"jes-osd-test.XXXXXX";
     auto home_string=home.string();
     if (!::mkdtemp(home_string.data())) return 1;

@@ -48,6 +48,7 @@ struct Entry {
     Clock::time_point expires{};
     int dycon_icon = -1;
     std::string body;
+    bool compact_event = false;
 };
 
 struct Input {
@@ -78,7 +79,23 @@ struct Osd::State {
     bool refresh_events() {
         const auto changed=events.refresh(Clock::now(),quiet,plugin_bar::read_payload,
             [this](const auto& owner,const auto& event) {
-                Entry row{.id="event."+owner,.label=event.title,.body=event.body};
+                const auto now=Clock::now();
+                if (std::ranges::any_of(entries,[&](const Entry& e){
+                        return e.expires>now && (e.id=="volume" || e.id=="brightness");
+                    })) return;
+                // Keep one add-on row at a time; it never becomes a queue.
+                std::erase_if(entries,[&](const Entry& e){
+                    return e.id.starts_with("event.") && e.id!="event."+owner;
+                });
+                Entry row{.id="event."+owner,.compact_event=true};
+                if (event.level) {
+                    row.percent=true;
+                    row.amount=*event.level;
+                    row.label=std::to_string(*event.level)+"%";
+                    row.dycon_icon=static_cast<int>(dycon::Glyph::plug);
+                } else {
+                    row.label=event.text.empty()?event.title+" · "+event.body:event.text;
+                }
                 put(std::move(row));
             });
         if (changed) arm();
@@ -192,8 +209,11 @@ struct Osd::State {
     }
 
     void put(Entry item) {
+        if (item.id=="volume" || item.id=="brightness")
+            std::erase_if(entries,[](const Entry& e){return e.compact_event;});
         auto life = 1500ms;
-        if (!item.body.empty()) life=3600ms;
+        if (item.compact_event) life=2500ms;
+        else if (!item.body.empty()) life=3600ms;
         else if (!item.percent) {
             vw::Scene scratch;
             const auto [width, height] = vw::add_text(scratch, item.label, theme.fontFamily,

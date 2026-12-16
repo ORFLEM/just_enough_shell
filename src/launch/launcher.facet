@@ -15,7 +15,11 @@ view Launcher(state, actions) {
     let listHeight = 513 - 2 * listInset
     let previewWidth = listWidth - 16
     S.Rectangle(width: 1000, height: 513, color: "bg1", type: 1, depth: 0) {
-        S.Shader(path: state.shader_path, width: leftWidth, height: 513, depth: 0, place: { x: 0, y: 0 })
+        if state.picture_path != "" {
+            S.Image(path: state.picture_path, width: leftWidth, height: 513, fit: "cover", depth: 0, place: { x: 0, y: 0 })
+        } else {
+            S.Shader(path: state.shader_path, width: leftWidth, height: 513, depth: 0, place: { x: 0, y: 0 })
+        }
         S.Rectangle(width: tabPanelWidth, height: 52, color: "bg1", depth: 1, place: { x: tabInset, y: tabInset }) {
             if state.use_custom_search_icon() {
                 S.Text(text: state.search_icon(), role: "body", icon_font: true, color: "font", place: { x: 10, y: 16 })

@@ -1,4 +1,6 @@
 #include "app/config.hpp"
+#include "app/config_v2.hpp"
+#include <cctype>
 #include "jes_lib/jes_font_settings.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -20,7 +22,40 @@ std::optional<AppConfig> load_app_config() {
     }
     try {
         auto tbl = toml::parse_file(config_path.string());
-        const auto aura=tbl["CoreAura"];
+        const auto aura=config_v2::aura(tbl);
+        const auto wall_dirs=[&](const char* key) -> std::optional<std::vector<std::string>> {
+            const auto* list=tbl["wallpaper-engine"][key].as_array();
+            if(!list) return std::nullopt;
+            std::vector<std::string> out;
+            for(const auto& value:*list) {
+                if(out.size()>=64)break;
+                if(auto item=value.value_exact<std::string>();item&&!item->empty())
+                    out.push_back(config_v2::path(*item,config_path));
+            }
+            return out;
+        };
+        cfg.wallpaper_static_dirs=wall_dirs("static-dirs");
+        cfg.wallpaper_video_dirs=wall_dirs("video-dirs");
+        cfg.wallpaper_shader_dirs=wall_dirs("shader-dirs");
+        if (const auto* wall=tbl["wallpaper-engine"].as_table()) {
+            const auto path=[&](const char* key) -> std::optional<std::string> {
+                if (auto v=(*wall)[key].value<std::string>()) return config_v2::path(*v,config_path);
+                return std::nullopt;
+            };
+            const auto fps=(*wall)["video-fps"].value<int>();
+            cfg.wallpaper_engine=JES::Wallpaper::EngineConfig{
+                .catalog_file=path("catalog-file"),.catalog_root=path("catalog-root"),
+                .catalog_public_file=path("catalog-public-file"),.video_catalog_file=path("catalog-video-file"),
+                .video_fps=fps?std::optional(std::clamp(*fps,0,60)):std::nullopt,
+                .video_vaapi=(*wall)["video-vaapi"].value<bool>()};
+        }
+        const auto te=tbl["tengine"];
+        if(auto v=te["style"].value_exact<std::string>();v&&(*v=="classic"||*v=="vibrant")) cfg.theme_style=*v;
+        if(auto v=te["mode"].value_exact<std::string>();v&&(*v=="dark"||*v=="light"||*v=="auto")) cfg.v2_theme_mode=*v;
+        cfg.user_theme_templates=te["user-gen"].value_or(false);
+        cfg.high_contrast=te["contrast"].value_or(std::string{})=="high";
+        if(tbl["launcher"]["picture"].value_or(false))
+            cfg.launcher_picture=config_v2::path(tbl["launcher"]["picture-path"].value_or(std::string{}),config_path);
         cfg.core_aura.enabled=aura["enabled"].value_or(true);
         cfg.core_aura.cpu=aura["cpu"].value_or(true);
         cfg.core_aura.gpu=aura["gpu"].value_or(true);
@@ -41,8 +76,11 @@ std::optional<AppConfig> load_app_config() {
         cfg.core_aura.cpu_threshold=static_cast<unsigned>(std::clamp(aura["cpu_threshold"].value_or(aura["cpu_threshold_percent"].value_or(85)),1,100));
         cfg.core_aura.gpu_threshold=static_cast<unsigned>(std::clamp(aura["gpu_threshold"].value_or(aura["gpu_threshold_percent"].value_or(85)),1,100));
         cfg.core_aura.plugin_path=aura["plugin_file"].value_or(std::string{});
-        cfg.plugins = JES::PluginConfig::parse(tbl);
-        if (auto settings = tbl["settings"].as_table()) {
+        cfg.core_aura.resource_poll_interval_sec = std::clamp(aura["resource-poll-interval-sec"].value_or(1),1,60);
+        cfg.plugins = JES::PluginConfig::load(tbl,config_path);
+        const auto both=config_v2::settings(tbl);
+        const auto* settings=&both;
+        {
             if (const auto* command = (*settings)["logout_command"].as_array()) {
                 for (const auto& arg : *command) {
                     if (const auto value = arg.value<std::string>()) cfg.logout_command.push_back(*value);
@@ -56,6 +94,8 @@ std::optional<AppConfig> load_app_config() {
             cfg.do_not_disturb = (*settings)["doNotDisturb"].value_or(false);
             cfg.enableScreenshotNotif = (*settings)["enableScreenshotNotif"].value_or(true);
             cfg.wm = (*settings)["wm"].value_or(std::string("auto"));
+            if(tbl["window-manager"]["name"].is_string())
+                std::transform(cfg.wm.begin(),cfg.wm.end(),cfg.wm.begin(),[](unsigned char c){return char(std::tolower(c));});
             cfg.wm_type = (*settings)["wm_type"].value_or(std::string("auto"));
             if (cfg.wm_type == "coodrinates") cfg.wm_type = "coordinates";
             if (cfg.wm_type != "coordinates" && cfg.wm_type != "workspaces") cfg.wm_type = "auto";
@@ -68,6 +108,7 @@ std::optional<AppConfig> load_app_config() {
             cfg.workspaces.maximum = std::clamp((*settings)["maxWS"].value_or(10), 1, JES::max_workspace_slots);
             cfg.workspaces.shown = std::clamp((*settings)["showWS"].value_or(5), 1, cfg.workspaces.maximum);
             cfg.minibar = (*settings)["minibar"].value_or(false);
+            cfg.jwindow_button = (*settings)["jwindow_button"].value_or(false);
             cfg.nanoPlayer = (*settings)["nanoPlayer"].value_or(false);
             cfg.enable_base16 = (*settings)["enable_base16"].value_or(false);
             cfg.remember_ui = (*settings)["remember_ui"].value_or(true);
@@ -115,7 +156,8 @@ std::optional<AppConfig> load_app_config() {
         std::cout << "[config] Успешно прочитан config.toml (vsync="
                   << cfg.vsync << ", tickrate=" << cfg.tickrate << ")" << std::endl;
     } catch (const toml::parse_error& err) {
-        std::cerr << "[config] Ошибка парсинга TOML: " << err << std::endl;
+        const auto where=err.source().begin;
+        std::cerr << "[config] Invalid TOML: line " << where.line << ", column " << where.column << std::endl;
         return std::nullopt;
     }
     return cfg;

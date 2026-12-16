@@ -85,6 +85,7 @@ Datei: `~/.config/JES/config.toml` ([settings]).
 - `mainRad / barHeight / barOnTop` — `10 / 30 / true`: Radius, Höhe und Position der Leiste.
 - `minibar / minibar-size` — `false / 1920`: zentrierte kompakte Leiste und ihre Breite in logischen Pixeln (begrenzt durch Bildschirm und Ränder).
 - `bar-position`: Bildschirmkante (`top`, `bottom`, `left`, `right`). Ohne Angabe gilt `barOnTop`. Bei einer vertikalen Leiste bestimmt `barHeight` die Dicke und `minibar-size` die vertikale Länge.
+- `jwindow_button = true` zeigt eine Schaltfläche neben der Hintergrundauswahl. Sie öffnet und schließt dasselbe Jwindow wie das Tastenkürzel, ohne seine Position zu ändern. Standardmäßig aus.
 - `autoWS / showWS / maxWS` — `false / 5 / 10`: manuell `showWS` Plätze (1 bis `maxWS`); automatisch erscheinen belegte Arbeitsflächen, die aktive und bei Platz eine leere. Weitere fahren beim Darüberfahren aus. `maxWS` (1–15) begrenzt die Plätze; die aktive bleibt auch darüber hinaus sichtbar. Nicht vorhandene Niri-Plätze und ZWWM-Tags über 9 bleiben verborgen. Fehlt Platz, legt sich die ausgeklappte Leiste über benachbarte Blöcke, ohne sie zu verschieben. Bei Platzmangel blendet die Uhr die Sekunden aus.
 - `fontSize / fontFamily / iconFamily` — `17 / Mononoki Nerd Font Propo / fontFamily`: Text und Symbole.
 - `wtw / spacing / margins` — `6 / 3 / 3`: Widget-Abstand, Blockabstand und Einzüge.

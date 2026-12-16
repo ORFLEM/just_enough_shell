@@ -67,11 +67,16 @@ def configuration():
     path = directory().parent / "config.toml"
     try:
         with path.open("rb") as stream:
-            entries = tomllib.load(stream).get("secrets", {})
+            config = tomllib.load(stream)
+            entries = config.get("secrets", {})
+            keys = config.get("keys", {})
+            if not isinstance(entries, dict) or not isinstance(keys, dict):
+                raise SecretError("В config.toml ожидается таблица [keys] или [secrets].")
+            entries = {**entries, **keys}
     except (OSError, ValueError):
         raise SecretError("Не удалось прочитать config.toml.") from None
     if not isinstance(entries, dict):
-        raise SecretError("В config.toml ожидается таблица [secrets].")
+        raise SecretError("В config.toml ожидается таблица [keys] или [secrets].")
     return entries
 
 
@@ -96,7 +101,7 @@ def reference(name, entry):
 
 def resolve(name):
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
-        raise SecretError("Ожидается имя секции secrets, например openweather.")
+        raise SecretError("Ожидается имя ссылки, например openweather.")
     entries = configuration()
     if name not in entries:
         raise SecretError(f"{name}: ссылка не задана в config.toml.")

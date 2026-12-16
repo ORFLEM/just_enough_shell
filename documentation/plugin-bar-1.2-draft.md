@@ -1,6 +1,6 @@
 # Plugin API 1.2.0 draft: anchored cards and event OSD
 
-This contract is experimental. It does not change the native worker ABI or
+JES 1.2.0 RC includes this API as a beta. The contract is still experimental. It does not change the native worker ABI or
 turn Jwindow into a popup. API 1.0 manifests stay compatible; API 1.1
 retains its live widgets and optional Jwindow action. Declare 1.2.0 in both
 manifests for the additions below, with the same permanent UUID and name.

@@ -46,9 +46,12 @@ vw::Widget draw(vw::Ui& ui, Visual v, float size, const vw::Color& color, vw::Pl
     const int mix=std::lround(24.f*std::clamp(v.mix,0.f,1.f));
     const int drift=std::lround(12.f*std::clamp(v.drift,-1.f,1.f));
     const bool is_rain=v.from==Glyph::rain || v.to==Glyph::rain;
-    const int strength=is_rain?std::lround(12.f*std::clamp(v.rain_strength,0.f,1.f)):0;
-    const int phase=strength?std::lround(28.f*std::clamp(v.rain_phase,0.f,1.f))%28:0;
-    const int drift_key=is_rain && strength?0:drift;
+    const bool is_snow=(v.from==Glyph::snow||v.to==Glyph::snow)&&v.snow_phase>=0.f;
+    const int strength=(is_rain||is_snow)?std::lround(12.f*std::clamp(v.rain_strength,0.f,1.f)):0;
+    const int phase=is_rain&&strength?std::lround(28.f*std::clamp(v.rain_phase,0.f,1.f))%28:0;
+    constexpr int snow_frames=60;
+    const int snow=is_snow&&strength?std::lround(snow_frames*std::clamp(v.snow_phase,0.f,1.f))%snow_frames:-1;
+    const int drift_key=(is_rain||is_snow)&&strength?0:drift;
     const bool is_power=v.from==Glyph::power || v.to==Glyph::power;
     const int power=is_power?std::lround(48.f*std::clamp(v.power_hover,0.f,1.f)):0;
     const int menu_motion=menu?std::lround(32.f*std::clamp(v.menu_motion,0.f,1.f)):0;
@@ -58,7 +61,7 @@ vw::Widget draw(vw::Ui& ui, Visual v, float size, const vw::Color& color, vw::Pl
     const bool live_clock=(v.from==Glyph::clock||v.to==Glyph::clock)&&v.dial.hour>=0.f&&v.dial.minute>=0.f;
     const int hour=live_clock?std::lround(8.f*v.dial.hour)%96:-8;
     const int minute=live_clock?std::lround(8.f*v.dial.minute)%96:-8;
-    const std::array<int,15> key{static_cast<int>(pixels),static_cast<int>(v.from),static_cast<int>(v.to),mix,drift_key,phase,strength,power,menu_motion,levels[0],levels[1],levels[2],levels[3],hour,minute};
+    const std::array<int,16> key{static_cast<int>(pixels),static_cast<int>(v.from),static_cast<int>(v.to),mix,drift_key,phase,strength,power,menu_motion,levels[0],levels[1],levels[2],levels[3],hour,minute,snow};
     struct Entry { decltype(key) id; vw::Bitmap bitmap; };
     static thread_local std::deque<Entry> usual_cache, menu_endpoints, menu_motion_cache;
     const bool endpoint=menu_motion==0||menu_motion==32;
@@ -69,7 +72,7 @@ vw::Widget draw(vw::Ui& ui, Visual v, float size, const vw::Color& color, vw::Pl
     auto it=std::find_if(cache.begin(),cache.end(),[&](const Entry& e){return e.id==key;});
     if(it==cache.end()) {
         auto rgba=std::make_shared<std::vector<std::uint32_t>>(paint({v.from,v.to,float(mix)/24,float(drift_key)/12,float(phase)/28,float(strength)/12,float(power)/48,float(menu_motion)/32,
-            {float(levels[0])/24,float(levels[1])/24,float(levels[2])/24,float(levels[3])/24},{float(hour)/8,float(minute)/8}},pixels));
+            {float(levels[0])/24,float(levels[1])/24,float(levels[2])/24,float(levels[3])/24},{float(hour)/8,float(minute)/8},snow<0?-1.f:float(snow)/snow_frames},pixels));
         if(cache.size()>=cache_limit) cache.pop_front();
         cache.push_back({key,{.width=pixels,.height=pixels,.rgba=std::move(rgba)}});
         it=std::prev(cache.end());
@@ -95,7 +98,7 @@ vw::Widget DyconIcon(vw::Ui& ui, const DyconIconProps& props) {
     const auto dial=props.clockTime.empty()?dycon::ClockDial{}:
         dycon::animate_clock("bar.horizontal.dial."+std::string(vw::current_output().name),props.clockTime);
     return dycon::draw(ui,{props.previous<0.f?target:icon(props.previous),target,props.progress,props.drift,
-                         props.rainPhase,props.rainStrength,button_hover_amount(props.hoverButton),props.menuMotion,{-1.f,0.f,0.f,0.f},dial},
+                         props.rainPhase,props.rainStrength,button_hover_amount(props.hoverButton),props.menuMotion,{-1.f,0.f,0.f,0.f},dial,props.snowPhase},
                        std::clamp(props.size,1.f,menu?250.f:112.f),ink,props.place);
 }
 } // namespace JES::spectralium

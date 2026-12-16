@@ -56,7 +56,7 @@ inline PixelBands pixel_bands(float extent,int n,float ideal_gap,float scale) {
 
 struct Input {
     float width=0, pad=4, gap=4, clock=0, weather=0;
-    float launcher=0, avatar=0, wallpaper=0, title=0;
+    float launcher=0, avatar=0, wallpaper=0, jwindow=0, title=0;
     std::array<float,5> coordinates{}; // full, integer + zoom, integer, compact, hidden
     std::vector<float> workspaces;
     std::array<float,4> power{}; // full, tight, compact, icon
@@ -66,7 +66,7 @@ struct Input {
     float arrow=0, widget_min=0;
 };
 struct Layout {
-    Cell launch, wallpaper, coordinates, title, weather, clock, cava, player, volume, keyboard, power, wheel;
+    Cell launch, wallpaper, jwindow, coordinates, title, weather, clock, cava, player, volume, keyboard, power, wheel;
     std::vector<Cell> workspaces, widgets;
     int coordinate_mode=4, power_mode=3;
     float gap=0, arrow=0, workspace_room=0;
@@ -129,16 +129,20 @@ inline Layout solve(const Input& i) {
     const float spare=std::min(i.cava,std::max(0.f,r-R));
     if(p.player && spare>=cava_min_width) p.cava=right(spare);
 
+    const float shortcut=i.jwindow>0 ? i.jwindow+g : 0.f;
     const float small_title=i.title>0 ? std::min(i.title,72.f) : 0;
     const float title_floor=i.title>0 ? std::min(i.title,40.f) : 0;
     // At the floor a useful carousel glyph and the launcher are better than
     // an unreadable title; leave the title absent rather than overlapping.
-    const float useful_title=left_budget>=i.avatar+i.wallpaper+small_title+55.f+4*g
+    const float useful_title=left_budget>=i.avatar+i.wallpaper+shortcut+small_title+55.f+4*g
         ? small_title : 0;
-    p.show_name=left_budget>=i.launcher+i.wallpaper+i.coordinates.front()+useful_title
+    p.show_name=left_budget>=i.launcher+i.wallpaper+shortcut+i.coordinates.front()+useful_title
         +(i.widgets.empty()?0.f:std::max(60.f,i.widget_min+i.arrow*2))+5*g;
     p.launch=left(p.show_name?i.launcher:i.avatar);
     p.wallpaper=left(i.wallpaper);
+    const float min_nav = !i.workspaces.empty() ? i.workspaces.front()+g
+        : i.coordinates[3]>0 ? i.coordinates[3]+g : 0.f;
+    if((p.wallpaper || (i.wallpaper<=0 && p.launch)) && i.jwindow>0 && L-l+.01f>=i.jwindow+g+min_nav) p.jwindow=left(i.jwindow);
     const float title_reserve=useful_title && useful_title+g<=L-l?useful_title+g:0;
     const float wheel_reserve=i.widgets.empty()?0.f:i.arrow*2+i.widget_min+g;
     auto spare_fixed=[&](float v, float extra) {return v<=std::max(0.f,L-l-extra)+.01f;};

@@ -18,7 +18,7 @@
 
 namespace JES::dycon {
 
-enum class Glyph { unknown, power, sun, moon, partly, cloud, rain, storm, snow, fog, volume_mute, volume_low, volume_medium, volume_high, keyboard, volume_quiet, transport_play=24, transport_pause, clock, calendar, wallpaper, user, plug, search = 40, clipboard, app_fallback, map_expand, map_shrink, map_center, menu_shutdown = 57, menu_restart, menu_logout, menu_sleep, menu_lock, close = 70, refresh, image, film, shader, selected_dot, add, remove, check, count };
+enum class Glyph { unknown, power, sun, moon, partly, cloud, rain, storm, snow, fog, volume_mute, volume_low, volume_medium, volume_high, keyboard, volume_quiet, transport_play=24, transport_pause, clock, calendar, wallpaper, user, plug, search = 40, clipboard, app_fallback, map_expand, map_shrink, map_center, menu_shutdown = 57, menu_restart, menu_logout, menu_sleep, menu_lock, close = 70, refresh, image, film, shader, selected_dot, add, remove, check, jwindow, count };
 
 inline Glyph weather_glyph(std::string_view code, std::string_view legacy = {}) {
     if (code.size() == 3 && (code[2] == 'd' || code[2] == 'n')) {
@@ -346,7 +346,7 @@ inline Scene clock_pose(float t,ClockDial dial={}) {
     return out;
 }
 
-inline Scene make_glyph(Glyph g, float drift=0.f, float rain_phase=0.f, float rain_strength=0.f, float power_hover=0.f, float menu_motion=0.f) {
+inline Scene make_glyph(Glyph g, float drift=0.f, float rain_phase=0.f, float rain_strength=0.f, float power_hover=0.f, float menu_motion=0.f, float snow_phase=-1.f) {
     drift=std::clamp(drift,-1.f,1.f);
     if(power_menu_glyph(g))return power_menu_scene(g,menu_motion);
     switch (g) {
@@ -426,6 +426,9 @@ inline Scene make_glyph(Glyph g, float drift=0.f, float rain_phase=0.f, float ra
     case Glyph::transport_pause: return transport_pose(1.f);
     case Glyph::clock: return clock_pose(0.f);
     case Glyph::calendar: return clock_pose(1.f);
+    case Glyph::jwindow: return {{{rounded_frame(3,4,21,20,2),
+        {{10,4},{10,20}},{{6.5f,9},{6.5f,9}},{{6.5f,14},{6.5f,14}},{{13.5f,10},{17.5f,10}},
+        {{13.5f,14},{17.5f,14}}}}};
     case Glyph::wallpaper: return {{{rounded_frame(3,4,21,20,2),
         {{5.8f,16},{9.5f,12.3f},{12,14.8f},{15.7f,11.1f},{18.5f,13.8f}},
         {{8,8.5f},{8,8.5f}}}}};
@@ -472,6 +475,24 @@ inline Scene make_glyph(Glyph g, float drift=0.f, float rain_phase=0.f, float ra
                     marks.paths.push_back({q+Point{drift*.48f,0},q+Point{.12f+drift*.48f,0}});
             }
         }
+        if (g==Glyph::snow && snow_phase>=0.f && rain_strength>0.f) {
+            // Approved four-flake forecast pose: smooth entry and exit,
+            // a slight sideways gust, and no movement in the cloud itself.
+            struct Flake { float x, offset, sway, radius; };
+            constexpr Flake flakes[]{{6.7f,.06f,1.24f,1.f},{10.7f,.61f,-1.03f,.86f},
+                                     {14.6f,.33f,1.08f,1.03f},{18.6f,.81f,1.06f,.92f}};
+            const auto ease=[](float x) { x=std::clamp(x,0.f,1.f); return x*x*(3.f-2.f*x); };
+            marks.opacity=1.f-rain_strength;
+            Scene scene{{{std::move(cloud)}, {}, 1.f},std::move(marks)};
+            for (const auto& flake:flakes) {
+                const float p=std::fmod(snow_phase+flake.offset,1.f);
+                const float s=std::sin(p*2.f*pi);
+                const Point center{flake.x+flake.sway*s+(p-.5f)*1.10f,14.85f+8.05f*(p+.043f*s)};
+                scene.push_back({{{center,center}}, {}, ease(p/.21f)*ease((1.f-p)/.25f)*rain_strength,
+                                 1.f,flake.radius});
+            }
+            return scene;
+        }
         if (g!=Glyph::rain || rain_strength<=0.f)
             return {{{std::move(cloud)}, {}, 1.f},std::move(marks)};
         Scene scene{{{std::move(cloud)}, {}, 1.f},std::move(marks)};
@@ -508,6 +529,7 @@ struct Visual {
     float mix=1.f,drift=0.f,rain_phase=0.f,rain_strength=0.f,power_hover=0.f,menu_motion=0.f;
     VolumePose volume{-1.f,0.f,0.f,0.f};
     ClockDial dial{};
+    float snow_phase=-1.f; // Opt-in forecast snowfall; static and large icons keep their pose.
 };
 
 // Shared weather layers are paired by meaning, not by draw order or
@@ -568,7 +590,7 @@ inline Scene compose(Visual v) {
         if(v.from==Glyph::calendar && v.to==Glyph::clock) return clock_pose(1.f-std::clamp(v.mix,0.f,1.f),v.dial);
         if(v.to==Glyph::clock && v.from==Glyph::clock) return clock_pose(0.f,v.dial);
     }
-    const auto scene = [&](Glyph icon) { return make_glyph(icon,v.drift,v.rain_phase,v.rain_strength,v.power_hover,v.menu_motion); };
+    const auto scene = [&](Glyph icon) { return make_glyph(icon,v.drift,v.rain_phase,v.rain_strength,v.power_hover,v.menu_motion,v.snow_phase); };
     if(v.mix>=1.f || v.from==v.to) return scene(v.to);
     if(v.mix<=0.f) return scene(v.from);
     const auto clouds=[](Glyph g) { return g==Glyph::partly || g==Glyph::cloud; };

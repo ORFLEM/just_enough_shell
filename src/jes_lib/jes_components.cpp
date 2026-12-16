@@ -298,8 +298,10 @@ vw::Widget Button(vw::Ui& ui, const ButtonProps& props,
 
     const float inset = std::clamp(JES::theme.subInset, 0.0f,
                                    std::max(0.0f, std::min(props.width, props.height) / 2));
+    const float left = props.hover_inset_left < 0.f ? inset : std::min(props.hover_inset_left, props.width * .5f);
+    const float right = props.hover_inset_right < 0.f ? inset : std::min(props.hover_inset_right, props.width * .5f);
     auto glow = ui.rectangle({
-        .width = props.width - 2 * inset,
+        .width = props.width - left - right,
         .height = props.height - 2 * inset,
         .radius = std::max(0.0f, r - inset),
         .color = {hover_color[0], hover_color[1], hover_color[2],
@@ -307,6 +309,7 @@ vw::Widget Button(vw::Ui& ui, const ButtonProps& props,
         .border_width = thumbnail_hover && amount > 0.f ? 2.f : 0.f,
         .border_color = {hover_color[0], hover_color[1], hover_color[2], hover_color[3] * amount}
     });
+    if (left != right) ui.move(glow, (left - right) * .5f, 0.f);
     const auto foreground = bar_media_hover
         ? JES::accent_ink(JES::theme.fontDark, hover_color)
         : JES::theme.light_mode ? text_normal

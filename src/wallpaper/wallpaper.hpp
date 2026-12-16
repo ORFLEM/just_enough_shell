@@ -71,6 +71,16 @@ struct Wallpaper {
     std::string tab = "image", query, scheme = "scheme-tonal-spot";
     std::string mode = "image", selected, shader, error;
     std::string theme_mode, default_theme_mode = "dark";
+    std::optional<std::string> configured_style, configured_mode;
+    std::optional<std::vector<std::string>> configured_images, configured_videos, configured_shaders;
+    struct EngineConfig {
+        std::optional<std::string> catalog_file, catalog_root, catalog_public_file, video_catalog_file;
+        std::optional<int> video_fps;
+        std::optional<bool> video_vaapi;
+        bool complete() const { return catalog_file && catalog_root && catalog_public_file && video_catalog_file && video_fps && video_vaapi; }
+        bool operator==(const EngineConfig&) const = default;
+    };
+    std::optional<EngineConfig> configured_engine;
     bool cycle_accent_choice(int direction=1);
     bool has_accent_choice() const;
     std::string accent_choice_label() const;
@@ -143,11 +153,11 @@ struct Wallpaper {
     void draw(vw::Ui& ui, const vw::Output& output);
 
 private:
-    std::filesystem::path settings_, cache_, previews_, shader_dir_;
+    std::filesystem::path settings_, state_path_, cache_, previews_;
     std::filesystem::file_time_type config_time_{};
     int accent_choice_ = 0;
     std::string accent_choice_wall_;
-    std::vector<std::string> images_, videos_;
+    std::vector<std::string> images_, videos_, shaders_;
     std::vector<WallEntry> entries_;
     wall_catalog::Catalog catalog_;
     std::filesystem::path catalog_file_, catalog_root_, catalog_public_file_, theme_index_file_, video_catalog_file_;

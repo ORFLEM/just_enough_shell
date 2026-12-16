@@ -38,6 +38,13 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
     let title_y = meta_h * 0.24
     let artist_y = meta_h * 0.60
     let key_w = controls_w / 3.0
+    let hover_edge = S.mar(1.2) - S.mar(1.0)
+    let hover_seam = hover_edge / 2.0
+    // Round only the visual seams (57 / 115 px in this 172 px row).
+    // The full-size hit targets still split the transport into equal thirds.
+    let hover_snap = key_w - 57.0
+    let hover_outer_seam = hover_seam + hover_snap
+    let hover_center_seam = hover_seam - hover_snap
 
     // Only the reveal fraction is animated. An animated width/height must
     // never become the moving target of a second position animation.
@@ -150,6 +157,7 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
         ) {
             S.Button(
                 id: "player.previous",
+                hover_inset_left: hover_edge, hover_inset_right: hover_outer_seam,
                 width: key_w,
                 height: transport_h,
                 variant: S.lightMode() ? "selection-accent-hover" : "itransparent",
@@ -160,6 +168,7 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
             }
             S.Button(
                 id: "player.play-pause",
+                hover_inset_left: hover_center_seam, hover_inset_right: hover_center_seam,
                 width: key_w,
                 height: transport_h,
                 variant: S.lightMode() ? "selection-accent-hover" : "itransparent",
@@ -173,6 +182,7 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
             }
             S.Button(
                 id: "player.next",
+                hover_inset_left: hover_outer_seam, hover_inset_right: hover_edge,
                 width: key_w,
                 height: transport_h,
                 variant: S.lightMode() ? "selection-accent-hover" : "itransparent",

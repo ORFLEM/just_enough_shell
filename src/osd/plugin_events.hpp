@@ -16,7 +16,8 @@ using Clock=std::chrono::steady_clock;
 using plugin_bar::Json;
 
 struct Event {
-    std::string id, title, body;
+    std::string id, title, body, text;
+    std::optional<int> level;
 };
 
 inline bool clean(std::string_view v, std::size_t limit) {
@@ -35,15 +36,26 @@ inline bool clean(std::string_view v, std::size_t limit) {
 
 inline std::optional<Event> parse(const Json& snapshot) {
     const auto it=snapshot.find("osd_event");
-    if (it==snapshot.end() || !it->is_object() || it->size()!=3) return {};
+    if (it==snapshot.end() || !it->is_object()) return {};
     const auto field=[&](const char* key)->std::string {
         const auto x=it->find(key);
         return x!=it->end() && x->is_string()?x->get<std::string>():std::string{};
     };
-    Event e{field("id"),field("title"),field("body")};
+    Event e{.id=field("id")};
     constexpr std::string_view id_chars="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
-    if (e.id.empty() || e.id.size()>64 || e.id.find_first_not_of(id_chars)!=e.id.npos ||
-        !clean(e.title,80) || !clean(e.body,240)) return {};
+    if (e.id.empty() || e.id.size()>64 || e.id.find_first_not_of(id_chars)!=e.id.npos) return {};
+    if (it->size()==2) {
+        if (it->contains("text")) {
+            e.text=field("text");
+            if (!clean(e.text,80)) return {};
+        } else if (const auto v=it->find("value"); v!=it->end() && v->is_number_integer() && *v>=0 && *v<=100) {
+            e.level=v->get<int>();
+        } else return {};
+    } else if (it->size()==3) {
+        e.title=field("title");
+        e.body=field("body");
+        if (!clean(e.title,80) || !clean(e.body,240)) return {};
+    } else return {};
     return e;
 }
 

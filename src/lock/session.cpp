@@ -1,6 +1,7 @@
 #include "lock/preview.hpp"
 #include "jes_lib/jes_bundled_fonts.hpp"
 #include "jes_lib/jes_font_settings.hpp"
+#include "app/config_v2.hpp"
 #include "lock/appearance.hpp"
 #include "lock/clock_transition.hpp"
 #include "jes_lib/jes_theme.hpp"
@@ -111,9 +112,8 @@ struct CornerAppearance {
         if (lock_config.empty()) return;
         try {
             const auto doc = toml::parse_file((lock_config.parent_path() / "config.toml").string());
-            const auto settings = doc["settings"];
-            if (const auto* table = settings.as_table())
-                JES::apply_font_settings(JES::theme,*table);
+            const auto settings = JES::app::config_v2::settings(doc);
+            JES::apply_font_settings(JES::theme,settings);
             const auto size = [&](const char* key, float fallback) {
                 if (auto v = settings[key].value<double>(); v && std::isfinite(*v))
                     return float(std::clamp(*v, 0., 100.));

@@ -80,6 +80,9 @@ private:
     float painted_rail_length = 0.f;
     JES::adaptive_bar::Carousel bar_carousel;
     JES::spectralium::ButtonFrame::States plugin_popup_buttons;
+    // Keep only the last painted data, never its input handlers, for close.
+    std::optional<JES::adaptive_bar::Carousel::Popup> painted_plugin_popup;
+    std::string painted_popup_output;
     std::array<JES::spectralium::ButtonFrame::States, 4> rail_buttons;
 };
 

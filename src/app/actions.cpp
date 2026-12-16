@@ -127,9 +127,25 @@ void AppActions::lock_choose_background() {
 
 void AppActions::wall_tab(const std::string& value) { wallpaper.select_tab(value); }
 
-void AppActions::wall_accent() { if (!picking_lock_background) wallpaper.choose_scheme(wallpaper.scheme == "scheme-vibrant" ? "classic" : "vibrant"); }
+void AppActions::wall_accent() {
+    if(picking_lock_background) return;
+    const auto value=wallpaper.scheme=="scheme-vibrant"?"classic":"vibrant";
+    if(wallpaper.configured_style) {
+        if(settings.write_theme_setting("style",value)) settings.reload_config();
+        else wallpaper.error="Could not save [tengine].style";
+    } else wallpaper.choose_scheme(value);
+}
 
-void AppActions::wall_theme(int direction) { if (!picking_lock_background && wallpaper.cycle_theme(direction)) settings.reload_theme(); }
+void AppActions::wall_theme(int direction) {
+    if(picking_lock_background) return;
+    if(wallpaper.configured_mode) {
+        const auto& value=*wallpaper.configured_mode;
+        const auto index=value=="auto"?0:value=="light"?1:2;
+        const auto next=std::array{"auto","light","dark"}[(index+(direction<0?2:1))%3];
+        if(settings.write_theme_setting("mode",next)) settings.reload_config();
+        else wallpaper.error="Could not save [tengine].mode";
+    } else if(wallpaper.cycle_theme(direction)) settings.reload_theme();
+}
 
 void AppActions::wall_hue(int direction) { if(!picking_lock_background && wallpaper.cycle_accent_choice(direction)) settings.reload_theme(); }
 

@@ -4,44 +4,104 @@ set -uo pipefail
 
 CONFIG_FILE="$HOME/.config/JES/config.toml"
 if [[ ! -f "$CONFIG_FILE" ]]; then
+    if [[ "${1:-}" == "--directory" ]]; then
+        local_config="${XDG_CONFIG_HOME:-}"
+        [[ "$local_config" == /* ]] || local_config="$HOME/.config"
+        printf '%s\n' "$local_config/JES/plugins"
+        exit 0
+    fi
     echo "Ошибка: файл конфига не найден: $CONFIG_FILE" >&2
     exit 1
 fi
 
-# --- Парсим config.toml один раз в JSON для доступа к [[plugin]] блокам ---
-CONFIG_JSON="{}"
-if command -v taplo &>/dev/null; then
-    CONFIG_JSON=$(taplo get -f "$CONFIG_FILE" -o json 2>/dev/null || echo "{}")
-fi
+# Use a TOML parser rather than matching assignments in unrelated sections.
+CONFIG_JSON=$(python3 - "$CONFIG_FILE" <<'PYTHON'
+import json, os, re, sys, tomllib
+from pathlib import Path
 
-# --- Директория плагинов из конфига ---
-DIR=$(grep -E '^[[:space:]]*directory[[:space:]]*=' "$CONFIG_FILE" \
-    | head -1 | awk -F '=' '{print $2}' \
-    | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;s/^"//;s/"$//')
-DIR="${DIR/#\~/$HOME}"
-DIR="${DIR:-$HOME/.config/JES/plugins}"
+path = Path(sys.argv[1])
+def resolve(value, relative=True):
+    if not isinstance(value, str) or not value or "\0" in value:
+        return ""
+    if value.startswith("~/"):
+        value = str(Path.home()) + value[1:]
+    if not relative and not os.path.isabs(value):
+        return ""
+    return os.path.normpath(path.parent / value)
 
-if [[ -z "$DIR" || ! -d "$DIR" ]]; then
+def flag(table, key, fallback):
+    value = table.get(key, fallback)
+    return value if isinstance(value, bool) else fallback
+
+def public(value):
+    if isinstance(value, dict):
+        def safe(key):
+            k = re.sub(r"[^a-z0-9]", "", key.lower())
+            return k not in {"key", "keys", "appid", "secret", "secrets"} and not k.endswith((
+                "apikey","accesskey","accesskeyid","secretkey","privatekey","openweatherkey",
+                "searchkey","password","passwd","passphrase","token","clientsecret","credential","credentials"))
+        return {k: public(v) for k,v in value.items() if safe(k)}
+    if isinstance(value, list):
+        return [public(v) for v in value]
+    return value if isinstance(value, (str, bool, int, float)) else None
+
+try:
+    with path.open("rb") as file:
+        doc = tomllib.load(file)
+except (OSError, ValueError):
+    sys.exit("Could not read JES config.toml.")
+
+settings = doc.get("settings", {})
+settings = settings if isinstance(settings, dict) else {}
+v2 = doc.get("plugins")
+rows = doc.get("plugin", [])
+external_path = ""
+if isinstance(v2, dict):
+    enabled = flag(v2, "enabled", True)
+    folders = flag(v2, "enable-folders", True)
+    fallback = flag(v2, "name-fallback", True)
+    directory = resolve(v2.get("directory"))
+    external_path = resolve(v2.get("config"))
+    if not enabled:
+        rows = []
+    elif "config" in v2:
+        rows = []
+        try:
+            if not external_path or not Path(external_path).is_file():
+                raise ValueError()
+            with open(external_path, "rb") as file:
+                source = tomllib.load(file)
+            entries = source.get("plugin", {}) if not source else source.get("plugin")
+            if not isinstance(entries, dict) or not all(isinstance(value, dict) for value in entries.values()):
+                raise ValueError()
+            rows = [dict(value, name=name) for name, value in entries.items()]
+        except (OSError, ValueError):
+            print("[plugins] Could not read plugin records from configured file.", file=sys.stderr)
+else:
+    enabled = True
+    folders = flag(settings, "enableFolders", True)
+    fallback = flag(settings, "nameFallback", True)
+    directory = resolve(settings.get("directory"), relative=False)
+xdg = os.environ.get("XDG_CONFIG_HOME", "")
+directory = directory or str((Path(xdg) / "JES/plugins") if os.path.isabs(xdg)
+                             else (path.parent / "plugins"))
+rows = [public(row) for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+print(json.dumps(dict(plugin=rows, directory=directory, folders=folders, enabled=enabled,
+                      name_fallback=fallback, config=external_path), default=str))
+PYTHON
+) || exit 1
+DIR=$(jq -er '.directory' <<<"$CONFIG_JSON") || exit 1
+case "${1:-}" in
+    --directory) printf '%s\n' "$DIR"; exit 0 ;;
+    --config-path) jq -er '.config | select(length > 0)' <<<"$CONFIG_JSON"; exit $? ;;
+esac
+if [[ ! -d "$DIR" ]]; then
     echo "Ошибка: директория плагинов не найдена: $DIR" >&2
     exit 1
 fi
-
-# --- enableFolders (default: true) ---
-ENABLE_FOLDERS=$(grep -E '^[[:space:]]*enableFolders[[:space:]]*=' "$CONFIG_FILE" 2>/dev/null \
-    | head -1 | awk -F '=' '{print $2}' \
-    | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;s/^"//;s/"$//' | tr -d "'")
-ENABLE_FOLDERS="${ENABLE_FOLDERS:-true}"
-
-# Only the [settings] table may change identity fallback.
-NAME_FALLBACK=$(awk '
-    /^[[:space:]]*\[/ { settings=($0 ~ /^[[:space:]]*\[settings\][[:space:]]*(#.*)?$/) }
-    settings && /^[[:space:]]*nameFallback[[:space:]]*=/ {
-        sub(/^[^=]*=[[:space:]]*/, "")
-        if ($0 ~ /^false[[:space:]]*(#.*)?$/) print "false"
-        else print "true"
-        exit
-    }' "$CONFIG_FILE")
-NAME_FALLBACK=${NAME_FALLBACK:-true}
+ENABLE_FOLDERS=$(jq -r '.folders' <<<"$CONFIG_JSON")
+NAME_FALLBACK=$(jq -r '.name_fallback' <<<"$CONFIG_JSON")
+PLUGINS_ENABLED=$(jq -r '.enabled' <<<"$CONFIG_JSON")
 UUID_PATTERN='^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$'
 safe_registry_key() {
     [[ -n "$1" && ${#1} -le 128 && "$1" != .* && "$1" != */* && "$1" != *\\* && "$1" != *[[:cntrl:]]* ]]
@@ -113,44 +173,21 @@ getPluginName() {
 # search — uuid или name; ищем по обоим полям [[plugin]]-блока.
 get_plugin_state() {
     local search="$1"
-    awk -v n="$search" -v fallback="$NAME_FALLBACK" '
-        BEGIN { state = "unset" }
-        function flush() { if (in_plugin && matched) state=active }
-        /^[[:space:]]*\[/ {
-            flush()
-            in_plugin=($0 ~ /^[[:space:]]*\[\[plugin\]\]/)
-            active="false"; matched=0; next
-        }
-        in_plugin && /^[[:space:]]*(name|uuid)[[:space:]]*=/ {
-            if (fallback=="false" && $0 !~ /^[[:space:]]*uuid[[:space:]]*=/) next
-            val=$0
-            sub(/^[^=]*=[[:space:]]*/, "", val)
-            if (val ~ /^"/) { sub(/^"/, "", val); sub(/".*$/, "", val) }
-            else if (val ~ /^\047/) { sub(/^\047/, "", val); sub(/\047.*$/, "", val) }
-            if (val==n) matched=1
-        }
-        in_plugin && /^[[:space:]]*active[[:space:]]*=/ {
-            val=$0; sub(/^[^=]*=[[:space:]]*/, "", val)
-            active=(val ~ /^true[[:space:]]*(#.*)?$/) ? "true" : "false"
-        }
-        END { flush(); print state }
-    ' "$CONFIG_FILE" | tr -d '\n\r'
+    jq -r --arg n "$search" --arg fallback "$NAME_FALLBACK" '
+        [.plugin[] | select(.uuid == $n or ($fallback == "true" and .name == $n))]
+        | if length == 0 then "unset"
+          elif length == 1 and .[0].active == true then "true"
+          else "false" end
+    ' <<<"$CONFIG_JSON"
 }
 
-# get_plugin_config_json <search>  — search может быть uuid или name.
-# Возвращает JSON-объект со всеми кастомными ключами из [[plugin]]-блока
-# (кроме name, uuid, active). Пустой объект если ключей нет.
+# Export only settings for an unambiguous registration.
 get_plugin_config_json() {
     local search="$1"
-    if [[ "$CONFIG_JSON" == "{}" ]]; then
-        echo "{}"
-        return
-    fi
-    echo "$CONFIG_JSON" | jq -c --arg n "$search" --arg fallback "$NAME_FALLBACK" '
-        (.plugin // [])
-        | map(select(.uuid == $n or ($fallback == "true" and .name == $n)))[0] // {}
-        | del(.name, .uuid, .active)
-    ' 2>/dev/null || echo "{}"
+    jq -c --arg n "$search" --arg fallback "$NAME_FALLBACK" '
+        [.plugin[] | select(.uuid == $n or ($fallback == "true" and .name == $n))]
+        | if length == 1 then .[0] | del(.name, .uuid, .active) else {} end
+    ' <<<"$CONFIG_JSON"
 }
 
 is_blacklisted() {
@@ -176,7 +213,7 @@ _plugins_fingerprint() {
     src_fp=$(find "$DIR" \( -type f -o -type l \) -printf '%T@ %s %p\n' 2>/dev/null \
         | sort | md5sum | awk '{print $1}')
     script_mtime=$(stat -c '%Y' "${BASH_SOURCE[0]}" 2>/dev/null || echo 0)
-    cfg_mtime=$(stat -c '%Y' "$CONFIG_FILE" 2>/dev/null || echo 0)
+    cfg_mtime=$(printf '%s' "$CONFIG_JSON" | md5sum | awk '{print $1}')
     bl_mtime=$(stat -c '%Y' "$BLACKLIST_FILE" 2>/dev/null || echo 0)
     echo "$HOST_VERSION-$src_fp-$script_mtime-$cfg_mtime-$bl_mtime"
 }
@@ -388,6 +425,8 @@ _plugin_entry_json() {
         fi
     elif (( compat_code != 0 )); then
         status="broken"
+    elif [[ "$PLUGINS_ENABLED" == "false" ]]; then
+        status="disabled"
     elif [[ "$cfg_state" == "unset" ]]; then
         status="unregistered"
     elif [[ -f "$pdir/.jes_from_folder" && "$ENABLE_FOLDERS" != "true" ]]; then
@@ -554,7 +593,7 @@ Commands:
 Status:
   active        — registered, active=true, compatible
   disabled      — registered but active=false (or blocked by enableFolders=false)
-  unregistered  — not listed in config.toml
+  unregistered  — not listed in plugin settings
   broken        — incompatible, or blacklisted (crashed UI)
 
 Identity:

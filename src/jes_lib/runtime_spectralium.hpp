@@ -111,6 +111,8 @@ struct RuntimeSpectralium {
             p.on_click = click(v["on_click"]); p.on_right_click = click(v["on_right_click"]);
             p.on_middle_click = click(v["on_middle_click"]); p.on_scroll = scroll(v["on_scroll"]);
             p.on_hover = hover(v["on_hover"]);
+            p.hover_inset_left = num(v["hover_inset_left"], -1,-1,256);
+            p.hover_inset_right = num(v["hover_inset_right"], -1,-1,256);
             return spectralium::Button(ui, p, children);
         });
         p.component("JES.spectralium.Clip", [](vw::Ui& ui, const facet::Value& v, const facet::Children& children) {

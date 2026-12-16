@@ -6,7 +6,7 @@ namespace JES::dycon {
 class Motion {
 public:
     using Clock=std::chrono::steady_clock;
-    struct Frame { Visual visual; bool tick; };
+    struct Frame { Visual visual; bool tick; float snow_phase=0.f; };
 
     void reset() { initialized_=false; }
     Frame sample(Glyph target, bool visible, bool active, bool animated, Clock::time_point now) {
@@ -37,7 +37,7 @@ public:
         const float mix=from_==to_?1.f:lab_pose?linear:linear*linear*(3.f-2.f*linear);
         const float drift=std::sin(phase_)*energy_*energy_*(3.f-2.f*energy_);
         const float strength=energy_*energy_*(3.f-2.f*energy_);
-        return {{from_,to_,mix,drift,rain_phase_,strength},animated&&(moving||energy_>0.f||mix<1.f)};
+        return {{from_,to_,mix,drift,rain_phase_,strength},animated&&(moving||energy_>0.f||mix<1.f),phase_/(2.f*pi)};
     }
 private:
     bool initialized_=false;

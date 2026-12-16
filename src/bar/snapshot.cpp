@@ -87,6 +87,8 @@ UiSnapshot snapshot_bar(AppState& state, JES::VarsRuntime& vars_rt, JES::BarRunt
     snapshot.workspace_hover = state.workspace_hover;
     snapshot.workspace_options = current_cfg.workspaces;
     snapshot.show_date = state.show_date;
+    snapshot.jwindow_button = current_cfg.jwindow_button;
+    snapshot.wallpaper_button = !current_cfg.custom_wallpaper_engine;
     snapshot.nano_player = current_cfg.nanoPlayer;
     snapshot.nano_player_size = current_cfg.nanoPlrSize;
     snapshot.show_cava = !current_cfg.disableCava;

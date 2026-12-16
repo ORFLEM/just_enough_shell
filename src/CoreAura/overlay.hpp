@@ -17,7 +17,7 @@ struct CoreAuraOptions {
     bool enabled=true, cpu=true, gpu=true, battery_health=true, full_charge=true, power_saver=true;
     bool errors=true, notification=false, red_over_25=false;
     unsigned cpu_threshold=85, gpu_threshold=85;
-    int kernel_priority_max=3, dedup_window_sec=30;
+    int kernel_priority_max=3, dedup_window_sec=30, resource_poll_interval_sec=1;
     std::vector<std::string> services;
     std::string plugin_path;
 };

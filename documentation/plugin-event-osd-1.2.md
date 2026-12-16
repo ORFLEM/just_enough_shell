@@ -17,7 +17,7 @@ An example from a synthetic producer:
 ```json
 {
   "widgets": {"battery": {"text":"70%", "visible":true}},
-  "osd_event": {"id":"case-open-81", "title":"Earbuds", "body":"Case open · 70%"}
+  "osd_event": {"id":"case-open-81", "text":"Case open · 70%"}
 }
 ```
 
@@ -25,8 +25,13 @@ Omit `widgets` for an event-only producer; for mixed plugins, preserve unrelated
 entries on every write. The snapshot is last-value-wins, not a queue. Retain the most recent
 event ID on ordinary updates or remove the event field; do not generate a new ID unless
 there is an actual new event. The ID is 1–64 ASCII letters, digits, dot, underscore or
-hyphen; title is 1–80 UTF-8 bytes and body 1–240 bytes. Use plain single-line text without
-control characters. The event object has exactly those three fields, no icons or actions.
+hyphen. There are two passive layouts, with no custom styling or actions:
+
+- Text: `{"id":"case-open-81","text":"Case open · 70%"}`. Plain one-line text, 1–80 UTF-8 bytes.
+- Level: `{"id":"case-charge-81","value":70}`. An integer from 0 to 100. JES chooses the icon and draws a fill and a percentage. This is not a draggable control.
+
+Older `{"id":"…","title":"…","body":"…"}` payloads still work and collapse to a single line.
+The shell uses at most one plug-in row and drops events while a system volume/brightness OSD takes priority.
 JES accepts regular files owned by the current user, not group-/world-writable, up to 16 KiB.
 
 A snapshot already present at startup or opt-in is treated as baseline state. Duplicate IDs

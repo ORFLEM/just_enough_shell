@@ -37,7 +37,7 @@ struct LauncherState {
     int dycon_search_kind() const { return static_cast<int>(active == 1 ? dycon::Glyph::clipboard : dycon::Glyph::search); }
     int dycon_app_fallback_kind() const { return static_cast<int>(dycon::Glyph::app_fallback); }
     bool use_custom_search_icon() const { return active >= 2 && active < tabs.size() && !tabs[active].icon.empty(); }
-    std::string query, error, shader_path;
+    std::string query, error, shader_path, picture_path;
     CardSelection selection;
     std::vector<LauncherRow> rows;
     std::vector<vw::applications::Application> apps;
