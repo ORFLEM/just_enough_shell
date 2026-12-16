@@ -13,7 +13,7 @@
 namespace JES {
 
 struct VarsData {
-    nlohmann::json wthr, plr, vol, bat, lbat, audio, network, bluetooth;
+    nlohmann::json wthr, plr, bat, lbat, audio, network, bluetooth;
 
     std::string safe_str(const nlohmann::json& j, const std::string& key,
                          const std::string& def = "") const {
@@ -26,12 +26,27 @@ struct VarsData {
         return def;
     }
 
+    std::string volume_level() const {
+        const auto sinks = audio.find("sinks");
+        if (sinks == audio.end() || !sinks->is_array()) return {};
+        for (const auto& sink : *sinks) {
+            if (!sink.is_object() || sink.find("default") == sink.end() || sink["default"] != true)
+                continue;
+            const auto muted = sink.find("muted");
+            if (muted != sink.end() && *muted == true) return "muted";
+            const auto level = sink.find("volume");
+            if (level != sink.end() && level->is_number_integer()) return level->dump();
+            break;
+        }
+        return {};
+    }
     std::string get_vol_str() const {
-        const auto level = safe_str(vol, "vol", "0");
+        const auto level = volume_level();
+        if (level.empty()) return "—";
         return level == "muted" ? level : level + "%";
     }
     int get_dycon_volume() const {
-        return static_cast<int>(dycon::volume_glyph(safe_str(vol,"vol")));
+        return static_cast<int>(dycon::volume_glyph(volume_level()));
     }
 
     // ── Player ──

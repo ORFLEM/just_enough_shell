@@ -45,7 +45,7 @@
 | Backend | C++ und Hilfsprogramme | Modulzustand und Datenverarbeitung |
 | Shell | POSIX sh / Bash | Hilfsskripte und CLI |
 | Theme | Spectralium | Farbrollen aus dem Hintergrundbild und externe Vorlagen |
-| Audio | PipeWire (pamixer & pactl) + JES-Musikdienst | Lautstärke, Audioeinstellungen, MPRIS |
+| Audio | PipeWire (native `audio listen`) + JES-Musikdienst | Lautstärke, Audioeinstellungen, MPRIS |
 
 Die CPU- und RAM-Werte der Quickshell-Anleitung sind historische Messwerte, keine VW-Messungen.
 

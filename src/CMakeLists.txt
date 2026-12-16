@@ -329,7 +329,6 @@ set(JES_SCRIPTS
     plugin_list_center.sh
     plugin_list_launcher.sh
     plugin_list_osd.sh
-    vol.sh
     weather_fetch.py
     weather_wid.sh
     wm-connect-driftwm.sh

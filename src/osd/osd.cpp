@@ -264,10 +264,10 @@ bool Osd::consume(const VarsData* vars) {
     auto& state = *state_;
     bool changed = false;
     if (vars) {
-        const auto volume = value(vars->vol, "vol");
+        const auto volume = vars->volume_level();
         if (!volume.empty() && state.volume != volume) {
             state.volume = volume;
-            changed |= state.percent("volume", {}, value(vars->vol, "sign"), volume);
+            changed |= state.percent("volume", {}, {}, volume);
         }
         if (vars->bat.is_object()) {
             const auto device = value(vars->bat, "name", "null");

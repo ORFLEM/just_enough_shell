@@ -37,7 +37,6 @@ void VarsRuntime::start(VarsData& data) {
         }));
     };
 
-    json_stream(script("vol.sh"),               data.vol);
     json_stream(script("music"),                 data.plr);
     json_stream(script("phone.sh"),              data.bat);
     json_stream(script("audio") + " listen",     data.audio);

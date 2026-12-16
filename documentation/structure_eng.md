@@ -45,7 +45,7 @@
 | Backend | C++ and helper programs | Module state and data processing |
 | Shell | POSIX sh / Bash | Helper scripts and CLI |
 | Theme | Spectralium | Wallpaper-derived semantic colors and external templates |
-| Audio | PipeWire (pamixer & pactl) + JES music service | Volume display, audio settings backend, MPRIS |
+| Audio | PipeWire (native `audio listen`) + JES music service | Volume display, audio settings backend, MPRIS |
 
 The CPU/RAM figures from the Quickshell guide are historical, not VW measurements.
 
