@@ -192,15 +192,27 @@ struct PluginCenter {
         const float tw = std::max(1.f,(width-2*pad-2*gap)/cols);
         const bool multiple = pages.size()>1;
         const float pager = multiple ? 22.f : 0.f;
-        const float th = std::max(1.f,(height-2*pad-pager-6*gap)/rows);
         const float font=std::clamp(theme.fontSize,11.f,19.f);
+        const auto& issues=plugin_config.diagnostics.messages;
+        const float notice=issues.empty() ? 0.f : std::min(height/3,3*font+3*pad);
+        const float th = std::max(1.f,(height-2*pad-pager-6*gap-notice)/rows);
         const auto frame = S::Rectangle(ui, {.color="transparent", .width=width, .height=height, .radius=0.f,
             .depth=0.f, .on_scroll=[this](const vw::ScrollEvent& e){ scroll(e.delta); }});
         plugins.navigate=[&a](std::string_view view){a.close_panel(); a.toggle_jwindow(std::string(view));};
-        if (pages.empty()) S::Text(ui,{.text="No active plugin tiles.",.place={.x=pad,.y=pad},
+        if (!issues.empty()) {
+            const auto body=issues.front()+(issues.size()>1 ? " (+"+std::to_string(issues.size()-1)+")" : "");
+            S::Rectangle(ui,{.color="bg2",.width=std::max(1.f,width-2*pad),
+                .height=notice,.depth=1,.place={.x=pad,.y=pad}});
+            S::Text(ui,{.text=body,.place={.x=2*pad,.y=2*pad},.size=font,
+                .width=std::max(1.f,width-4*pad),.max_lines=2});
+            S::Text(ui,{.text="jes-cli getLog  |  jes-cli configRef plugins",
+                .place={.x=2*pad,.y=pad+std::max(0.f,notice-font-pad)},
+                .size=std::max(9.f,font-2),.width=std::max(1.f,width-4*pad),.max_lines=1});
+        }
+        if (pages.empty()) S::Text(ui,{.text="No active plugin tiles.",.place={.x=pad,.y=pad+notice+gap},
             .size=font,.width=std::max(1.f,width-2*pad),.max_lines=2});
         else for (const auto& t:pages[page]) {
-            const float x=pad+t.x*(tw+gap), y=pad+t.y*(th+gap);
+            const float x=pad+t.x*(tw+gap), y=pad+notice+t.y*(th+gap);
             const float w=t.w*tw+(t.w-1)*gap, h=t.h*th+(t.h-1)*gap;
             try {
                 data(t);

@@ -268,34 +268,56 @@ config_template() {
     return 1
 }
 
+config_reference() {
+    local file
+    case "${1:-config}" in
+        config|config.toml) file=config.toml ;;
+        plugins|plugins.toml) file=plugins.toml ;;
+        wallpaper|wallpaper.toml) file=wallpaper.toml ;;
+        *) printf 'Usage: jes-cli configRef [config|plugins|wallpaper]\n' >&2; return 2 ;;
+    esac
+    config_template "$file"
+}
+
 has_wallpaper_engine_config() {
     grep -Eq '^[[:space:]]*\[wallpaper-engine\][[:space:]]*(#.*)?$' "$HOME/.config/JES/config.toml"
 }
 
-init_config() {
-    local dir="${HOME:?HOME is not set}/.config/JES" file dest template tmp
-    mkdir -p -- "$dir" || return
-    for file in config.toml wallpaper.toml; do
-        if [[ "$file" == wallpaper.toml ]] && has_wallpaper_engine_config; then continue; fi;
-        dest="$dir/$file"
-        [[ ! -e "$dest" && ! -L "$dest" ]] || continue
-        template=$(config_template "$file") || return
-        tmp=$(mktemp "$dir/.init-XXXXXX") || return
-        if ! cat -- "$template" > "$tmp"; then
-            rm -f -- "$tmp"
-            return 1
-        fi
-        if ln -T -- "$tmp" "$dest" 2>/dev/null; then
-            [[ "${1:-}" == "--quiet" ]] || printf 'Created %s\n' "$dest"
-        elif [[ ! -e "$dest" && ! -L "$dest" ]]; then
-            printf 'Could not create %s\n' "$dest" >&2
-            rm -f -- "$tmp"
-            return 1
-        fi
+install_missing_config() {
+    local dir="$1" file="$2" mode="${3:-}" dest template tmp
+    dest="$dir/$file"
+    [[ ! -e "$dest" && ! -L "$dest" ]] || return 0
+    template=$(config_template "$file") || return
+    tmp=$(mktemp "$dir/.init-XXXXXX") || return
+    if ! cat -- "$template" > "$tmp"; then
         rm -f -- "$tmp"
-    done
-    if [[ "${1:-}" != "--quiet" ]]; then
-        printf 'Wallpaper settings: jes-cli editConf wallpaper\n'
+        return 1
+    fi
+    if ln -T -- "$tmp" "$dest" 2>/dev/null; then
+        [[ "$mode" == "--quiet" ]] || printf 'Created %s\n' "$dest"
+    elif [[ ! -e "$dest" && ! -L "$dest" ]]; then
+        printf 'Could not create %s\n' "$dest" >&2
+        rm -f -- "$tmp"
+        return 1
+    fi
+    rm -f -- "$tmp"
+}
+
+init_config() {
+    local dir="${HOME:?HOME is not set}/.config/JES" mode="${1:-}" plugin_dir
+    mkdir -p -- "$dir" || return
+    if [[ ! -e "$dir/config.toml" && ! -L "$dir/config.toml" ]]; then
+        plugin_dir="${XDG_CONFIG_HOME:-}"
+        [[ "$plugin_dir" == /* ]] || plugin_dir="$HOME/.config"
+        mkdir -p -- "$plugin_dir/JES/plugins" || return
+        install_missing_config "$dir" plugins.toml "$mode" || return
+        install_missing_config "$dir" config.toml "$mode" || return
+    fi
+    if ! has_wallpaper_engine_config; then
+        install_missing_config "$dir" wallpaper.toml "$mode" || return
+    fi
+    if [[ "$mode" != "--quiet" ]]; then
+        printf 'Installed references: jes-cli configRef [config|plugins|wallpaper]\n'
     fi
 }
 
@@ -563,7 +585,7 @@ completion_candidates() {
                 start-daemon|reload-daemon) printf '%s\n' -l --log ;;
                 getPlugin) printf '%s\n' --json ;;
                 pluginBuild) printf '%s\n' --force ;;
-                editConf) printf '%s\n' config wallpaper plugins ;;
+                editConf|configRef) printf '%s\n' config wallpaper plugins ;;
                 trustTemplate) printf '%s\n' --all ;;
                 lockPreview) printf '%s\n' aod edit ;;
                 toggleJwindow) printf '%s\n' about lock close ;;
@@ -644,6 +666,7 @@ Available commands:
 
   initConf                     - Create missing JES configs without overwriting existing files
   editConf [config|wallpaper|plugins]   - Edit a JES config using VISUAL or EDITOR
+  configRef [config|plugins|wallpaper] - Print the path to an installed reference config
   trustTemplate <folder|--all>  - Approve one revision or confirm a batch
   revokeTemplate <folder>       - Drop its approval
   refreshTemplates             - Render active templates again
@@ -714,6 +737,7 @@ if [ $# -gt 0 ]; then
         getLog)           getLog ;;
         initConf)         init_config ;;
         editConf)         edit_config "${1:-}" ;;
+        configRef)        config_reference "$@" ;;
         trustTemplate|revokeTemplate)
             [[ $# -eq 1 ]] || { printf 'Usage: jes-cli %s <folder>\n' "$cmd" >&2; exit 2; }
             template_daemon=$(find_shell_binary) || exit 1

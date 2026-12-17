@@ -3,7 +3,9 @@
 Declare API 1.1.0 in both manifests. Keep the same permanent UUID and name
 in both files. Include `"api": 1` and `"enabled": true` in
 `addon.plugin.json`; include `"api_request": ["bar"]` in `manifest.json`.
-Set `active = true` with that UUID in the user’s `[[plugin]]` block.
+Set `active = true` with that UUID in the user’s named `[plugin."Name"]`
+table in the external `plugins.toml`. Without `[plugins].config`, use the
+legacy inline `[[plugin]]` entry with its `name` field in `config.toml`.
 `bar = false` disables the bar slot without disabling the whole add-on.
 Copy the UUID from the manifest, not from another plugin’s example.
 

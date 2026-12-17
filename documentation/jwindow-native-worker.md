@@ -6,10 +6,9 @@ Use the `tabs` array to declare one or more views. See
 `examples/native-jwindow`. Do not distribute prebuilt .so files;
 JES builds and caches a local shared library and loads it only in the worker.
 
-To authorize the example in the user's configuration:
+To authorize the example in the user's Config v2 `plugins.toml`:
 
-    [[plugin]]
-    name = "native-jwindow"
+    [plugin."native-jwindow"]
     uuid = "2d101860-8837-4e88-bf59-0624f21357c7"
     active = true
     allow_native = true

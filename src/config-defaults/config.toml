@@ -1,74 +1,62 @@
-# Just Enough Shell defaults. Edit with jes-cli editConf.
-# initConf never replaces an existing config. Wallpaper folders live in wallpaper.toml.
-[settings]
-# Window manager
-wm = "auto"                    # Detect the running window manager.
-wm_type = "auto"               # auto, workspaces or coordinates.
-logout_command = []            # Empty uses the built-in logout behavior; otherwise an argv array.
+# JES Config v2 defaults. Edit with jes-cli editConf.
+# initConf never replaces an existing config. Read-only examples: jes-cli configRef.
 
-# Bar
-bar-position = "top"           # top, bottom, left or right.
-# barOnTop = true              # Legacy option, used only when bar-position is absent.
-barHeight = 30                 # Height (thickness on left/right), in logical pixels.
-jwindow_button = false         # Add a Jwindow toggle next to the wallpaper picker.
-minibar = false
-minibar-size = 1920            # Length of the compact bar, in logical pixels.
-autoWS = false                 # Show occupied workspaces, the active one and one empty slot.
-showWS = 5                     # 1–maxWS with autoWS off; more appear on hover.
-maxWS = 10                     # 1–15; nonexistent slots stay hidden, active remains visible.
+[window-manager]
+name = "auto"
+type = "auto"
+logout-command = []
 
-# Appearance
-theme_mode = "dark"            # dark, light or auto; a saved wallpaper theme mode can override this.
-enable_base16 = false          # Give a manually supplied Base16 palette priority.
-fontFamily = "Mononoki Nerd Font Propo"
-# iconFamily = "Mononoki Nerd Font Propo" # Inherits fontFamily unless explicitly set.
-fontSize = 17
-mainRad = 10                   # Base corner radius.
-margins = 3                    # Inset within a container.
-spacing = 3                    # Gap between items inside a container.
-wtw = 6                        # Gap between separate surfaces.
-animation = 1.0                # 0 disables animations; 1 is normal.
-disableCorners = false        # Disable the rounded screen corners.
-date_format = "dd.MM.yyyy"
-remember_ui = true
+[bar]
+position = "top"
+height = 30
+mini = false
+mini-size = 1920
+auto-workspaces = false
+show-workspaces = 5
+max-workspaces = 10
+jwindow-button = false
+cava = true
+cava-type = "stereospec"
+nano-player = false
+nano-player-size = 200
+date-format = "dd.MM.yyyy"
 
-# Rendering, wallpaper and launcher
+[spectralium]
+font-family = "Mononoki Nerd Font Propo"
+font-size = 17
+radius = 10
+spacing = 3
+margins = 3
+wtw = 6
+animation = 1.0
+
+[tengine]
+mode = "dark"
+enable-base16 = false
+user-gen = false
+
+[wallpaper-engine]
+enabled = true
+static-dirs = ["~/Pictures/Wallpapers"]
+video-dirs = ["~/Videos/Wallpapers"]
+
+[launcher]
+picture = false
+change-shader = ""
+
+[notifications]
+do-not-disturb = false
+enable-screenshot-notif = true
+
+[plugins]
+enabled = true
+enable-folders = true
+# directory = "plugins"   # Where JES looks for plugin files (default: XDG config dir).
+config = "plugins.toml"   # The list of enabled plugins, next to this file.
+# name-fallback = false   # Match the UUID instead of the display name.
+
+[other]
+monitor-corners = true
 vsync = true
 tickrate = 60
-custom_wallpaper_engine = false # Disable the built-in wallpaper engine when enabled.
-changeShader = ""              # Optional launcher shader path.
-
-# Media
-disableCava = false
-cava_type = "stereospec"       # stereospec or widespect.
-nanoPlayer = false
-nanoPlrSize = 200
-
-# Notifications and weather
-doNotDisturb = false
-enableScreenshotNotif = true   # Notify after saving a screenshot, even in JES Do Not Disturb.
-weather_city = ""               # Empty lets JES infer the city (normally from the time zone).
-
-# Plugins
-# Leave directory empty to use ~/.config/JES/plugins.
-directory = ""
-enableFolders = true
-nameFallback = true            # Allow legacy authorization by name; false requires matching UUIDs.
-# Add [[plugin]] entries separately. A fresh config authorizes no plugins.
-
-[CoreAura]
-enabled = true
-cpu = true
-gpu = true
-cpu_threshold = 85             # Range 1–100%.
-gpu_threshold = 85             # Range 1–100%.
-battery_health = true
-full_charge = true
-power_saver = true
-errors = true                  # Kernel/service events when systemd journal access is available.
-kernel_priority_max = 3        # 0–7: highest journal priority number to display.
-services = []                  # Systemd services to watch, e.g. ["pipewire", "sshd.service"].
-dedup_window_sec = 30          # 0–600: suppress repeated errors within this interval.
-enableNotifGlif = false        # Show a glyph alongside notifications; respects doNotDisturb.
-red_over_25 = false            # Enable the optional battery outline above 25%.
-plugin_file = ""               # Optional absolute path or ~/… to the plugin glyph JSON.
+remember-ui = true

@@ -1,0 +1,9 @@
+# Reference only. Link your copy with [plugins].config = "plugins.toml".
+# [plugins].directory is unrelated: it points to the plugin files.
+# Uncomment and fill a separate table per installed plugin, using its manifest UUID:
+#
+# [plugin."Example plugin"]
+# uuid = "00000000-0000-0000-0000-000000000000"
+# active = true
+#
+# Only grant additional permissions the plugin actually needs.

@@ -404,7 +404,8 @@ void Settings::watch_plugins() {
 
 void Settings::reload_config(bool with_theme) {
     const auto previous_geometry=theme_geometry();
-    if (auto config = load_app_config()) {
+    JES::ConfigDiagnostics diagnostics;
+    if (auto config = load_app_config(diagnostics)) {
         const auto target_geometry=theme_geometry();
         const auto now=JES::GeometryMotion::Clock::now();
         const float duration=theme_frame_fd>=0?.22f*JES::theme.animations:0.f;
@@ -418,8 +419,11 @@ void Settings::reload_config(bool with_theme) {
         sync_wallpaper_config(with_theme);
         if (with_theme) reload_theme();
     } else {
-        current_cfg.plugins = {};
-        JES::plugin_config = {};
+        // Preserve the last good shell settings, but never stale plugin grants.
+        current_cfg.plugins.entries.clear();
+        current_cfg.plugins.ambiguous.clear();
+        current_cfg.plugins.diagnostics=std::move(diagnostics);
+        JES::plugin_config=current_cfg.plugins;
     }
 }
 

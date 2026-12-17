@@ -14,8 +14,9 @@ The existing 16 KiB snapshot cap applies, and the card has at most
 eight item rows. The publisher can replace the rows as items change.
 
 For input request both `bar` and `popup_input` in the public manifest.
-Grant `popup_input = true` explicitly in the active `[[plugin]]` block
-with the matching UUID. Without consent the labels and icons are read-only.
+Grant `popup_input = true` explicitly in the active `[plugin."Name"]` table
+in `plugins.toml`, with the matching UUID. Without consent the labels and icons
+are read-only.
 The allowed events are `click`, `right_click`, `middle_click` and
 `scroll`. Declare only the actions the row handles.
 

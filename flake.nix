@@ -57,6 +57,14 @@
           export HOME="$TMPDIR"
           "${jes}/bin/jes-cli" --version | grep -Ex 'v[0-9]{2}\.[0-9]{2}\.[0-9]{4}'
           "${jes}/bin/jes-cli" --help | grep -F start-daemon
+          HOME="$TMPDIR/fresh" XDG_CONFIG_HOME="$TMPDIR/fresh-xdg" "${jes}/bin/jes-cli" initConf
+          fresh="$TMPDIR/fresh/.config/JES"
+          grep -Fx '[plugins]' "$fresh/config.toml"
+          grep -F 'config = "plugins.toml"' "$fresh/config.toml"
+          test -f "$fresh/plugins.toml"
+          test -d "$TMPDIR/fresh-xdg/JES/plugins"
+          test ! -e "$fresh/wallpaper.toml"
+          test -r "$("${jes}/bin/jes-cli" configRef plugins)"
           test -x "${jes}/bin/jes-daemon"
           test -x "${jes}/bin/jes-plugin-host"
           test -x "${jes}/bin/jes-native-build"

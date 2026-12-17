@@ -43,6 +43,6 @@ struct AppConfig {
     std::string theme_mode = "dark";
 };
 
-std::optional<AppConfig> load_app_config();
+std::optional<AppConfig> load_app_config(JES::ConfigDiagnostics& diagnostics);
 
 } // namespace JES::app

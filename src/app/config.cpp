@@ -9,7 +9,7 @@
 
 namespace JES::app {
 
-std::optional<AppConfig> load_app_config() {
+std::optional<AppConfig> load_app_config(JES::ConfigDiagnostics& diagnostics) {
     AppConfig cfg;
     JES::Theme defaults;
     const char* home = std::getenv("HOME");
@@ -78,7 +78,7 @@ std::optional<AppConfig> load_app_config() {
         cfg.core_aura.plugin_path=aura["plugin_file"].value_or(std::string{});
         cfg.core_aura.resource_poll_interval_sec = std::clamp(aura["resource-poll-interval-sec"].value_or(1),1,60);
         cfg.plugins = JES::PluginConfig::load(tbl,config_path);
-        const auto both=config_v2::settings(tbl);
+        const auto both=config_v2::settings(tbl,config_path,cfg.plugins.diagnostics);
         const auto* settings=&both;
         {
             if (const auto* command = (*settings)["logout_command"].as_array()) {
@@ -157,7 +157,8 @@ std::optional<AppConfig> load_app_config() {
                   << cfg.vsync << ", tickrate=" << cfg.tickrate << ")" << std::endl;
     } catch (const toml::parse_error& err) {
         const auto where=err.source().begin;
-        std::cerr << "[config] Invalid TOML: line " << where.line << ", column " << where.column << std::endl;
+        diagnostics.add(config_path,"invalid TOML at line "+std::to_string(where.line)+
+            ", column "+std::to_string(where.column));
         return std::nullopt;
     }
     return cfg;

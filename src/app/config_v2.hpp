@@ -1,6 +1,10 @@
 #pragma once
 
+#include "jes_lib/config_diagnostics.hpp"
 #include <filesystem>
+#include <map>
+#include <set>
+#include <string_view>
 #include <cstdlib>
 #include <utility>
 #include <string>
@@ -10,24 +14,38 @@ namespace JES::app::config_v2 {
 
 // Project established v2 keys into the existing typed readers in memory;
 // we never serialize this compatibility table or copy the credentials table.
-inline toml::table settings(const toml::table& cfg) {
+inline toml::table settings(const toml::table& cfg, const std::filesystem::path& file,
+                            ConfigDiagnostics& diagnostics) {
+    std::map<std::string_view,std::set<std::string_view>> known;
+    const auto checked=[&](const char* section,const char* key,const char* types) -> const toml::node* {
+        known[section].insert(key);
+        const auto* node=cfg[section][key].node();
+        if (!node) return nullptr;
+        const std::string_view t(types);
+        if (((t.find('s')!=t.npos)&&node->is_string()) || ((t.find('b')!=t.npos)&&node->is_boolean()) ||
+            ((t.find('a')!=t.npos)&&node->is_array()) || ((t.find('i')!=t.npos)&&node->is_integer()) ||
+            ((t.find('n')!=t.npos)&&(node->is_integer()||node->is_floating_point()))) return node;
+        diagnostics.add(file,"wrong type for ["+std::string(section)+"]."+key);
+        return nullptr;
+    };
     toml::table out;
     if(const auto* old=cfg["settings"].as_table()) out=*old;
-    const auto copy=[&](const char* section,const char* key,const char* old){
-        if(const auto* node=cfg[section][key].node()) out.insert_or_assign(old,*node);
+    const auto copy=[&](const char* section,const char* key,const char* old,const char* types){
+        if(const auto* node=checked(section,key,types)) out.insert_or_assign(old,*node);
     };
     const auto flip=[&](const char* section,const char* key,const char* old){
-        if(auto v=cfg[section][key].value_exact<bool>()) out.insert_or_assign(old,!*v);
+        if(const auto* node=checked(section,key,"b")) out.insert_or_assign(old,!node->value_or(false));
     };
-    copy("window-manager","name","wm");
-    copy("window-manager","type","wm_type");
-    copy("window-manager","logout-command","logout_command");
-    copy("spectralium","animation","animation");
-    copy("spectralium","spacing","spacing");
-    copy("spectralium","margins","margins");
-    copy("spectralium","wtw","wtw");
-    copy("spectralium","radius","mainRad");
-    copy("spectralium","font-size","fontSize");
+    copy("window-manager","name","wm","s");
+    copy("window-manager","type","wm_type","s");
+    copy("window-manager","logout-command","logout_command","a");
+    copy("spectralium","animation","animation","n");
+    copy("spectralium","spacing","spacing","n");
+    copy("spectralium","margins","margins","n");
+    copy("spectralium","wtw","wtw","n");
+    copy("spectralium","radius","mainRad","n");
+    copy("spectralium","font-size","fontSize","n");
+    (void)checked("spectralium","font-family","sa");
     const auto fonts=cfg["spectralium"]["font-family"];
     if(auto name=fonts.value_exact<std::string>();name && !name->empty()) out.insert_or_assign("fontFamily",*name);
     else if(const auto* names=fonts.as_array()) {
@@ -40,31 +58,54 @@ inline toml::table settings(const toml::table& cfg) {
             families+=*n;
         }
         if(valid) out.insert_or_assign("fontFamily",families);
+        else diagnostics.add(file,"[spectralium].font-family must contain nonempty font names");
     }
-    copy("spectralium","icon-family","iconFamily");
-    copy("tengine","mode","theme_mode");
-    copy("tengine","enable-base16","enable_base16");
-    copy("bar","position","bar-position");
-    copy("bar","height","barHeight");
-    copy("bar","mini","minibar");
-    copy("bar","mini-size","minibar-size");
+    copy("spectralium","icon-family","iconFamily","s");
+    copy("tengine","mode","theme_mode","s");
+    copy("tengine","enable-base16","enable_base16","b");
+    copy("bar","position","bar-position","s");
+    copy("bar","height","barHeight","n");
+    copy("bar","mini","minibar","b");
+    copy("bar","mini-size","minibar-size","n");
     flip("bar","cava","disableCava");
-    copy("bar","cava-type","cava_type");
-    copy("bar","nano-player","nanoPlayer");
-    copy("bar","nano-player-size","nanoPlrSize");
-    copy("bar","date-format","date_format");
-    copy("bar","jwindow-button","jwindow_button");
-    copy("bar","auto-workspaces","autoWS");
-    copy("bar","show-workspaces","showWS");
-    copy("bar","max-workspaces","maxWS");
+    copy("bar","cava-type","cava_type","s");
+    copy("bar","nano-player","nanoPlayer","b");
+    copy("bar","nano-player-size","nanoPlrSize","n");
+    copy("bar","date-format","date_format","s");
+    copy("bar","jwindow-button","jwindow_button","b");
+    copy("bar","auto-workspaces","autoWS","b");
+    copy("bar","show-workspaces","showWS","i");
+    copy("bar","max-workspaces","maxWS","i");
     flip("wallpaper-engine","enabled","custom_wallpaper_engine");
-    copy("notifications","do-not-disturb","doNotDisturb");
-    copy("notifications","enable-screenshot-notif","enableScreenshotNotif");
-    copy("launcher","change-shader","changeShader");
+    copy("notifications","do-not-disturb","doNotDisturb","b");
+    copy("notifications","enable-screenshot-notif","enableScreenshotNotif","b");
+    copy("launcher","change-shader","changeShader","s");
     flip("other","monitor-corners","disableCorners");
-    copy("other","vsync","vsync");
-    copy("other","tickrate","tickrate");
-    copy("other","remember-ui","remember_ui");
+    copy("other","vsync","vsync","b");
+    copy("other","tickrate","tickrate","i");
+    copy("other","remember-ui","remember_ui","b");
+    for (const auto* key:{"static-dirs","video-dirs","shader-dirs"})
+        (void)checked("wallpaper-engine",key,"a");
+    for (const auto* key:{"catalog-file","catalog-root","catalog-public-file","catalog-video-file"})
+        (void)checked("wallpaper-engine",key,"s");
+    (void)checked("wallpaper-engine","video-fps","i");
+    (void)checked("wallpaper-engine","video-vaapi","b");
+    (void)checked("tengine","style","s");
+    (void)checked("tengine","contrast","s");
+    (void)checked("tengine","user-gen","b");
+    (void)checked("launcher","picture","b");
+    (void)checked("launcher","picture-path","s");
+    // Only warn about unknown keys in sections with a closed schema here.
+    // Other sections (e.g. keys, and plugin-specific values) may be extended.
+    for (const auto* section:{"window-manager","bar","spectralium","notifications"}) {
+        const auto* node=cfg.get(section);
+        if (!node) continue;
+        if (const auto* table=node->as_table()) {
+            for (const auto& [key,value]:*table)
+                if (!known[section].contains(key.str()))
+                    diagnostics.add(file,"unknown key ["+std::string(section)+"]."+std::string(key.str()));
+        } else diagnostics.add(file,"["+std::string(section)+"] must be a table");
+    }
     return out;
 }
 

@@ -56,7 +56,9 @@ settings = settings if isinstance(settings, dict) else {}
 v2 = doc.get("plugins")
 rows = doc.get("plugin", [])
 external_path = ""
-if isinstance(v2, dict):
+if "plugins" in doc and not isinstance(v2, dict):
+    enabled, folders, fallback, directory, rows = False, False, False, "", []
+elif isinstance(v2, dict):
     enabled = flag(v2, "enabled", True)
     folders = flag(v2, "enable-folders", True)
     fallback = flag(v2, "name-fallback", True)
@@ -71,10 +73,10 @@ if isinstance(v2, dict):
                 raise ValueError()
             with open(external_path, "rb") as file:
                 source = tomllib.load(file)
-            entries = source.get("plugin", {}) if not source else source.get("plugin")
-            if not isinstance(entries, dict) or not all(isinstance(value, dict) for value in entries.values()):
+            entries = source.get("plugin", {})
+            if not isinstance(entries, dict):
                 raise ValueError()
-            rows = [dict(value, name=name) for name, value in entries.items()]
+            rows = [dict(value, name=name) for name, value in entries.items() if isinstance(value, dict)]
         except (OSError, ValueError):
             print("[plugins] Could not read plugin records from configured file.", file=sys.stderr)
 else:

@@ -30,7 +30,8 @@ Request `osd` in the public manifest, set `"osd":{"events":true}` in
 the addon manifest, and obtain the user's OSD consent (`osd = true`).
 The plugin handles device events externally. To display a card on one
 new event such as opening a headphone case, include a top-level
-`osd_event` with `id`, `title`, and `body` in the
+`osd_event` with an `id` and either `text` or `value` (see the
+[event OSD guide](plugin-event-osd-1.2.md)) in the
 [existing UUID-scoped state file](plugin-bar-1.1.md). Keep the widget
 state in the same object; use one producer to atomically replace it.
 
@@ -43,11 +44,12 @@ Neither device integration nor per-device hooks belong to JES core.
 ## Synthetic test
 
 [Bar Events Demo](../examples/plugin-bar-events) uses no device. Copy the
-folder to the configured plugins directory of a test profile and add:
+folder to the configured plugins directory of a test profile. In Config v2,
+add this entry to the file named by `[plugins].config` (normally
+`plugins.toml`, see `jes-cli configRef plugins`):
 
 ```toml
-[[plugin]]
-name = "Bar Events Demo"
+[plugin."Bar Events Demo"]
 uuid = "5d2c3755-9c53-4d4d-a64f-81b31a502c72"
 active = true
 osd = true

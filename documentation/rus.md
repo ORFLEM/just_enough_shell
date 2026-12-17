@@ -79,7 +79,7 @@
 
 ## -- Что меняется в *JES* --:
 
-Файл: `~/.config/JES/config.toml` ([settings]).
+Файл: `~/.config/JES/config.toml`.
 
 - `wm / wm_type` — `auto / auto`: адаптер WM; тип auto, workspaces или coordinates.
 - `mainRad / barHeight / barOnTop` — `10 / 30 / true`: радиус, высота и положение бара.
@@ -96,7 +96,7 @@
 - `disableCava / cava_type` — `false / stereospec`: эквалайзер; альтернатива widespect.
 
 
-В `wallpaper.toml` задаются корневые `image_dirs` и `video_dirs` в `[dirs]`. При первом `jes-cli start-daemon` или `jes-cli initConf` создаются недостающие файлы. `jes-cli editConf` открывает основные настройки, `jes-cli editConf wallpaper` — папки обоев. Редактор выбирается по `$VISUAL` / `$EDITOR` или из установленных редакторов.
+В новом `config.toml` папки обоев задаются через `[wallpaper-engine].static-dirs` и `video-dirs`. Первый запуск и `jes-cli initConf` создают Config v2 и отдельный `plugins.toml`, не перезаписывая существующие профили. `jes-cli configRef` и `jes-cli configRef plugins` показывают пути к установленным примерам. Для старого профиля `jes-cli editConf wallpaper` по-прежнему открывает `wallpaper.toml`.
 
 ## CoreAura
 
@@ -171,18 +171,17 @@ Spectralium — дизайн-система JES и его собственный
 ## -- Плагины --:
 ### Установка
 
-Распакуйте совместимый VW/Facet-плагин в каталог плагинов (по умолчанию `~/.config/JES/plugins/`, настраивается через `[settings].directory`) и явно включите его:
+Распакуйте совместимый VW/Facet-плагин в каталог плагинов (по умолчанию `~/.config/JES/plugins/`, настраивается через `[plugins].directory`) и явно включите его в `plugins.toml`, подключённом через `[plugins].config`:
 
 > JES VW загружает API 1.0 и 1.1; в тестовом API 1.2 появились попапы бара, живые строки и событийный OSD. [Что доступно в 1.2](plugin-bar-1.2-draft.md). Старые QML-плагины распаковкой не портируются.
 
 ~~~toml
-[[plugin]]
-name = "plugin name"
-# uuid = "UUID from manifest"
+[plugin."Plugin name"]
+uuid = "UUID from manifest"
 active = true
 ~~~
 
-Используйте идентификатор из манифеста. Старые QML-плагины не исполняются VW. В Plugin Center нет плагинов, пока вы их не зарегистрируете.
+Возьмите UUID из манифеста. В Plugin Center отображаются плитки, а вкладки аддонов находятся в Jwindow. Ошибки конфигурации видны в Plugin Center и через `jes-cli getLog`.
 
 ### [Подробная инструкция создания плагинов](./plugins_rus.md)
 ### [Инструкция создания адаптеров wm](./wm_rus.md)

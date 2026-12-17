@@ -79,7 +79,7 @@ Vergangene abgeschlossene Aufgaben ansehen — [completed.md (nur englisch)](./c
 
 ## -- Was sich in *JES* ändert --:
 
-Datei: `~/.config/JES/config.toml` ([settings]).
+Datei: `~/.config/JES/config.toml`.
 
 - `wm / wm_type` — `auto / auto`: WM-Adapter; Typ auto, workspaces oder coordinates.
 - `mainRad / barHeight / barOnTop` — `10 / 30 / true`: Radius, Höhe und Position der Leiste.
@@ -96,7 +96,7 @@ Datei: `~/.config/JES/config.toml` ([settings]).
 - `disableCava / cava_type` — `false / stereospec`: Equalizer; widespect als Alternative.
 
 
-`image_dirs` und `video_dirs` unter `[dirs]` in `wallpaper.toml` setzen. `jes-cli start-daemon` und `jes-cli initConf` legen fehlende Konfigurationen an. `jes-cli editConf wallpaper` bearbeitet die Hintergrundordner, `jes-cli editConf` die allgemeinen Einstellungen. Der Editor folgt `$VISUAL` / `$EDITOR`.
+Unter `[wallpaper-engine]` in `config.toml` stehen `static-dirs` und `video-dirs`. Beim ersten Start sowie mit `jes-cli initConf` entstehen Config v2 und eine separate `plugins.toml`; bestehende Profile werden nicht überschrieben. `jes-cli configRef` und `jes-cli configRef plugins` zeigen die Pfade der installierten Beispiele. Bei älteren Profilen öffnet `jes-cli editConf wallpaper` weiterhin `wallpaper.toml`.
 
 ## CoreAura
 
@@ -171,18 +171,17 @@ Spectralium ist das JES-Designsystem und der eigene Palettengenerator. Geometrie
 ## -- Plugins --:
 ### Installation
 
-Ein kompatibles VW/Facet-Plugin ins Plugin-Verzeichnis entpacken (standardmäßig `~/.config/JES/plugins/`, einstellbar über `[settings].directory`) und ausdrücklich aktivieren:
+Ein kompatibles VW/Facet-Plugin ins Plugin-Verzeichnis entpacken (standardmäßig `~/.config/JES/plugins/`, einstellbar über `[plugins].directory`) und in der über `[plugins].config` eingebundenen `plugins.toml` ausdrücklich aktivieren:
 
 > JES VW lädt APIs 1.0 und 1.1. Der Entwurf für 1.2 ergänzt verankerte Karten, Live-Zeilen und Ereignis-OSD. [Vertrag für 1.2](plugin-bar-1.2-draft.md). Das Entpacken portiert kein altes QML-Plugin.
 
 ~~~toml
-[[plugin]]
-name = "plugin name"
-# uuid = "UUID from manifest"
+[plugin."Plugin name"]
+uuid = "UUID from manifest"
 active = true
 ~~~
 
-Die Kennung aus dem Manifest übernehmen. VW führt keine alten QML-Plugins aus. Plugin Center bleibt ohne registrierte Plugins leer.
+Die UUID aus dem Manifest übernehmen. Plugin Center zeigt Kacheln; Add-on-Tabs befinden sich in Jwindow. Konfigurationsfehler sind im Plugin Center und mit `jes-cli getLog` sichtbar.
 
 ### [Ausführliche Anleitung zur Plugin-Erstellung](./plugins_deu.md)
 ### [Anleitung zur Erstellung von WM-Adaptern](./wm_deu.md)

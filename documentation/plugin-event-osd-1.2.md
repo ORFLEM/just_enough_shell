@@ -1,13 +1,13 @@
 # Plugin API 1.2: event OSD
 
-This is a short, text-only OSD, not a notification history, shell hook, or an anchored popup.
+This is a short, passive OSD, not a notification history, shell hook, or an anchored popup.
 JES does not implement device-specific events. A separate producer detects changes such as an
 earbud case opening and chooses the text it wants to show. JES does not start that producer.
 
 Both manifests must declare `"api_version":"1.2.0"` and the same `name` and `uuid`.
 In the public `manifest.json`, request `"osd"` in `api_request`. In
 `addon.plugin.json`, set `"enabled":true` and `"osd":{"events":true}`.
-The user's active `[[plugin]]` record must explicitly match the UUID and contain
+The user's active `[plugin."Name"]` table in `plugins.toml` must match the UUID and contain
 `osd = true`. Name fallback alone does not grant event access; bar permission is separate.
 
 Publish the merged snapshot by renaming a temporary file in

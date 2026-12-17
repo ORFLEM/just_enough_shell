@@ -79,7 +79,7 @@ View past completed tasks — [completed.md (eng only)](./completed.md)
 
 ## -- What changes in *JES* --:
 
-File: `~/.config/JES/config.toml` ([settings]).
+File: `~/.config/JES/config.toml`.
 
 - `wm / wm_type` — `auto / auto`: WM adapter; type auto, workspaces or coordinates.
 - `mainRad / barHeight / barOnTop` — `10 / 30 / true`: radius, panel height and position.
@@ -97,7 +97,7 @@ File: `~/.config/JES/config.toml` ([settings]).
 - `disableCava / cava_type` — `false / stereospec`: equalizer; widespect is the alternative.
 
 
-Set `image_dirs` and `video_dirs` under `[dirs]` in `wallpaper.toml`. `jes-cli start-daemon` and `jes-cli initConf` create missing configs. Use `jes-cli editConf wallpaper` to edit wallpaper folders, or `jes-cli editConf` for general settings. The command uses `$VISUAL` / `$EDITOR`, or an available editor.
+In a new `config.toml`, set wallpaper roots with `[wallpaper-engine].static-dirs` and `video-dirs`. First launch and `jes-cli initConf` create Config v2 and a separate `plugins.toml`, without overwriting existing profiles. Use `jes-cli configRef` and `jes-cli configRef plugins` to locate the installed references. `jes-cli editConf wallpaper` still opens `wallpaper.toml` for legacy profiles.
 
 ## CoreAura
 
@@ -174,18 +174,17 @@ Left-click volume for Audio, right-click for Network and middle-click for Blueto
 ## -- Plugins --:
 ### Installation
 
-Extract a compatible VW/Facet plugin into the plugin directory (default `~/.config/JES/plugins/`, configured with `[settings].directory`) and explicitly enable it:
+Extract a compatible VW/Facet plugin into the plugin directory (default `~/.config/JES/plugins/`, configured with `[plugins].directory`) and explicitly enable it in the `plugins.toml` selected by `[plugins].config`:
 
 > JES VW loads APIs 1.0 and 1.1. The 1.2 draft adds anchored cards, live rows and event OSD. [See the 1.2 contract](plugin-bar-1.2-draft.md). Extracting an archive does not port an old QML plugin.
 
 ~~~toml
-[[plugin]]
-name = "plugin name"
-# uuid = "UUID from manifest"
+[plugin."Plugin name"]
+uuid = "UUID from manifest"
 active = true
 ~~~
 
-Use the identifier from the manifest. VW does not run old QML plugins. Plugin Center stays empty until you register plugins.
+Copy the UUID from the manifest. Plugin Center displays tiles; add-on tabs are in Jwindow. Configuration diagnostics are shown in Plugin Center and through `jes-cli getLog`.
 
 ### [Detailed plugin creation guide](./plugins_eng.md)
 ### [WM adapter creation guide](./wm_eng.md)

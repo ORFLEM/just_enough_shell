@@ -301,7 +301,7 @@ if(JES_RELEASE_VERSION)
 else()
     install(PROGRAMS jes-cli DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endif()
-foreach(config config.toml wallpaper.toml)
+foreach(config config.toml wallpaper.toml plugins.toml)
     configure_file("config-defaults/${config}" "${JES_BUILD_ASSETS}/config-defaults/${config}" COPYONLY)
     install(FILES "config-defaults/${config}" DESTINATION "${JES_ASSET_DIR}/config-defaults")
 endforeach()
@@ -482,3 +482,9 @@ add_custom_target(check-dycon
     COMMAND jes-dycon-test
     DEPENDS jes-dycon-test
 )
+
+add_executable(jes-config-diagnostics-test EXCLUDE_FROM_ALL app/config_diagnostics_test.cpp)
+target_include_directories(jes-config-diagnostics-test PRIVATE .)
+target_link_libraries(jes-config-diagnostics-test PRIVATE tomlplusplus::tomlplusplus nlohmann_json::nlohmann_json)
+add_custom_target(check-config-diagnostics COMMAND jes-config-diagnostics-test
+    DEPENDS jes-config-diagnostics-test)
