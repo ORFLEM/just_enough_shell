@@ -111,8 +111,10 @@ struct CornerAppearance {
         const auto lock_config = JES::LockPreview::file();
         if (lock_config.empty()) return;
         try {
-            const auto doc = toml::parse_file((lock_config.parent_path() / "config.toml").string());
-            const auto settings = JES::app::config_v2::settings(doc);
+            const auto config_file = lock_config.parent_path() / "config.toml";
+            const auto doc = toml::parse_file(config_file.string());
+            JES::ConfigDiagnostics diagnostics;
+            const auto settings = JES::app::config_v2::settings(doc, config_file, diagnostics);
             JES::apply_font_settings(JES::theme,settings);
             const auto size = [&](const char* key, float fallback) {
                 if (auto v = settings[key].value<double>(); v && std::isfinite(*v))
