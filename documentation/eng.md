@@ -99,6 +99,8 @@ File: `~/.config/JES/config.toml`.
 
 In a new `config.toml`, set wallpaper roots with `[wallpaper-engine].static-dirs` and `video-dirs`. First launch and `jes-cli initConf` create Config v2 and a separate `plugins.toml`, without overwriting existing profiles. Use `jes-cli configRef` and `jes-cli configRef plugins` to locate the installed references. `jes-cli editConf wallpaper` still opens `wallpaper.toml` for legacy profiles.
 
+To set the timezone for JES, add `timezone = "Asia/Tomsk"` to the existing `[other]` table and run `jes-cli reload-daemon`. An empty string keeps the session timezone. To set only the weather city, set `JES_WEATHER_CITY` in the JES startup environment.
+
 ## CoreAura
 
 CoreAura draws mouse-transparent indicators along each screen's edges. System indicators adapt to the wallpaper edges when palette data is available.

@@ -2,6 +2,7 @@
 #include "bar/popups/weather.hpp"
 #include "utils/utils.hpp"
 #include <condition_variable>
+#include <cstdlib>
 #include <iostream>
 
 namespace JES {
@@ -19,7 +20,10 @@ nlohmann::json VarsRuntime::exec_json(const std::string& cmd) {
 }
 
 void VarsRuntime::start(VarsData& data) {
-    data.wthr = read_weather_cache();
+    // With an override, let the helper validate that the cache belongs to the selected city.
+    const auto* city=std::getenv("JES_WEATHER_CITY");
+    const auto* zone=std::getenv("JES_CONFIG_TIMEZONE");
+    if ((!city || !*city) && (!zone || !*zone)) data.wthr = read_weather_cache();
     if (scripts_path.empty()) return;
     auto script = [&](const std::string& name) { return scripts_path + "/" + name; };
 

@@ -22,9 +22,7 @@ get_icon() {
 }
 
 get_weather_data() {
-    local CITY
-    CITY=$(python3 -B "$SCRIPT_DIR/weather_fetch.py" city) || return 1
-    [[ -n "$CITY" ]] || return 1
+    local CITY="$1"
 
     local current
     current=$(python3 -B "$SCRIPT_DIR/weather_fetch.py" weather "$CITY") || return 1
@@ -93,7 +91,7 @@ get_weather_data() {
 
 update_cache() {
     local data
-    data=$(get_weather_data)
+    data=$(get_weather_data "$1")
     [ -z "$data" ] && return 1
     local tmp
     mkdir -p -- "${CACHE_FILE%/*}" || return 1
@@ -105,7 +103,14 @@ update_cache() {
     printf '%s\n' "$data"
 }
 
-if [ -f "$CACHE_FILE" ]; then
+CITY=$(python3 -B "$SCRIPT_DIR/weather_fetch.py" city) || exit 0
+[[ -n "$CITY" ]] || exit 0
+cache_matches_city() {
+    [[ -f "$CACHE_FILE" ]] &&
+        jq -e --arg city "$CITY" 'type == "object" and .city == $city' "$CACHE_FILE" >/dev/null 2>&1
+}
+
+if cache_matches_city; then
     cache_age=$(($(date +%s) - $(stat -c %Y "$CACHE_FILE")))
     if [ "$cache_age" -lt "$CACHE_TIMEOUT" ]; then
         cat "$CACHE_FILE"
@@ -113,13 +118,13 @@ if [ -f "$CACHE_FILE" ]; then
     fi
 fi
 
-new_data=$(update_cache)
+new_data=$(update_cache "$CITY")
 if [ $? -eq 0 ] && [ -n "$new_data" ]; then
     echo "$new_data"
     exit 0
 fi
 
-if [ -f "$CACHE_FILE" ]; then
+if cache_matches_city; then
     cache_age=$(($(date +%s) - $(stat -c %Y "$CACHE_FILE")))
     if [ "$cache_age" -lt "$CACHE_FALLBACK_TIMEOUT" ]; then
         cat "$CACHE_FILE"

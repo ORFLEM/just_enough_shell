@@ -65,6 +65,7 @@ int main(int argc, char** argv) {
 
     // ── 3. Конфиг ──
     settings.reload_config(false);
+    config_timezone::apply(current_cfg.timezone);
 
     // ── 4. State и Actions ──
     AppState state;

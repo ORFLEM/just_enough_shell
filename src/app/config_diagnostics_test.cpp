@@ -2,6 +2,7 @@
 #undef NDEBUG
 #endif
 #include "app/config_v2.hpp"
+#include "app/config_timezone.hpp"
 #include "jes_lib/plugin_config.hpp"
 #include <cassert>
 #include <fstream>
@@ -35,6 +36,22 @@ bool has(const JES::ConfigDiagnostics& diagnostics, std::string_view text) {
 int main() {
     TempDirectory dir;
     const auto config=dir.path/"config.toml", plugins=dir.path/"plugins.toml";
+    {
+        using JES::app::config_timezone::read;
+        JES::ConfigDiagnostics diagnostics;
+        assert(!read(toml::parse("[other]\ntimezone=''\n"sv),config,diagnostics));
+        assert(diagnostics.messages.empty());
+        const auto zone=read(toml::parse("[other]\ntimezone='Asia/Tomsk'\n"sv),config,diagnostics);
+        assert(zone && zone->name=="Asia/Tomsk");
+        JES::app::config_timezone::apply(zone);
+        const std::time_t epoch=1704067200; // 2024-01-01 00:00 UTC
+        std::tm local{};
+        assert(localtime_r(&epoch,&local) && local.tm_hour==7);
+        assert(!read(toml::parse("[other]\ntimezone='Asia/Bogus'\n"sv),config,diagnostics));
+        assert(!read(toml::parse("[other]\ntimezone=7\n"sv),config,diagnostics));
+        assert(!read(toml::parse("[other]\ntimezone='../localtime'\n"sv),config,diagnostics));
+        assert(has(diagnostics,"[other].timezone"));
+    }
     const auto main=toml::parse(R"(
 [bar]
 height = 30

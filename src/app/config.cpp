@@ -78,6 +78,7 @@ std::optional<AppConfig> load_app_config(JES::ConfigDiagnostics& diagnostics) {
         cfg.core_aura.plugin_path=aura["plugin_file"].value_or(std::string{});
         cfg.core_aura.resource_poll_interval_sec = std::clamp(aura["resource-poll-interval-sec"].value_or(1),1,60);
         cfg.plugins = JES::PluginConfig::load(tbl,config_path);
+        cfg.timezone=config_timezone::read(tbl,config_path,cfg.plugins.diagnostics);
         const auto both=config_v2::settings(tbl,config_path,cfg.plugins.diagnostics);
         const auto* settings=&both;
         {

@@ -56,6 +56,7 @@ config = "plugins.toml"   # The list of enabled plugins, next to this file.
 # name-fallback = false   # Match the UUID instead of the display name.
 
 [other]
+timezone = "" # IANA name (e.g. Asia/Tomsk); empty keeps the session timezone. Restart JES after changing.
 monitor-corners = true
 vsync = true
 tickrate = 60

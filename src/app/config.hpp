@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreAura/overlay.hpp"
+#include "app/config_timezone.hpp"
 #include "jes_lib/plugin_config.hpp"
 #include "bar/workspace_strip.hpp"
 #include "utils/cava.hpp"
@@ -18,6 +19,7 @@ struct AppConfig {
     bool disable_corners = false;
     std::vector<std::string> logout_command;
     int  tickrate = 60;
+    std::optional<config_timezone::Zone> timezone;
     std::string changeShader;
     std::string wm = "auto";
     std::string wm_type = "auto";

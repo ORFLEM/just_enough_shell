@@ -15,6 +15,13 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def city_from_zone(zone):
+    region, _, city = zone.rpartition("/")
+    if region.split("/")[-1] in ("Etc", "posix", "right"):
+        return ""
+    return city.replace("_", " ") if region and city else ""
+
+
 def weather_city():
     explicit = os.environ.get("JES_WEATHER_CITY", "").strip()
     if explicit:
@@ -27,6 +34,9 @@ def weather_city():
             return value.strip()
     except (OSError, ValueError, AttributeError):
         pass
+    configured = os.environ.get("JES_CONFIG_TIMEZONE", "")
+    if configured:
+        return city_from_zone(configured)
     try:
         legacy = json.loads((home / ".cache/JES/JES_config.json").read_text())
         previous = legacy.get("settings", {}).get("timezone", "")
@@ -37,10 +47,7 @@ def weather_city():
     tz = os.environ.get("TZ", "").lstrip(":")
     if not tz:
         tz = str(Path("/etc/localtime").resolve()).partition("/zoneinfo/")[2]
-    region, _, city = tz.rpartition("/")
-    if region.split("/")[-1] in ("Etc", "posix", "right"):
-        return ""
-    return city.replace("_", " ") if region and city else ""
+    return city_from_zone(tz)
 
 
 def main():

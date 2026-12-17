@@ -2,6 +2,7 @@
 #include "jes_lib/jes_bundled_fonts.hpp"
 #include "jes_lib/jes_font_settings.hpp"
 #include "app/config_v2.hpp"
+#include "app/config_timezone.hpp"
 #include "lock/appearance.hpp"
 #include "lock/clock_transition.hpp"
 #include "jes_lib/jes_theme.hpp"
@@ -114,6 +115,7 @@ struct CornerAppearance {
             const auto config_file = lock_config.parent_path() / "config.toml";
             const auto doc = toml::parse_file(config_file.string());
             JES::ConfigDiagnostics diagnostics;
+            JES::app::config_timezone::apply(JES::app::config_timezone::read(doc, config_file, diagnostics));
             const auto settings = JES::app::config_v2::settings(doc, config_file, diagnostics);
             JES::apply_font_settings(JES::theme,settings);
             const auto size = [&](const char* key, float fallback) {
@@ -203,12 +205,12 @@ int main(int argc, char** argv) {
     JES::register_bundled_fonts();
     JES::LockPreview model;
     model.load();
+    CornerAppearance corners;
+    corners.load();
     const auto photo = prepare_background(model.image());
     const std::filesystem::path video_path = model.video();
     JES::LockVideo video;
     if (!video_path.empty()) video.set(video_path, true);
-    CornerAppearance corners;
-    corners.load();
 
     using Clock = JES::LockAppearance::Clock;
 #ifdef JES_LOCK_LAB
