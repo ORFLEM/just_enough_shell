@@ -329,6 +329,7 @@ set(JES_SCRIPTS
     plugin_list_center.sh
     plugin_list_launcher.sh
     plugin_list_osd.sh
+    plugin_bundle.py
     weather_fetch.py
     weather_wid.sh
     wm-connect-driftwm.sh
@@ -488,3 +489,11 @@ target_include_directories(jes-config-diagnostics-test PRIVATE .)
 target_link_libraries(jes-config-diagnostics-test PRIVATE tomlplusplus::tomlplusplus nlohmann_json::nlohmann_json)
 add_custom_target(check-config-diagnostics COMMAND jes-config-diagnostics-test
     DEPENDS jes-config-diagnostics-test)
+
+# Exercise archive discovery through the real bar and add-on loaders.
+add_executable(jes-plugin-bundle-test EXCLUDE_FROM_ALL jes_lib/plugin_bundle_test.cpp)
+target_link_libraries(jes-plugin-bundle-test PRIVATE jes_lib vw::facet tomlplusplus::tomlplusplus)
+add_custom_target(check-plugin-bundles
+    COMMAND python3 -B "${CMAKE_CURRENT_SOURCE_DIR}/jes_lib/plugin_bundle_test.py"
+            "$<TARGET_FILE:jes-plugin-bundle-test>" "${CMAKE_CURRENT_SOURCE_DIR}/scripts"
+    DEPENDS jes-plugin-bundle-test)

@@ -151,17 +151,7 @@ public:
     void reload(const Path& root=plugin_config.root()) {
         const std::string prior=items_.empty()?"":items_[cursor_].key;
         std::vector<Widget> next;
-        std::vector<Path> paths;
-        std::error_code ec;
-        if(plugin_config.folders && !root.empty() && std::ranges::any_of(plugin_config.entries,[](const auto& pair){return pair.second.active;})) {
-            for(auto i=std::filesystem::directory_iterator(root,ec),end=std::filesystem::directory_iterator{};!ec&&i!=end;i.increment(ec)){
-                if(paths.size()>=256) break;
-                const auto p=i->path();
-                if(CenterPlugins::token(p.filename().string()) && CenterPlugins::directory(p)
-                   && CenterPlugins::regular(p/"manifest.json") && CenterPlugins::regular(p/"addon.plugin.json")) paths.push_back(p);
-            }
-        }
-        std::ranges::sort(paths);
+        const auto paths=plugin_sources::paths(root,plugin_config.folders);
         std::set<std::string> claimed;
         std::set<std::string> modern_owners,duplicate_owners;
         for(const auto& path:paths) {

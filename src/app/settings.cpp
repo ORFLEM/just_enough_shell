@@ -397,9 +397,18 @@ void Settings::watch_plugins() {
     const auto next=dir.empty()?-1:dir==std::filesystem::path(config_path).parent_path()?watch_desc:
         inotify_add_watch(inotify_fd,dir.c_str(),IN_CLOSE_WRITE|IN_MOVED_TO|IN_DELETE|IN_MOVED_FROM|IN_MASK_ADD);
     if(plugin_watch_desc>=0 && plugin_watch_desc!=next && plugin_watch_desc!=watch_desc &&
-       plugin_watch_desc!=theme_watch_desc && plugin_watch_desc!=weather_watch_desc)
+       plugin_watch_desc!=theme_watch_desc && plugin_watch_desc!=weather_watch_desc &&
+       plugin_watch_desc!=plugin_directory_watch_desc)
         inotify_rm_watch(inotify_fd,plugin_watch_desc);
     plugin_watch_desc=next;
+    const auto root=current_cfg.plugins.root();
+    const auto source_watch=root.empty()?-1:inotify_add_watch(inotify_fd,root.c_str(),
+        IN_CLOSE_WRITE|IN_MOVED_TO|IN_CREATE|IN_DELETE|IN_MOVED_FROM|IN_MASK_ADD);
+    if(plugin_directory_watch_desc>=0 && plugin_directory_watch_desc!=source_watch &&
+       plugin_directory_watch_desc!=plugin_watch_desc && plugin_directory_watch_desc!=watch_desc &&
+       plugin_directory_watch_desc!=theme_watch_desc && plugin_directory_watch_desc!=weather_watch_desc)
+        inotify_rm_watch(inotify_fd,plugin_directory_watch_desc);
+    plugin_directory_watch_desc=source_watch;
 }
 
 void Settings::reload_config(bool with_theme) {
@@ -445,7 +454,7 @@ bool Settings::handle_inotify_events() {
             const auto* event = reinterpret_cast<const inotify_event*>(buffer + offset);
             offset += sizeof(inotify_event) + event->len;
             if (event->mask & IN_Q_OVERFLOW) {
-                config_changed=theme_changed=wallpaper_changed=weather_cache_changed=true;
+                config_changed=theme_changed=wallpaper_changed=weather_cache_changed=plugin_sources_changed=true;
                 continue;
             }
             if (!event->len) continue;
@@ -463,6 +472,11 @@ bool Settings::handle_inotify_events() {
                 config_changed=true;
             if (written && !current_cfg.enable_base16 && event->wd == theme_watch_desc && filename == theme_filename)
                 theme_changed=true;
+            if(event->wd==plugin_directory_watch_desc &&
+               ((written && filename.ends_with(".jes.pb")) ||
+                ((event->mask & (IN_DELETE|IN_MOVED_FROM)) && filename.ends_with(".jes.pb")) ||
+                ((event->mask & IN_ISDIR) && (event->mask & (IN_CREATE|IN_DELETE|IN_MOVED_TO|IN_MOVED_FROM)))))
+                plugin_sources_changed=true;
             if (written && event->wd == weather_watch_desc && filename == "JES_weather_cache.json")
                 weather_cache_changed=true;
         }
@@ -472,7 +486,7 @@ bool Settings::handle_inotify_events() {
     // unrelated app writes in the same directories are not UI changes.
     if (config_changed) reload_config();
     else if (theme_changed) reload_theme();
-    return config_changed || theme_changed || wallpaper_changed || weather_cache_changed;
+    return config_changed || theme_changed || wallpaper_changed || weather_cache_changed || plugin_sources_changed;
 }
 
 void Settings::watch_inputs() {

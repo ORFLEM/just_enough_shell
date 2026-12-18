@@ -214,7 +214,7 @@ struct PluginConfig {
         return nullptr;
     }
     const Entry* authorized(std::string_view folder,const Json& m) const {
-        if (!folders) return nullptr;
+        // Source discovery applies enable-folders; authorization applies to both source kinds.
         const auto name=field(m,"name");
         const auto* entry=find(name.empty()?folder:std::string_view(name),field(m,"uuid"));
         return entry&&entry->active?entry:nullptr;

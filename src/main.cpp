@@ -73,6 +73,7 @@ int main(int argc, char** argv) {
     JES::LauncherState launcher;
     AppActions actions{.settings = settings, .state = &state, .launcher = &launcher};
     actions.scripts_path = JES::get_scripts_path();
+    JES::plugin_sources::refresh(current_cfg.plugins,actions.scripts_path);
     launcher.icons_path = (std::filesystem::path(actions.scripts_path).parent_path() / "launcher-icons").string();
     launcher.mono_icons = true; // Use the approved accent-outline launcher by default.
     if (const char* mono = std::getenv("JES_LAUNCHER_LUCIDE")) launcher.mono_icons = std::string_view(mono) == "1";
@@ -459,7 +460,8 @@ int main(int argc, char** argv) {
             JES::theme.barOnTop=bar_relocation.active()!=Edge::bottom;
             osd.set_quiet(current_cfg.do_not_disturb);
             const bool plugins_changed = previous.plugins != current_cfg.plugins;
-            if (plugins_changed) {
+            if (std::exchange(settings.plugin_sources_changed,false) || plugins_changed) {
+                JES::plugin_sources::refresh(current_cfg.plugins,actions.scripts_path);
                 bar.reload_plugins();
                 actions.plugin_center.init();
                 if (actions.plugin_center.open) actions.plugin_center.reload(true);

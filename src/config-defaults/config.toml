@@ -50,7 +50,7 @@ enable-screenshot-notif = true
 
 [plugins]
 enabled = true
-enable-folders = true
+enable-folders = true     # Also load unpacked folders; .jes.pb packages work either way.
 # directory = "plugins"   # Where JES looks for plugin files (default: XDG config dir).
 config = "plugins.toml"   # The list of enabled plugins, next to this file.
 # name-fallback = false   # Match the UUID instead of the display name.

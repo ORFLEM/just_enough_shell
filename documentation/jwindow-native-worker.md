@@ -2,6 +2,10 @@
 
 A native tab declares `native_src`, a single .c/.cc/.cpp/.cxx filename
 in its plugin directory, in `jwindow` of `addon.plugin.json`.
+The same layout works in a `.jes.pb` package: put the source next to the
+manifest, and use the package filename without `.jes.pb` as `native_folder`.
+The same explicit `allow_native` permission is required.
+
 Use the `tabs` array to declare one or more views. See
 `examples/native-jwindow`. Do not distribute prebuilt .so files;
 JES builds and caches a local shared library and loads it only in the worker.

@@ -20,6 +20,7 @@ public:
     int theme_frame_fd = -1;
     int inotify_fd = -1;
     bool weather_cache_changed = false;
+    bool plugin_sources_changed = false;
     std::string theme_path;
     std::string config_path;
 
@@ -40,6 +41,7 @@ private:
     int theme_watch_desc = -1;
     int weather_watch_desc = -1;
     int plugin_watch_desc = -1;
+    int plugin_directory_watch_desc = -1;
     void watch_plugins();
     JES::Theme source_palette;
     nlohmann::json last_export;

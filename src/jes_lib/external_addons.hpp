@@ -16,10 +16,8 @@ struct ExternalAddons {
     static std::vector<Manifest> discover(const Path& root=plugin_config.root()) {
         std::vector<Manifest> result;
         if (root.empty()) return result;
-        std::error_code ec;
-        for (auto i=std::filesystem::directory_iterator(root,ec),end=std::filesystem::directory_iterator{}; !ec && i!=end; i.increment(ec)) {
+        for (auto dir:plugin_sources::paths(root,plugin_config.folders)) {
             if (result.size()>=64) break;
-            auto dir=i->path();
             auto id=dir.filename().string();
             if (!CenterPlugins::token(id) || !CenterPlugins::directory(dir) ||
                 !CenterPlugins::regular(dir/"addon.plugin.json")) continue;
@@ -216,6 +214,7 @@ struct JwindowAddons {
         std::string group,group_title;
         std::shared_ptr<Worker> worker;
         bool blocked_legacy=false;
+        Path source_dir;
     };
     std::shared_ptr<Worker> visible_worker;
     void visible(int tab) {
@@ -286,7 +285,8 @@ struct JwindowAddons {
                         if(source) {
                             auto& tab=incoming.back();
                             auto old=previous.find(tab.key);
-                            if(old!=previous.end()&&old->second.worker&&old->second.manifest==m.raw&&old->second.config==config)
+                            if(old!=previous.end()&&old->second.worker&&old->second.worker->source_dir==m.dir&&
+                               old->second.manifest==m.raw&&old->second.config==config)
                                 tab.worker=old->second.worker;
                             else {
                                 tab.worker=std::make_shared<Worker>();
@@ -303,7 +303,7 @@ struct JwindowAddons {
                 if (!CenterPlugins::token(source) || !source.ends_with(".facet")) continue;
                 auto script=CenterPlugins::read(m.dir/source,64*1024);
                 if (const auto old=previous.find(m.name);old!=previous.end()&&old->second.manifest==m.raw&&old->second.script==script&&old->second.config==config) {
-                    tabs.push_back(std::move(old->second)); continue;
+                    if(old->second.source_dir==m.dir) { tabs.push_back(std::move(old->second)); continue; }
                 }
                 auto plug=std::make_shared<facet::Plugin>(facet::Plugin::parse(script,(m.dir/source).string()));
                 CenterPlugins::attach_ui(*plug,"jwindow.addon."+m.name+".");
@@ -315,9 +315,11 @@ struct JwindowAddons {
                 auto w=CenterPlugins::build(tile,ui,680,330,6,4,16);
                 CenterPlugins::check(scratch,w);
                 tabs.push_back({std::move(tile),m.raw,std::move(script),std::move(config)});
+                tabs.back().source_dir=m.dir;
             } catch (const std::exception& e) {
                 renderer.report(m.name,e.what());
-                if (auto old=previous.find(m.name);old!=previous.end()) tabs.push_back(std::move(old->second));
+                if (auto old=previous.find(m.name);old!=previous.end()&&old->second.source_dir==m.dir)
+                    tabs.push_back(std::move(old->second));
             }
         }
         pages={0,1};

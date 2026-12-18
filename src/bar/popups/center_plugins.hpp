@@ -1,7 +1,7 @@
 #pragma once
 #include "jes_lib/plugin_api.hpp"
 #include "jes_lib/runtime_dycon.hpp"
-#include "jes_lib/plugin_config.hpp"
+#include "jes_lib/plugin_sources.hpp"
 #include <nlohmann/json.hpp>
 #include <cerrno>
 #include <cstdio>
@@ -25,7 +25,7 @@ struct CenterPlugins {
         bool clipboard=false,jwindow=false;
         std::shared_ptr<facet::Plugin> plugin;
     };
-    struct Folder { std::string manifest; Json identity, config; std::map<std::string,std::string> files; std::vector<Tile> tiles; };
+    struct Folder { Path path; std::string manifest; Json identity, config; std::map<std::string,std::string> files; std::vector<Tile> tiles; };
     Path root;
     std::map<std::string,Folder> active;
     std::map<std::string,std::string> errors;
@@ -118,15 +118,16 @@ struct CenterPlugins {
         std::erase_if(active,[&](const auto& e){return !plugin_config.authorized(e.first,e.second.identity);});
         if (root.empty()) return {};
         std::set<std::string> seen;
-        std::error_code ec;
-        for (std::filesystem::directory_iterator i(root,ec),end; !ec && i!=end; i.increment(ec)) {
+        for (const auto& dir:plugin_sources::paths(root,plugin_config.folders)) {
             if (seen.size()>=128) break;
-            const auto dir=i->path();
             const auto name=dir.filename().string();
             if (!directory(dir) || !token(name) || !regular(dir/"center.plugin.json")) continue;
             seen.insert(name);
+            if(const auto old=active.find(name);old!=active.end() && old->second.path!=dir)
+                active.erase(old);
             try {
                 Folder f;
+                f.path=dir;
                 f.manifest=read(dir/"center.plugin.json",16*1024);
                 const auto j=Json::parse(f.manifest);
                 if (!plugin_api::facet_manifest(j)) {
@@ -174,7 +175,7 @@ struct CenterPlugins {
                 errors.erase(name);
             } catch (const std::exception& err) {report(name,err.what());}
         }
-        if (!ec) std::erase_if(active,[&](const auto& e){return !seen.contains(e.first);});
+        std::erase_if(active,[&](const auto& e){return !seen.contains(e.first);});
         std::vector<Tile> tiles;
         for (const auto& [name,f]:active) for (const auto& t:f.tiles) {
             if (tiles.size()>=128) break;
