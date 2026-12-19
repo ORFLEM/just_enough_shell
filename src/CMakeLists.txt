@@ -475,9 +475,10 @@ add_custom_target(check-plugin-center
 )
 add_custom_target(verify-plugin-center ALL DEPENDS check-plugin-center)
 add_executable(jes-runtime-dycon-test EXCLUDE_FROM_ALL jes_lib/runtime_dycon_test.cpp)
-target_link_libraries(jes-runtime-dycon-test PRIVATE jes_lib jes_keyboard_layout vw::facet tomlplusplus::tomlplusplus)
+target_link_libraries(jes-runtime-dycon-test PRIVATE jes_lib jes_keyboard_layout vw::facet tomlplusplus::tomlplusplus Fontconfig::Fontconfig)
 add_custom_target(check-runtime-dycon
-    COMMAND jes-runtime-dycon-test "${PROJECT_SOURCE_DIR}/examples/dycon-preview"
+    COMMAND jes-runtime-dycon-test "${PROJECT_SOURCE_DIR}/examples/dycon-preview" "${JES_BUILD_ASSETS}/fonts"
+    VERBATIM
     DEPENDS jes-runtime-dycon-test
 )
 add_dependencies(verify-plugin-center check-runtime-dycon)

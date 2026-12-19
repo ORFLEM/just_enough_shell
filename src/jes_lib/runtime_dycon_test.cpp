@@ -5,6 +5,7 @@
 #include "jes_layout.hpp"
 #include "vars.hpp"
 #include "jes_lib/external_addons.hpp"
+#include <fontconfig/fontconfig.h>
 #include <fstream>
 #include <stdexcept>
 
@@ -76,6 +77,15 @@ static void check_active_window_geometry() {
 }
 
 int main(int argc,char** argv) {
+    check(argc==3,"pass the shipped Dycon example and bundled font directory");
+    // Match the shipped default face even in a container without system fonts.
+    // Avoid loading host aliases or substitute faces with different ink bounds.
+    auto* config=FcConfigCreate();
+    check(config,"could not allocate the Dycon Fontconfig fixture");
+    const bool ready=FcConfigAppFontAddDir(config,reinterpret_cast<const FcChar8*>(argv[2]))
+        && FcConfigSetCurrent(config);
+    FcConfigDestroy(config);
+    check(ready,"could not load the bundled Dycon test fonts");
     check_active_window_geometry();
     JES::VarsData media;
     const auto artist = [&](const std::string& value) {
@@ -99,7 +109,6 @@ int main(int argc,char** argv) {
     check(display("br")=="PT" && display("Japanese")=="JA" && display("ua")=="UK","XKB brief is not the country code");
     check(display("ru","phonetic")=="RU" && display("us(intl)")=="EN","XKB variants");
 #endif
-    check(argc==2,"pass the shipped Dycon example");
     const std::string source=R"(
       let [ JES.dycon as D ] in
       view Icon(name, previous, progress, time) {

@@ -3,6 +3,7 @@ name: release
 on:
   push:
     tags: ['v*']
+    branches: ['release-check/v*']
   workflow_dispatch:
     inputs:
       version:
@@ -49,8 +50,9 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          case "$GITHUB_REF_TYPE" in
-            tag) package_label="$GITHUB_REF_NAME"; version_kind=tag ;;
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE:$GITHUB_REF_NAME" in
+            push:tag:*) package_label="$GITHUB_REF_NAME"; version_kind=tag ;;
+            push:branch:release-check/v*) package_label="${GITHUB_REF_NAME#release-check/}"; version_kind=tag ;;
             *)   package_label="$INPUT_VERSION"; version_kind=version ;;
           esac
           parsed=$(bash packaging/common/release-version.sh "$version_kind" "$package_label")

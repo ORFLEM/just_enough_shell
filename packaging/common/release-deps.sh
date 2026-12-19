@@ -37,7 +37,8 @@ case "$1" in
         xbps-install -Suy
         xbps-install -y bash clang gcc cmake ninja pkgconf curl ca-certificates jq patch xz tar binutils findutils git gzip make \
           linux-headers json-c++ tomlplusplus-devel shaderc Vulkan-Headers vulkan-loader-devel pam-devel \
-          cairo-devel freetype-devel fontconfig-devel harfbuzz-devel pipewire-devel libxkbcommon-devel pulseaudio-devel NetworkManager-devel sdbus-c++-devel
+          cairo-devel freetype-devel fontconfig-devel harfbuzz-devel pipewire-devel libxkbcommon-devel libxml2-devel pulseaudio-devel NetworkManager-devel sdbus-c++-devel
+        pkg-config --print-errors --exists xkbregistry
         ;;
     *) exit 2;;
 esac

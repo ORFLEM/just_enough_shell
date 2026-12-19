@@ -74,7 +74,10 @@ only the private shader compiler and its header are included at runtime.
 Tags use `vX.Y.Z` (revision 1) or `vX.Y.Z-N` (positive package revision).
 For example, `v14.12.2026-2` builds version `14.12.2026`, revision `2`,
 and still publishes to the unchanged Git tag.
-A manual branch run accepts `X.Y.Z` or `X.Y.Z-N` and only builds artifacts.
+Before tagging, push the reviewed commit to `release-check/vX.Y.Z[-N]` and
+check that all five jobs produce artifacts. That branch builds the same native
+version and revision without touching releases. A manual branch run accepts
+`X.Y.Z` or `X.Y.Z-N` and also only builds artifacts.
 A tag run attaches packages to the matching release, or creates a draft if it does
 not exist yet; review the draft before publishing. Release assets are not
 overwritten. Nix remains available via the flake.
