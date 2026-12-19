@@ -24,7 +24,7 @@
       jes = pkgs.callPackage ./packaging/nix/package.nix {
         vw-static-facet = vwCpu;
         inherit src;
-        version = "2026.12.14";
+        version = "2026.12.19";
       };
       packageFor = pkgs:
         let system = pkgs.stdenv.hostPlatform.system;
