@@ -21,8 +21,6 @@
   </h1>
 </div>
 
-**Performance:** About 1–2.5% of total CPU capacity and ~170 MB RAM (JES process PSS) with static wallpaper on DriftWM at 3440×1440. Measured only on an AMD Ryzen 7 5700X.
-
 **Install JES:** [Русский](documentation/rus.md#install-jes) · [English](documentation/eng.md#install-jes) · [Deutsch](documentation/deu.md#install-jes)
 
 ***
