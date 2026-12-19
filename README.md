@@ -21,7 +21,12 @@
   </h1>
 </div>
 
-**Install JES:** [Русский](documentation/rus.md#install-jes) · [English](documentation/eng.md#install-jes) · [Deutsch](documentation/deu.md#install-jes)
+<div align="center">
+  <h3>Quick install</h3>
+  <a href="./documentation/rus.md#install-jes">Русский</a> &nbsp;·&nbsp;
+  <a href="./documentation/eng.md#install-jes">English</a> &nbsp;·&nbsp;
+  <a href="./documentation/deu.md#install-jes">Deutsch</a>
+</div>
 
 ***
 
