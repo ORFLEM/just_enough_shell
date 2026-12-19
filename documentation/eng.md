@@ -14,7 +14,7 @@
 	<p>
 	<i>JES</i> is a rolling-release desktop shell for Wayland. The current shell uses <a href="https://github.com/binarylinuxx/vw">VW</a> (C++/Vulkan) and Facet. DriftWM is the development environment; compositor integrations depend on protocols and adapters.<br>
 	JES is rolling release. <b>v1.0</b> names the Spectralium engine, not the shell. The VW main process does not use Quickshell. The previous shell is preserved on <a href="https://github.com/ORFLEM/just_enough_shell/tree/old-quickshell-jes">old-quickshell-jes</a>.<br>
-	<b>Quickshell history.</b> The author reported 1–2% CPU at idle on Ryzen 7 5700X and Ryzen 5 3600 and about 450 MB RAM. These are legacy observations, not VW performance claims; old NVIDIA warnings are not VW driver tests.<br>
+	<b>JES on VW performance.</b> In a regular DriftWM session with a static wallpaper at 3440×1440: roughly 1–2.5% of total CPU capacity and about 170 MB of RAM (JES process PSS). Measured only on an AMD Ryzen 7 5700X; other setups may differ.<br>
 	</p>
 	<b>JES modules:</b>
 	<ul>
