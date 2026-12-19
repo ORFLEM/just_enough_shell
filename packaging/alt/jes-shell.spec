@@ -10,12 +10,12 @@ ExclusiveArch: x86_64
 
 BuildRequires: cmake gcc-c++ ninja-build pkg-config binutils
 BuildRequires: pkgconfig(libpulse) pkgconfig(libnm) pkgconfig(sdbus-c++)
-BuildRequires: /usr/bin/glslc nlohmann-json-devel libtomlplusplus-devel fontconfig-devel
+BuildRequires: /usr/bin/glslc nlohmann-json-devel libtomlplusplus-devel fontconfig-devel xkeyboard-config
 %if ! 0%{?jes_bundled_vw}
 BuildRequires: vw-devel
 %endif
 
-Requires: bash cava dbus ffmpeg /usr/bin/glslc jq mesa-vulkan-drivers pulseaudio-utils python3 unzip wl-clipboard zip
+Requires: bash cava dbus ffmpeg /usr/bin/glslc jq mesa-vulkan-drivers pulseaudio-utils python3 unzip wl-clipboard zip xkeyboard-config
 
 %description
 Just Enough Shell for Wayland, rendered by VW/Facet.

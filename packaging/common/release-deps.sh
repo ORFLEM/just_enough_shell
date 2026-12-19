@@ -24,7 +24,7 @@ case "$1" in
           bash clang gcc-c++ cmake ninja-build pkg-config curl ca-certificates jq patch xz \
           make binutils rpm-build rpm-build-python3 util-linux glslc nlohmann-json-devel libtomlplusplus-devel \
           libvulkan-devel libpam-devel libcairo-devel libfreetype-devel fontconfig-devel \
-          libharfbuzz-devel pipewire-libs-devel libxkbcommon-devel libpulseaudio-devel libnm-devel libsdbus-cpp-devel
+          libharfbuzz-devel pipewire-libs-devel libxkbcommon-devel libpulseaudio-devel libnm-devel libsdbus-cpp-devel xkeyboard-config
         ;;
     arch)
         pacman -Syu --noconfirm --needed \
