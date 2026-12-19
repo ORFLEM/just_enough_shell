@@ -9,7 +9,7 @@ case "$1" in
           build-essential clang bash cmake ninja-build pkg-config curl ca-certificates jq patch xz-utils \
           debhelper dpkg-dev glslc nlohmann-json3-dev libtomlplusplus-dev \
           libvulkan-dev libpam0g-dev libcairo2-dev libfreetype-dev libfontconfig-dev \
-          libharfbuzz-dev libpipewire-0.3-dev libxkbcommon-dev libpulse-dev libnm-dev libsdbus-c++-dev
+          libharfbuzz-dev libpipewire-0.3-dev libxkbcommon-dev libxkbregistry-dev libpulse-dev libnm-dev libsdbus-c++-dev
         ;;
     fedora)
         dnf install -y --setopt=install_weak_deps=False \

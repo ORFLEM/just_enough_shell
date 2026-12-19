@@ -4,7 +4,6 @@
 #include "bar/popups/bridge_motion.hpp"
 #include "bar/popups/popup_handoff.hpp"
 #include "bar/popups/weather.hpp"
-#include "dycon/motion.hpp"
 #include "launch/launcher.hpp"
 
 namespace JES::app {
@@ -28,7 +27,6 @@ private:
     JES::spectralium::ButtonFrame::States player_buttons, launcher_buttons;
     std::filesystem::path bridge_shader;
     bool has_bridge_shader = false;
-    JES::dycon::Motion weather_glyph_motion, forecast_glyph_motion;
     JES::WeatherHeadlineFit weather_headline;
     nlohmann::json weather_model_source;
     bool weather_model_ready=false;

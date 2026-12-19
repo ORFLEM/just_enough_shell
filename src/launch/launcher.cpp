@@ -1,5 +1,5 @@
 #include "launcher.hpp"
-#include "icon_categories.hpp"
+#include "outline_icon_pack.hpp"
 #include "utils/utils.hpp"
 #include "jes_lib/external_addons.hpp"
 #include "jes_lib/jes_theme.hpp"
@@ -64,9 +64,27 @@ json clipboard() {
 }
 
 }
-std::string LauncherState::themed_icon(std::string_view token) const {
-    return icons_path.empty() ? std::string{} : safe_icon((std::filesystem::path(icons_path) / (std::string(token)+".svg")).string());
+std::string LauncherState::themed_icon(std::string_view token,std::string app_id) const {
+    const std::filesystem::path overrides=app_id.empty()?std::string{}:custom_icons_path;
+    return outline_icon_path(overrides,icons_path,token,std::move(app_id));
 }
+const LauncherState::AppOutline& LauncherState::app_outline(const std::string& id) {
+    const auto key=desktop_icon_key(id);
+    if(outline_cache.size()>=256 && !outline_cache.contains(key)) outline_cache.clear();
+    auto [entry,fresh]=outline_cache.try_emplace(key);
+    auto& result=entry->second;
+    if(!fresh || key.empty()) return result;
+    if(!outline_apps_loaded) {
+        outline_apps_loaded=true;
+        try { outline_apps=vw::applications::search(); } catch(const std::exception&) {}
+    }
+    const auto app=std::ranges::find_if(outline_apps,[&](const auto& a){return matches_desktop_icon_key(a,key);});
+    const auto token=app==outline_apps.end()?launcher_icon_token(id,{}):launcher_icon_token(app->id,app->categories);
+    if(app!=outline_apps.end()) result.name=app->display_name.empty()?app->name:app->display_name;
+    result.path=themed_icon(token,app==outline_apps.end()?id:app->id);
+    return result;
+}
+
 std::string LauncherState::search_symbolic() const {
     if (active == 1) return themed_icon("clipboard");
     if (active == 0) return themed_icon("search");
@@ -137,8 +155,8 @@ void LauncherState::search(const std::string& value) {
     for (const auto& a : apps) if (active == 0) {
         auto icon = safe_icon(a.icon_path);
         bool symbolic = false;
-        if (mono_icons || icon.empty()) {
-            auto fallback = themed_icon(launcher_icon_token(a.id, a.categories));
+        if (mono_icons || !custom_icons_path.empty() || icon.empty()) {
+            auto fallback = themed_icon(launcher_icon_token(a.id, a.categories),a.id);
             if (!fallback.empty()) { icon = std::move(fallback); symbolic = true; }
         }
         items.push_back({{"id",a.id},{"name",a.display_name.empty()?a.name:a.display_name},

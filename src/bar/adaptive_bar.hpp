@@ -1,4 +1,6 @@
 #pragma once
+#include "bar/active_window.hpp"
+#include "bar/settings_button.hpp"
 #include "jes_lib/rounded_geometry.hpp"
 #include "dycon/widget.hpp"
 
@@ -340,19 +342,24 @@ inline std::string hostname() {
     }();
     return value;
 }
-inline std::array<std::string,4> power_text(const VarsData& v) {
-    auto name=v.safe_str(v.bat,"name"), charge=v.safe_str(v.bat,"charge"), lbat=v.safe_str(v.lbat,"capacity");
-    const auto is_laptop=v.lbat.is_object()&&v.lbat.contains("its_laptop")&&v.lbat["its_laptop"]==true;
-    const bool laptop=is_laptop&&!lbat.empty();
-    const bool phone=!name.empty()&&name!="null"&&!charge.empty();
-    if(laptop&&phone) {
-        const auto left=name+"  "+charge+"%", right=hostname()+"  "+lbat+"%";
-        const auto compact=charge+"% L: "+lbat+"%";
-        return {left+"   "+right,left+"  "+right,compact,{}};
+inline std::array<VarsData::PowerLabel,4> power_text(const VarsData& v) {
+    const auto name=v.phone_name();
+    const auto phone=v.battery_percent(false);
+    const auto host=v.is_laptop()?v.battery_percent(true):std::string{};
+    if(!name.empty()) {
+        auto wide=phone;
+        auto compact=phone;
+        auto medium=VarsData::PowerLabel{};
+        if(!host.empty()) {
+            const auto host_label=hostname()+"  "+host;
+            medium={name,phone+(phone.empty()?"":"  ")+host_label,true};
+            wide+=(wide.empty()?"":"   ")+host_label;
+            compact+=(compact.empty()?"L: ":" L: ")+host;
+        }
+        return {{{name,wide,true},medium,{{},compact,true},{}}};
     }
-    if(phone) return {name+"  "+charge+"%",{},charge+"%",{}};
-    if(laptop) return {hostname()+"  "+lbat+"%",{},lbat+"%",{}};
-    return {"","","",""};
+    if(!host.empty()) return {{{{},hostname()+"  "+host},{},{{},host},{}}};
+    return {};
 }
 inline std::array<std::string,5> camera_text(const BarData& b) {
     const auto full=b.get_camera_str();
@@ -419,7 +426,8 @@ void player_button(vw::Ui& ui,Actions& actions,std::string id,float x,float y,fl
 }
 
 template<class State,class Actions>
-vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,float minibar=0.f) {
+vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,
+                bar_power::SettingsSpin& settings_spin,float minibar=0.f) {
     namespace S=JES::spectralium;
     const auto barH=S::barHeight(), m=std::clamp(S::mar(1),0.f,barH*.24f);
     const float inset=S::wtw(), y=S::barOnTop()?inset:0.f;
@@ -460,7 +468,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
     const float transport_size=std::min(inner,15.f);
     const auto volume=s.vars.get_vol_str();
     const auto kb=s.bar.kbLayout;
-    const auto title_win=s.bar.get_active_window_str();
+    const auto& title_win=s.active_window_name;
     const auto power=power_text(s.vars);
     const auto coords=camera_text(s.bar);
     auto widgets=carousel.samples();
@@ -471,13 +479,20 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         .width=width,.pad=rounded_geometry::end_inset(theme.mainRad,m),.gap=std::max(2.f,S::spacing()),
         .clock=dycon_size+measure(time)+clock_left+S::clockIconGap()+clock_right+1.f,.weather=weather.empty()?0.f:measure(weather)+dycon_size+5.f+2*px,
         .launcher=inner+(name_width>0?name_gap+name_width:0.f),.avatar=inner,.wallpaper=s.wallpaper_button?dycon_size+2*px:0.f,
-        .jwindow=s.jwindow_button?dycon_size+2*px:0.f,.title=pill(title_win)
+        .jwindow=s.jwindow_button?dycon_size+2*px:0.f,.title=title_win.empty()?0.f:dycon_size+2*m+4.f+measure(title_win),
+        .title_icon=title_win.empty()?0.f:dycon_size+2*m
     };
+    in.settings=inner;
     if(s.bar.wm_type=="coordinates")for(std::size_t k=0;k<coords.size();++k)in.coordinates[k]=pill(coords[k]);
     const float ws_pad=std::min(2.f,std::max(0.f,(inner-1.f)*.5f));
     const float ws_square=inner-2*ws_pad;
-    for(std::size_t k=0;k<power.size();++k)in.power[k]=
-        power[k].empty() && k!=3 ? 0.f : dycon_size+2*px+(power[k].empty()?0.f:4.f+measure(power[k]));
+    const float phone_bolt=dycon_size*.74f;
+    const auto text_width=[&](const std::string& text){return text.empty()?0.f:4.f+measure(text);};
+    for(std::size_t k=0;k<power.size();++k) {
+        const auto& p=power[k];
+        in.power[k]=p.empty()&&k!=3?0.f:dycon_size+2*px+
+            text_width(p.phone_name)+(p.phone_link?phone_bolt+4.f:0.f)+text_width(p.details);
+    }
     in.volume_icon=dycon_size+2*px;
     in.volume=in.volume_icon+(volume.empty()?0.f:4.f+measure(volume));
     in.keyboard=dycon_size+2*px+(kb.empty()?0.f:4.f+measure(kb));
@@ -504,7 +519,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
     };
     in.clock=extent("clock",in.clock); in.weather=extent("weather",in.weather);
     in.launcher=extent("launcher",in.launcher); in.avatar=extent("avatar",in.avatar);
-    in.wallpaper=extent("wallpaper",in.wallpaper); in.title=extent("title",in.title);
+    in.wallpaper=extent("wallpaper",in.wallpaper);
     if(in.jwindow>0) in.jwindow=extent("jwindow",in.jwindow);
     // Live camera values change continuously: use their current width without tweening.
     for(std::size_t k=0;k<in.power.size();++k)in.power[k]=extent("power."+std::to_string(k),in.power[k]);
@@ -514,6 +529,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
     in.player_icon=extent("player-icon",in.player_icon); in.cava=extent("cava",in.cava);
     in.arrow=extent("carousel-nav",in.arrow);
     for(std::size_t k=0;k<in.widgets.size();++k) in.widgets[k]=extent("widget."+std::to_string(k),in.widgets[k]);
+    in.title_hover=bar_window::hoverProgress();
     l=solve(in);
     workspace_strip::Layout strip;
     if(workspace_mode) {
@@ -555,18 +571,33 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         label(text,at,c.right()-at-px,color);
     };
 
-    auto dycon_ink=[&](Cell c,dycon::Glyph glyph,const std::string& value,float hover=0.f,bool trailing=false) {
+    auto dycon_ink=[&](Cell c,dycon::Glyph glyph,const std::string& value,float hover=0.f,bool trailing=false,
+                       const VarsData::PowerLabel* battery=nullptr,bool weather_icon=false) {
         if(!c) return;
         const float side=std::min(dycon_size,std::max(1.f,c.w-2*px));
         const float at=c.x+px;
-        const auto visual=dycon::is_volume(glyph)
-            ? dycon::volume_visual("bar.adaptive.volume-glyph",glyph)
-            : dycon::Visual{.from=glyph,.to=glyph,.power_hover=hover};
-        const bool after_text=trailing&&!value.empty();
+        const auto visual=weather_icon ? dycon::current_weather_visual(glyph) : dycon::is_volume(glyph)
+            ? dycon::volume_visual("volume",glyph)
+            : glyph==dycon::Glyph::power ? dycon::power_visual("power",hover,s.vars.laptop_charging())
+            : dycon::Visual{.from=glyph,.to=glyph};
+        const bool after_text=trailing&&(battery?!battery->empty():!value.empty());
         const float icon_at=after_text?std::max(at,c.right()-px-side):at;
         dycon::draw(ui,visual,side,theme.accent,
                     {.x=x+icon_at,.y=yy+(inner-side)*.5f});
-        if(after_text) label(value,at,icon_at-at-4.f,"font");
+        if(after_text&&battery) {
+            const float end=icon_at-4.f;
+            const float bolt_size=std::min(phone_bolt,std::max(0.f,end-at));
+            const float name_width=battery->phone_name.empty()?0.f:
+                std::min(measure(battery->phone_name),std::max(0.f,end-at-bolt_size-4.f));
+            label(battery->phone_name,at,name_width,"font");
+            float next=at+(name_width>0.f?name_width+4.f:0.f);
+            if(battery->phone_link&&bolt_size>=1.f) {
+                dycon::draw(ui,{.from=dycon::Glyph::lightning,.to=dycon::Glyph::lightning},bolt_size,theme.accent,
+                    {.x=x+next,.y=yy+(inner-bolt_size)*.5f});
+                next+=bolt_size+4.f;
+            }
+            label(battery->details,next,end-next,"font");
+        } else if(after_text) label(value,at,icon_at-at-4.f,"font");
         else label(value,at+side+4.f,c.right()-at-side-4.f-px,"font");
     };
     // Captured action references point to AppActions, not the per-frame snapshot.
@@ -626,19 +657,18 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
             else ink(cell,icon,l.compact_widget?std::string{}:widgets[n].label);
         }
     }
-    box(l.title);
-    ink(l.title,{},title_win);
+    if(l.title) bar_window::ActiveWindow(ui,{.title=title_win,.icon=s.active_window_icon,.show_label=l.title_label,
+        .place={.x=x+l.title.x,.y=yy},.width=l.title.w,.height=inner,.icon_size=dycon_size,.inset=m,
+        .label_opacity=l.title.w+.01f>=in.title?1.f:in.title_hover});
 
     button("weather",l.weather,[&actions]{actions.show_panel("weather");});
     const auto weather_glyph=static_cast<dycon::Glyph>(s.vars.get_dycon_weather());
-    dycon_ink(l.weather,weather_glyph,weather);
+    dycon_ink(l.weather,weather_glyph,weather,0.f,false,nullptr,true);
     button("clock",l.clock,[&actions]{actions.toggle_clock();},[&actions]{actions.show_panel("calendar");});
     if(l.clock) {
         const float side=std::min(dycon_size,std::max(1.f,l.clock.w-clock_left-clock_right));
         const float at=l.clock.x+clock_left;
-        dycon::draw(ui,{.from=dycon::Glyph::clock,.to=dycon::Glyph::calendar,
-                .mix=S::barClockProgress("bar.adaptive.clock-glyph",s.show_date),
-                .dial=dycon::animate_clock("bar.adaptive.dial."+std::string(vw::current_output().name),s.current_time)},side,theme.accent,
+        dycon::draw(ui,dycon::clock_visual(s.show_date,s.current_time),side,theme.accent,
             {.x=x+at,.y=yy+(inner-side)*.5f});
         label(time,at+side+S::clockIconGap(),l.clock.right()-at-side-S::clockIconGap()-clock_right,"font");
     }
@@ -682,8 +712,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
         const facet::Children contents([&](vw::Ui& ui){
             std::vector<vw::Widget> out;
             if(icon_w>0.f)
-                out.push_back(dycon::draw(ui,{.from=dycon::Glyph::transport_play,.to=dycon::Glyph::transport_pause,
-                        .mix=S::barTransportProgress("bar.adaptive.transport",s.vars.is_plr_playing())},icon_w,S::text_color("accent"),
+                out.push_back(dycon::draw(ui,dycon::transport_visual(s.vars.is_plr_playing()),icon_w,S::text_color("accent"),
                     {.x=px,.y=(inner-icon_w)*.5f}));
             if(artist_width>=6.f)
                 out.push_back(S::Text(ui,{.text=artist,.place={.x=names_x,.y=ty-yy,
@@ -703,9 +732,12 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,Carousel& carousel,fl
     dycon_ink(l.volume,static_cast<dycon::Glyph>(s.vars.get_dycon_volume()),l.volume_full?volume:std::string{});
     box(l.keyboard);
     dycon_ink(l.keyboard,dycon::Glyph::keyboard,kb);
-    button("power",l.power,[&actions]{actions.show_panel("power");},[&actions]{actions.show_panel("plugin");},{},"power-morph");
-    dycon_ink(l.power,dycon::Glyph::power,power[l.power_mode],
-              S::button_hover_amount("bar.adaptive.power"),true);
+    if(l.settings)
+        bar_power::SettingsButton(ui,{.id="bar.adaptive.settings",.place={.x=x+l.settings.x,.y=yy},
+            .width=l.settings.w,.height=inner,.spin=&settings_spin,
+            .on_click=[&actions]{actions.show_panel("network");}});
+    button("power",l.power,[&actions]{actions.show_panel("power");},[&actions]{actions.show_panel("plugin");},{}, "power-morph");
+    dycon_ink(l.power,dycon::Glyph::power,{},S::button_hover_amount("bar.adaptive.power"),true,&power[l.power_mode]);
     if(!l.workspaces.empty()){
         const auto cell=l.workspaces.front();
         const float outer=strip.extent+2.f*ws_pad;

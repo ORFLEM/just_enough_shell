@@ -89,7 +89,7 @@ active = true
 ## Данные для JES
 - Тип профиля `type` — `workspaces` или `coordinates`. При `wm_type = "auto"` используется тип профиля.
 - `stream` — непустой массив строковых аргументов. Выводите один компактный JSON-объект на строку без буферизации и присылайте новый снимок после событий композитора.
-- Поля: `active_window` (app ID строкой), `keyboard_layout` (строка), `workspaces` (объект с `ws1`, `ws2`, …), `camera` (числовые или строковые `x`, `y`, `zoom`), `windows` (массив для карты). Для воркспейса используйте строковые `icon` и `class` (`active`, `urgent`, `occupied`, `empty`).
+- Поля: `active_window` (отображаемый текст), необязательное `active_app_id` (исходный desktop ID или класс окна для подбора контурной иконки), `keyboard_layout` (строка), `workspaces` (объект с `ws1`, `ws2`, …), `camera` (числовые или строковые `x`, `y`, `zoom`), `windows` (массив для карты). Для воркспейса используйте строковые `icon` и `class` (`active`, `urgent`, `occupied`, `empty`).
 - В `windows` используются числовые пары `position: [x,y]` (центр окна), `size: [w,h]`, неотрицательный целый `id` и необязательные `app_id` и `is_focused`. См. [поток миникарты ZWWM](../src/scripts/wm-connect-zwwm.sh). Класс воркспейса `invisible` скрывает кнопку.
 - Необязательный массив аргументов `actions.change_workspace` получает номер на месте `{workspace}`. Если исполняемый файл начинается с `./`, путь берётся относительно папки адаптера; это верно и для `stream`. В рабочем адаптере подпишитесь на настоящее IPC WM, а не используйте фиксированный пример.
 - Optional minimap actions: `actions.focus_window` substitutes `{window}`; `actions.move_camera` substitutes `{x}` and `{y}`. These are argv arrays like the workspace action.

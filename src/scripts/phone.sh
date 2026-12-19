@@ -12,8 +12,8 @@ while true; do
     current_json='{"name":"null","charge":null,"isCharging":null,"icon":null}'
   else
     # Получаем заряд и статус зарядки через dbus
-    charge=$(dbus-send --print-reply --dest=org.kde.kdeconnect /modules/kdeconnect/devices/$id/battery org.freedesktop.DBus.Properties.Get string:org.kde.kdeconnect.device.battery string:charge | grep "int32" | awk '{print $3}')
-    ch_stat=$(dbus-send --print-reply --dest=org.kde.kdeconnect /modules/kdeconnect/devices/$id/battery org.freedesktop.DBus.Properties.Get string:org.kde.kdeconnect.device.battery string:isCharging | grep "boolean" | awk '{print $3}')
+    charge=$(dbus-send --print-reply --dest=org.kde.kdeconnect /modules/kdeconnect/devices/$id/battery org.freedesktop.DBus.Properties.Get string:org.kde.kdeconnect.device.battery string:charge 2>/dev/null | grep "int32" | awk '{print $3}')
+    ch_stat=$(dbus-send --print-reply --dest=org.kde.kdeconnect /modules/kdeconnect/devices/$id/battery org.freedesktop.DBus.Properties.Get string:org.kde.kdeconnect.device.battery string:isCharging 2>/dev/null | grep "boolean" | awk '{print $3}')
 
     # Выбор иконки (как в оригинале)
     stat=""
@@ -59,15 +59,15 @@ while true; do
       stat="󰁹"
     fi
 
-    # Экранируем двойные кавычки в имени (на случай, если имя содержит кавычки)
-    name_escaped=$(printf "%s" "$name" | sed 's/"/\\"/g')
-
-    # Формируем JSON с помощью printf
-    current_json=$(printf '{"name":"%s","charge":%d,"isCharging":%s,"icon":"%s"}' \
-      "$name_escaped" \
-      "$charge" \
-      "$ch_stat" \
-      "$stat")
+    # Missing battery telemetry must not suppress a live KDE Connect link.
+    [[ "$charge" =~ ^(0|[1-9][0-9]?|100)$ ]] || charge=null
+    [[ "$ch_stat" == true || "$ch_stat" == false ]] || ch_stat=null
+    if ! current_json=$(jq -cn --arg name "$name" --argjson charge "$charge" \
+      --argjson charging "$ch_stat" --arg icon "$stat" \
+      '{name:$name, charge:$charge, isCharging:$charging, icon:$icon}') || [[ -z "$current_json" ]]; then
+      sleep 1
+      continue
+    fi
   fi
 
   # Выводим только при изменении состояния

@@ -2,6 +2,8 @@
 #undef NDEBUG
 #endif
 #include "app/config_v2.hpp"
+#include "app/config_dycon.hpp"
+#include "launch/outline_icon_pack.hpp"
 #include "app/config_timezone.hpp"
 #include "jes_lib/plugin_config.hpp"
 #include <cassert>
@@ -51,6 +53,40 @@ int main() {
         assert(!read(toml::parse("[other]\ntimezone=7\n"sv),config,diagnostics));
         assert(!read(toml::parse("[other]\ntimezone='../localtime'\n"sv),config,diagnostics));
         assert(has(diagnostics,"[other].timezone"));
+    }
+    {
+        using JES::app::config_dycon::read;
+        const auto pack=dir.path/"custom", builtin=dir.path/"builtin";
+        std::filesystem::create_directory(pack);
+        std::filesystem::create_directory(builtin);
+        std::ofstream(pack/"org.example.Editor.svg") << "<svg/>";
+        std::ofstream(pack/"globe.svg") << "<svg/>"; // Not an app-specific match.
+        std::ofstream(builtin/"globe.svg") << "<svg/>";
+        std::ofstream(dir.path/"outside.svg") << "<svg/>";
+        JES::ConfigDiagnostics diagnostics;
+        const auto defs=read(toml::parse(""sv),config,diagnostics);
+        assert(defs.monocolor_icons.empty() && defs.animation.animated && defs.animation.transitions);
+        const auto custom=read(toml::parse(R"(
+[dycon]
+monocolor-icons="custom"
+animated=false
+transitions=true
+)"sv),config,diagnostics);
+        assert(custom.monocolor_icons==pack && !custom.animation.animated && custom.animation.transitions);
+        assert(diagnostics.messages.empty());
+        const auto bad=read(toml::parse(R"(
+[dycon]
+monocolor-icons="missing"
+animated="false"
+transitions=false
+)"sv),config,diagnostics);
+        assert(bad.monocolor_icons.empty() && bad.animation.animated && !bad.animation.transitions);
+        assert(has(diagnostics,"[dycon].monocolor-icons") && has(diagnostics,"[dycon].animated"));
+        using JES::outline_icon_path;
+        assert(outline_icon_path(pack,builtin,"globe","org.example.Editor.desktop")==pack/"org.example.Editor.svg");
+        assert(outline_icon_path(pack,builtin,"globe","unknown.desktop")==builtin/"globe.svg");
+        assert(outline_icon_path(pack,builtin,"globe","../outside")==builtin/"globe.svg");
+        assert(outline_icon_path({},builtin,"globe","org.example.Editor")==builtin/"globe.svg");
     }
     const auto main=toml::parse(R"(
 [bar]

@@ -31,9 +31,14 @@ struct LauncherState {
     void select_tab(const std::string& id);
     bool open = false;
     bool mono_icons = false;
-    std::string icons_path;
-    std::string themed_icon(std::string_view token) const;
+    std::string icons_path, custom_icons_path;
+    std::string themed_icon(std::string_view token, std::string app_id={}) const;
     std::string search_symbolic() const;
+    struct AppOutline { std::string name, path; };
+    const AppOutline& app_outline(const std::string& id);
+    std::vector<vw::applications::Application> outline_apps;
+    std::unordered_map<std::string,AppOutline> outline_cache;
+    bool outline_apps_loaded=false;
     int dycon_search_kind() const { return static_cast<int>(active == 1 ? dycon::Glyph::clipboard : dycon::Glyph::search); }
     int dycon_app_fallback_kind() const { return static_cast<int>(dycon::Glyph::app_fallback); }
     bool use_custom_search_icon() const { return active >= 2 && active < tabs.size() && !tabs[active].icon.empty(); }

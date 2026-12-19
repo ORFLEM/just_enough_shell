@@ -374,6 +374,7 @@ Wallpaper::~Wallpaper() { stop(); if (picker_fd_ >= 0) ::close(picker_fd_); }
 
 void Wallpaper::close() {
     open = false;
+    cancel_index();
     cards_.clear(); parameter.clear(); grid_focus_=false;
     clear_video_preview();
     theme_menu_ = false;
@@ -395,8 +396,7 @@ void Wallpaper::toggle() {
     picker_cv_.notify_one();
     reset_scroll();
     load();
-    reload_catalog();
-    list();
+    request_index();
 }
 void Wallpaper::select_tab(const std::string& value) {
     if (value != "image" && value != "video" && (value != "shader" || lock_picker_)) return;
@@ -408,7 +408,7 @@ void Wallpaper::select_tab(const std::string& value) {
         theme_menu_ = false;
     }
     tab = value;
-    list();
+    if(open)request_index();
 }
 void Wallpaper::reset_scroll() {
     scroll_target_ = 0;
@@ -681,7 +681,7 @@ void Wallpaper::picker_loop(std::stop_token stop) {
                 if (!ec) still_frame(job.path, job.thumbnail, true, cancel, true);
             }
             if (!cancel.stop_requested() && fs::file_size(job.thumbnail, ec) <= 2 * 1024 * 1024 && !ec)
-                bitmap = vw::load_preview_bitmap(job.thumbnail, job.w, job.h);
+                bitmap = vw::load_cover_bitmap(job.thumbnail, job.w, job.h);
         } catch (const std::exception&) {
             // Unreadable/corrupt media retain their labeled placeholder.
         }
@@ -753,22 +753,113 @@ void Wallpaper::close_lock_picker() {
     lock_picker_kind_.clear();
     theme_query_ = false;
 }
-void Wallpaper::reload_catalog() {
-    auto replacement = wall_catalog::load(catalog_file_, catalog_root_);
-    if (replacement.ready) {
-        known_public_.clear();
-        for(const auto& [path,meta]: replacement.entries) known_public_.insert(path);
+void Wallpaper::cancel_index() {
+    ++index_id_;
+    index_loading_=false;
+    std::lock_guard lock(index_mutex_);
+    index_cancel_.request_stop();
+    index_job_.reset();
+    index_result_.reset();
+}
+
+void Wallpaper::request_index() {
+    cancel_index();
+    if(tab=="shader") {
+        list_shaders();
+        return;
+    }
+    rows.clear();
+    entries_.clear();
+    if(picker_fd_<0)return; // Don't expose files without the guarded catalog.
+    index_loading_=true;
+    {
+        std::lock_guard lock(index_mutex_);
+        index_job_=IndexJob{index_id_,tab=="image"?images_:videos_,tab=="image"?videos_:images_,
+            tab,catalog_file_,catalog_root_,catalog_public_file_,theme_index_file_,video_catalog_file_};
+    }
+    if(!index_worker_.joinable())
+        index_worker_=std::jthread([this](std::stop_token stop){index_loop(stop);});
+    index_cv_.notify_one();
+}
+
+void Wallpaper::index_loop(std::stop_token stop) {
+    for(;;) {
+        IndexJob job;
+        std::stop_token cancel;
+        {
+            std::unique_lock lock(index_mutex_);
+            if(!index_cv_.wait(lock,stop,[&]{return index_job_.has_value();}))return;
+            job=std::move(*index_job_);
+            index_job_.reset();
+            index_cancel_=std::stop_source{};
+            cancel=index_cancel_.get_token();
+        }
+        IndexResult next{.id=job.id};
+        try {
+            next.catalog=wall_catalog::load(job.catalog,job.root);
+            if(next.catalog.ready) {
+                for(const auto& [path,meta]:next.catalog.entries)next.known_public.insert(path);
+            } else {
+                next.catalog.themes=wall_catalog::load_themes(job.theme_index);
+                next.catalog.video_themes=wall_catalog::load_themes(job.theme_index,true);
+                next.catalog.video_entries=wall_catalog::load_video_entries(job.theme_index);
+                next.known_public=wall_catalog::load_public(job.public_file,job.root);
+            }
+            if(!job.video_catalog.empty())wall_catalog::load_video_catalog(next.catalog,job.video_catalog);
+            wall_media::walk(job.roots,job.opposite,cancel,[&](const fs::path& path) {
+                if(!extension(path,job.kind))return;
+                next.entries.push_back({path.filename().string(),path.string(),"",job.kind});
+            });
+            if(cancel.stop_requested()||stop.stop_requested())continue;
+            std::ranges::sort(next.entries,[](const auto& a,const auto& b){
+                const auto an=lower(a.name),bn=lower(b.name);
+                return an!=bn?an<bn:a.path<b.path;
+            });
+        } catch(const std::exception&) {
+            // A malformed index or exceptional filesystem error must not
+            // terminate the daemon or display files without their guards.
+            next=IndexResult{.id=job.id,.failed=true};
+        }
+        {
+            std::lock_guard lock(index_mutex_);
+            if(cancel.stop_requested())continue;
+            index_result_=std::move(next);
+        }
+        const std::uint64_t one=1;
+        (void)write(picker_fd_,&one,sizeof(one));
+    }
+}
+
+bool Wallpaper::consume_picker_updates() {
+    std::uint64_t updates;
+    if(read(picker_fd_,&updates,sizeof(updates))!=sizeof(updates))return false;
+    std::optional<IndexResult> next;
+    {
+        std::lock_guard lock(index_mutex_);
+        next.swap(index_result_);
+    }
+    if(!next||!open||next->id!=index_id_)return true;
+    index_loading_=false;
+    if(next->failed)return true;
+    if(next->catalog.ready) {
+        known_public_=std::move(next->known_public);
         loaded_catalog_visibility_=true;
     } else {
-        replacement.private_paths = catalog_.private_paths;
-        replacement.anime_entries = std::move(catalog_.anime_entries);
-        replacement.themes = wall_catalog::load_themes(theme_index_file_);
-        replacement.video_themes = wall_catalog::load_themes(theme_index_file_,true);
-        replacement.video_entries = wall_catalog::load_video_entries(theme_index_file_);
-        if(!loaded_catalog_visibility_) known_public_=wall_catalog::load_public(catalog_public_file_,catalog_root_);
+        next->catalog.private_paths=std::move(catalog_.private_paths);
+        next->catalog.anime_entries=std::move(catalog_.anime_entries);
+        if(!loaded_catalog_visibility_)known_public_=std::move(next->known_public);
     }
-    if(!video_catalog_file_.empty()) wall_catalog::load_video_catalog(replacement,video_catalog_file_);
-    catalog_ = std::move(replacement);
+    catalog_=std::move(next->catalog);
+    entries_=std::move(next->entries);
+    const auto& chosen_kind=lock_picker_?lock_picker_kind_:mode;
+    const auto& chosen_path=lock_picker_?lock_picker_path_:selected;
+    const auto chosen=chosen_kind==tab?wall_media::normalize(chosen_path):fs::path{};
+    for(auto& row:entries_)row.selected=row.path==chosen;
+    if(tab=="video")std::erase_if(entries_,[&](const auto& row) {
+        return !wall_catalog::video_visible(catalog_,row.path,false)&&!wall_catalog::video_visible(catalog_,row.path,true);
+    });
+    filter_entries();
+    return true;
 }
 void Wallpaper::toggle_catalog() {
     if (tab!="image" || !catalog_.ready) return;
@@ -1062,35 +1153,18 @@ fs::path Wallpaper::shader_file(const std::string& name) const {
             if (auto path = fs::path(dir) / (name + ext); file(path)) return path;
     return {};
 }
-void Wallpaper::list() {
+void Wallpaper::list_shaders() {
     entries_.clear();
-    if (tab == "shader") {
-        for(const auto& dir:shaders_) {
+    for(const auto& dir:shaders_) {
         std::error_code ec;
-        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-            const auto path = it->path();
-            if (!file(path)) continue;
-            if (path.extension() != ".vws" && path.extension() != ".comp") continue;
-            auto name = path.stem().string();
-            if (name.ends_with(".frag") || name.ends_with(".farg")) name.resize(name.size() - 5);
-            if (shader_file(name) != path) continue;
-            entries_.push_back({name, path.string(), "", "shader", mode == "shader" && shader == name});
+        for(fs::directory_iterator it(dir,ec),end;!ec&&it!=end;it.increment(ec)) {
+            const auto path=it->path();
+            if(!file(path)||(path.extension()!=".vws"&&path.extension()!=".comp"))continue;
+            auto name=path.stem().string();
+            if(name.ends_with(".frag")||name.ends_with(".farg"))name.resize(name.size()-5);
+            if(shader_file(name)!=path)continue;
+            entries_.push_back({name,path.string(),"","shader",mode=="shader"&&shader==name});
         }
-        }
-    } else {
-        const auto& folders = tab == "image" ? images_ : videos_;
-        const auto& excluded = tab == "image" ? videos_ : images_;
-        const auto& chosen_kind = lock_picker_ ? lock_picker_kind_ : mode;
-        const auto& chosen_path = lock_picker_ ? lock_picker_path_ : selected;
-        const auto chosen = chosen_kind == tab ? wall_media::normalize(chosen_path) : fs::path{};
-        wall_media::walk(folders, excluded, {}, [&](const fs::path& path) {
-            if (!extension(path, tab) || (tab=="video" &&
-                !wall_catalog::video_visible(catalog_,path.string(),false) &&
-                !wall_catalog::video_visible(catalog_,path.string(),true))) return;
-            const auto thumb = previews_ / thumbnail(path.string());
-            entries_.push_back({path.filename().string(), path.string(), file(thumb)
-                ? thumb.string() : tab == "image" ? path.string() : "", tab, path == chosen});
-        });
     }
     std::ranges::sort(entries_, [](const auto& a, const auto& b) {
         const auto an=lower(a.name), bn=lower(b.name);
@@ -1405,7 +1479,7 @@ std::shared_ptr<const vw::Bitmap> Wallpaper::video_frame() {
         static_cast<unsigned long long>(video_stalls_));
     return video_frame_;
 }
-void Wallpaper::refresh() { load(); sync_video(); if (open) { reload_catalog(); list(); } }
+void Wallpaper::refresh() { load(); sync_video(); if (open)request_index(); }
 
 bool Wallpaper::poll() {
     release_picker();
@@ -1431,14 +1505,16 @@ bool Wallpaper::poll() {
     const auto scan=theme_result_.exchange(0);
     if (scan) {
         theme_status_=scan;
-        if (scan==2 && open && !config_changed) { reload_catalog(); filter_entries(); }
+        if (scan==2 && open && !config_changed)request_index();
     }
     const bool previews_changed = previews_updated_.exchange(false) && open;
-    if (previews_changed && !config_changed) list();
     return config_changed || previews_changed || scan || appearance_dirty_.exchange(false);
 }
 
 void Wallpaper::stop() {
+    index_worker_.request_stop();
+    cancel_index();
+    if(index_worker_.joinable())index_worker_.join();
     hover_worker_.request_stop();
     clear_video_preview();
     if (hover_worker_.joinable()) hover_worker_.join();
@@ -1505,7 +1581,7 @@ void Wallpaper::backdrop_loop(std::stop_token stop) {
             generation = backdrop_generation_;
         }
         vw::Bitmap raster;
-        try { raster = vw::load_backdrop_bitmap(job.path, float(job.w), float(job.h)); }
+        try { raster = vw::load_cover_bitmap(job.path, float(job.w), float(job.h)); }
         catch (const std::exception&) {}
         std::lock_guard lock(backdrop_mutex_);
         const auto it = std::ranges::find_if(backdrops_, [&](const auto& slot){ return slot.job == job; });

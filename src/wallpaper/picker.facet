@@ -24,15 +24,13 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
     let chipWidth = narrow ? (bodyWidth - gap) / 2 : 104
     let controlsX = narrow ? pad : pad + 3 * (toolWidth + gap)
     let controlsY = narrow ? bodyY + toolH + gap : bodyY
-    let extraRow = hueChoice && compact ? toolH + gap : 0.0
-    let searchY = (narrow ? bodyY + 2 * (toolH + gap) : compact ? bodyY + toolH + gap : bodyY) + extraRow
     let library = state.library_ready()
     let catalogControls = !sidebar && (library || state.can_scan_themes())
     let catalogMode = state.catalog_mode()
     let stillCatalog = state.tab == "image" && state.catalog_ready()
     let gridX = sidebar ? pad + 168 + gap : pad
     let gridAreaWidth = width - gridX - pad
-    let searchTop = sidebar ? bodyY : lockBackground ? bodyY + toolH + gap : searchY
+    let searchTop = sidebar ? bodyY : lockBackground ? bodyY + toolH + gap : ((narrow ? bodyY + 2 * (toolH + gap) : compact ? bodyY + toolH + gap : bodyY) + (hueChoice && compact ? toolH + gap : 0.0))
     let gridBaseY = searchTop + searchH + gap
     let themeMenu = state.theme_menu()
     let gridY = gridBaseY + (catalogControls ? toolH + gap : 0)
@@ -332,11 +330,10 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
         }
         if state.rows.length == 0 {
             let noMedia = state.no_media_entries()
-            S.Text(text: noMedia ? "No wallpapers found" : (state.theme_search() ? "No wallpapers match this theme" : "No wallpapers match"),
+            S.Text(text: state.index_loading() ? "Loading wallpapers…" : noMedia ? "No wallpapers found" : (state.theme_search() ? "No wallpapers match this theme" : "No wallpapers match"),
                 place: { x: gridX + 10, y: gridY + 10 })
             if noMedia {
-                let folderHint = state.tab == "video" ? "Add folders to [dirs].video_dirs in wallpaper.toml" : "Add folders to [dirs].image_dirs in wallpaper.toml"
-                S.Text(text: folderHint,
+                S.Text(text: (state.tab == "video" ? "Add folders to [dirs].video_dirs in wallpaper.toml" : "Add folders to [dirs].image_dirs in wallpaper.toml"),
                     role: "caption", max_width: gridWidth - 20, max_lines: 2,
                     place: { x: gridX + 10, y: gridY + 36 })
                 S.Text(text: "jes-cli editConf wallpaper", role: "caption", color: "accent",
@@ -349,19 +346,17 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
             let menuY = height > searchTop + 104 ? searchTop + searchH + gap : pad
             let count = 5
             let h = height - menuY < 166 ? (height - menuY - 18) / count : 28
-            let menuH = count * h + (count - 1) * gap + 2 * innerPad
-            S.Rectangle(width: menuW, height: menuH, depth: 1, color: "bg1",
+            S.Rectangle(width: menuW, height: (count * h + (count - 1) * gap + 2 * innerPad), depth: 1, color: "bg1",
                 opacity: 1.0, place: { x: searchX, y: menuY }) {
                 for i in [0, 1, 2, 3, 4] key i {
                     let kind = i == 0 ? "duo" : i == 1 ? "foggy_mono" : i == 2 ? "mono" : i == 3 ? "mono_accent" : "color"
-                    let label = i == 0 ? "Duo" : i == 1 ? "Foggy" : i == 2 ? "Mono" : i == 3 ? "Mono +" : "Color"
                     let chosen = state.theme_cursor() == i
                     S.Rectangle(width: menuW - 2 * innerPad, height: h, depth: 2, color: chosen ? "selection" : "bg2",
                         opacity: chosen ? 1.0 : 0.9, place: { x: innerPad, y: innerPad + i * (h + gap) }) {
                         S.Button(id: "wall.theme.filter." + kind, width: menuW - 2 * innerPad, height: h,
                             depth: 2, variant: chosen ? (S.lightMode() ? "selection-accent-hover" : "itransparent") : "launcher-hover",
                             on_click: () => actions.wall_select_theme(kind)) { S.Text(text: "") }
-                        S.Text(text: label, color: chosen ? "selectionInk" : "font",
+                        S.Text(text: (i == 0 ? "Duo" : i == 1 ? "Foggy" : i == 2 ? "Mono" : i == 3 ? "Mono +" : "Color"), color: chosen ? "selectionInk" : "font",
                             role: "caption", place: { x: 9, y: (h - 15) / 2 })
                     }
                 }

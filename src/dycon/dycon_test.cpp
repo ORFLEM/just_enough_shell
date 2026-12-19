@@ -215,20 +215,50 @@ int main() {
     assert(midPower[0].paths[1][1].y==7.625f);
     for(int i=1;i<=16;++i)
         check_visible_and_inside({.from=Glyph::power,.to=Glyph::power,.power_hover=i/16.f});
-    Motion motion;
-    const auto t=Motion::Clock::time_point{}+1s;
-    assert(!motion.sample(Glyph::rain,true,true,false,t).tick);
-    assert(motion.sample(Glyph::rain,true,true,true,t+33ms).tick);
-    auto active=motion.sample(Glyph::rain,true,true,true,t+66ms);
-    assert(active.tick && active.visual.drift!=0);
-    for(int i=3;i<15;++i) active=motion.sample(Glyph::rain,true,false,true,t+33ms*i);
-    assert(!active.tick && active.visual.drift==0 && active.visual.rain_strength==0);
-    assert(!motion.sample(Glyph::sun,false,false,true,t+600ms).tick);
-    assert(!motion.sample(Glyph::sun,true,true,true,t+650ms).tick);
-    active=motion.sample(Glyph::cloud,true,true,true,t+700ms);
-    assert(active.tick && active.visual.from==Glyph::sun && active.visual.to==Glyph::cloud);
-    active=motion.sample(Glyph::cloud,true,true,true,t+870ms);
-    assert(active.tick && active.visual.mix>0 && active.visual.mix<1);
-    assert(!motion.sample(Glyph::cloud,true,true,true,t+1080ms).tick);
+    for(int i=0;i<=16;++i) {
+        const auto hover=i/16.f;
+        const auto normal=power_morph(hover);
+        const auto charging=power_morph(hover,1.f);
+        const auto rim=i==16?1:0;
+        assert(normal.front().paths[rim].size()==charging.front().paths[rim].size());
+        for(std::size_t n=0;n<normal.front().paths[rim].size();++n) {
+            assert(normal.front().paths[rim][n].x==charging.front().paths[rim][n].x);
+            assert(normal.front().paths[rim][n].y==charging.front().paths[rim][n].y);
+        }
+        assert(charging.front().paths[1-rim].size()==4);
+        for(float amount:{.25f,.5f,.75f,1.f})
+            check_visible_and_inside({.from=Glyph::power,.to=Glyph::power,.power_hover=hover,.power_charging=amount});
+    }
+    check_visible_and_inside({.from=Glyph::lightning,.to=Glyph::lightning});
+    Visual gear{.from=Glyph::settings_gear,.to=Glyph::settings_gear};
+    const auto resting_gear=paint(gear,96);
+    for(int i=1;i<64;++i) {
+        gear.turn=i/64.f;
+        check_visible_and_inside(gear);
+    }
+    gear.turn=.25f;
+    assert(paint(gear,96)!=resting_gear);
+    gear.turn=1.f;
+    assert(paint(gear,96)==resting_gear);
+    WeatherTransition motion;
+    const auto t=WeatherTransition::Clock::time_point{}+1s;
+    assert(motion.sample(Glyph::sun,true,t).mix==1.f);
+    auto active=motion.sample(Glyph::cloud,true,t+50ms);
+    assert(active.from==Glyph::sun && active.to==Glyph::cloud);
+    active=motion.sample(Glyph::cloud,true,t+220ms);
+    assert(active.mix>0.f && active.mix<1.f);
+    assert(motion.sample(Glyph::cloud,true,t+450ms).mix==1.f);
+    const auto snapped=motion.sample(Glyph::snow,false,t+500ms);
+    assert(snapped.from==Glyph::snow && snapped.mix==1.f);
+    for(const unsigned size:{16u,25u,30u,96u,144u}) {
+        auto first=snapped, second=snapped, disabled=snapped;
+        assert(weather_loop(first,true,1.1));
+        assert(weather_loop(second,true,1.42));
+        assert(!weather_loop(disabled,false,1.42));
+        assert(first.snow_phase>=0.f && paint(first,size)!=paint(second,size));
+        assert(paint(disabled,size)==paint(snapped,size));
+    }
+    auto clear=Visual{.from=Glyph::snow,.to=Glyph::cloud,.mix=1.f};
+    assert(!weather_loop(clear,true,1.42));
     std::cout << "Dycon: mapping, outlines, safe bounds, physical transition, rest, reduced motion PASS\n";
 }

@@ -2,11 +2,9 @@ let [ JES.spectralium as S ] in
 
 view SessionLockScreen(model, width, height, flash, failure) {
     let bw = model.box_w(0, width, height)
-    let bh = model.box_h(0, width, height)
     let x = model.box_x(0, width, height)
     let y = model.box_y(0, width, height)
-    let reserved = model.aod ? 0.0 : model.feedback_height()
-    let bar_y = y + bh - reserved + 3
+    let bar_y = y + (model.box_h(0, width, height)) - (model.aod ? 0.0 : model.feedback_height()) + 3
     S.Rectangle(width: width, height: height, color: "transparent", opacity: 0.0, radius: 0) {
         for item in [1, 2, 3] key item {
             if model.enabled(item) && (item != 3 || model.track != "") {

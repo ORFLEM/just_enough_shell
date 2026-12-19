@@ -52,9 +52,9 @@ void CoreAuraOverlay::stop() {
     if (power_worker_.joinable()) power_worker_.join();
 }
 
-int CoreAuraOverlay::battery_percent() {
+CoreAuraOverlay::Battery CoreAuraOverlay::battery() {
     std::lock_guard lock(mutex_);
-    return power_.percent;
+    return {power_.percent,power_.charging};
 }
 
 void CoreAuraOverlay::test_flash() {
@@ -158,7 +158,8 @@ void CoreAuraOverlay::power_loop(std::stop_token stop) {
             if (!(capacity>>pct) || pct<0 || pct>100) continue;
             const auto status=read_line(p/"status"), health=read_line(p/"health");
             next.percent=pct;
-            next.full=status=="Full" || (pct==100&&status=="Charging");
+            next.charging=status=="Charging";
+            next.full=status=="Full" || (pct==100&&next.charging);
             next.bad=!health.empty() && health!="Good" && health!="Unknown";
             auto actual=read_num(p/"energy_full"), design=read_num(p/"energy_full_design");
             if(!actual || !design) {actual=read_num(p/"charge_full");design=read_num(p/"charge_full_design");}

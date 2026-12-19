@@ -12,6 +12,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(PULSE REQUIRED IMPORTED_TARGET libpulse)
 pkg_check_modules(LIBNM REQUIRED IMPORTED_TARGET libnm)
 pkg_check_modules(SDBUS REQUIRED IMPORTED_TARGET sdbus-c++)
+pkg_check_modules(XKBREGISTRY QUIET IMPORTED_TARGET xkbregistry)
 find_package(Threads REQUIRED)
 find_package(Fontconfig REQUIRED)
 find_package(nlohmann_json REQUIRED)
@@ -69,6 +70,7 @@ add_library(jes_lib STATIC
     jes_lib/jes_bundled_fonts.cpp
     jes_lib/jes_components.cpp
     jes_lib/jes_dycon.cpp
+    dycon/widget.cpp
     jes_lib/jes_input.cpp
     jes_lib/jes_shader.cpp
     jes_lib/jes_shader_manager.cpp
@@ -83,14 +85,17 @@ add_library(jes_lib STATIC
 )
 target_include_directories(jes_lib PUBLIC . jes_lib)
 target_link_libraries(jes_lib PUBLIC
-    vw::vw
+    vw::core
+    vw::applications
+    vw::notifications
+    vw::upower
     Threads::Threads
     Fontconfig::Fontconfig
     nlohmann_json::nlohmann_json
 )
 
 if(JES_BUNDLE_VW_SHADERC)
-    get_target_property(vw_includes vw::vw INTERFACE_INCLUDE_DIRECTORIES)
+    get_target_property(vw_includes vw::core INTERFACE_INCLUDE_DIRECTORIES)
     find_file(JES_VW_SHADER_HEADER NAMES vw/shader.glsl HINTS ${vw_includes} NO_DEFAULT_PATH REQUIRED)
     file(RELATIVE_PATH JES_PRIVATE_ASSETS "${CMAKE_INSTALL_FULL_BINDIR}"
         "${CMAKE_INSTALL_FULL_DATADIR}/my-widget")
@@ -110,10 +115,28 @@ if(JES_GLSLC_EXECUTABLE)
 endif()
 
 
+add_library(jes_keyboard_layout STATIC bar/keyboard_layout.cpp)
+target_include_directories(jes_keyboard_layout PUBLIC .)
+if(TARGET PkgConfig::XKBREGISTRY)
+    target_compile_definitions(jes_keyboard_layout PUBLIC JES_HAVE_XKBREGISTRY=1)
+    target_link_libraries(jes_keyboard_layout PRIVATE PkgConfig::XKBREGISTRY)
+else()
+    message(STATUS "xkbregistry not found: using the compositor layout label verbatim")
+endif()
+
 # ── 2. Facet ─────────────────────────────────────────────────
 facet_register_module(
     NAME "JES.spectralium"
     HEADER "jes_components.hpp"
+)
+facet_register_module(
+    NAME "JES.bar_power"
+    HEADER "bar/settings_button.hpp"
+)
+
+facet_register_module(
+    NAME "JES.bar_window"
+    HEADER "bar/active_window.hpp"
 )
 
 facet_compile(
@@ -261,6 +284,7 @@ add_executable(jes-ipc
 target_link_libraries(jes-daemon PRIVATE ${CMAKE_DL_LIBS}
     jes_lib
     jes_tengine
+    jes_keyboard_layout
     vw::facet
     tomlplusplus::tomlplusplus
 )
@@ -288,19 +312,28 @@ install(TARGETS jes-daemon jes-ipc jes-theme-index jes-plugin-host
 )
 
 set(JES_RELEASE_VERSION "" CACHE STRING "Version label for a tagged JES installation")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/jes-cli")
+file(READ jes-cli jes_cli)
+set(JES_CLI_VERSION_PATTERN "echo \"v([0-9]+[.][0-9]+[.][0-9]+)\"")
+string(REGEX MATCH "${JES_CLI_VERSION_PATTERN}" JES_CLI_VERSION_MATCH "${jes_cli}")
+if(NOT JES_CLI_VERSION_MATCH)
+    message(FATAL_ERROR "Could not read the CalVer from jes-cli")
+endif()
+set(JES_INSTALLED_CALVER "${CMAKE_MATCH_1}")
 if(JES_RELEASE_VERSION)
     if(NOT JES_RELEASE_VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
         message(FATAL_ERROR "Invalid JES_RELEASE_VERSION: ${JES_RELEASE_VERSION}")
     endif()
     # Keep the source CLI runnable; stamp only the staged copy for release builds.
-    file(READ jes-cli jes_cli)
-    string(REGEX REPLACE "echo \"v[0-9]+[.][0-9]+[.][0-9]+\"" "echo \"v${JES_RELEASE_VERSION}\""
+    set(JES_INSTALLED_CALVER "${JES_RELEASE_VERSION}")
+    string(REGEX REPLACE "${JES_CLI_VERSION_PATTERN}" "echo \"v${JES_INSTALLED_CALVER}\""
         jes_cli "${jes_cli}")
     file(WRITE "${PROJECT_BINARY_DIR}/jes-cli" "${jes_cli}")
     install(PROGRAMS "${PROJECT_BINARY_DIR}/jes-cli" DESTINATION "${CMAKE_INSTALL_BINDIR}")
 else()
     install(PROGRAMS jes-cli DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endif()
+target_compile_definitions(jes-daemon PRIVATE JES_INSTALLED_CALVER="${JES_INSTALLED_CALVER}")
 foreach(config config.toml wallpaper.toml plugins.toml)
     configure_file("config-defaults/${config}" "${JES_BUILD_ASSETS}/config-defaults/${config}" COPYONLY)
     install(FILES "config-defaults/${config}" DESTINATION "${JES_ASSET_DIR}/config-defaults")
@@ -442,7 +475,7 @@ add_custom_target(check-plugin-center
 )
 add_custom_target(verify-plugin-center ALL DEPENDS check-plugin-center)
 add_executable(jes-runtime-dycon-test EXCLUDE_FROM_ALL jes_lib/runtime_dycon_test.cpp)
-target_link_libraries(jes-runtime-dycon-test PRIVATE jes_lib vw::facet tomlplusplus::tomlplusplus)
+target_link_libraries(jes-runtime-dycon-test PRIVATE jes_lib jes_keyboard_layout vw::facet tomlplusplus::tomlplusplus)
 add_custom_target(check-runtime-dycon
     COMMAND jes-runtime-dycon-test "${PROJECT_SOURCE_DIR}/examples/dycon-preview"
     DEPENDS jes-runtime-dycon-test

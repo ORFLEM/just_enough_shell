@@ -26,6 +26,7 @@
   pamixer,
   pulseaudio,
   libpulseaudio,
+  libxkbcommon,
   networkmanager,
   glib,
   dbus,
@@ -59,6 +60,7 @@ clangStdenv.mkDerivation {
     cava
     sdbus-cpp
     libpulseaudio
+    libxkbcommon
     glib
     (lib.getDev networkmanager)
     (lib.getLib networkmanager)

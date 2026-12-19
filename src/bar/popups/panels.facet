@@ -3,14 +3,11 @@ let [ JES.spectralium as S, vw.layout as layout ] in
 view BarPanel(state, actions, width, height, radius, nav, pad, bodyWidth) {
     let inset = S.mar(2) - S.mar(1)
     let contentX = pad
-    let navX = width - pad - nav
-    let headerH = 28.0
-    let navH = height - 2 * pad
     let listY = state.password ? 80.0 : 40.0
     let listHeight = height - listY - pad
 
     S.Rectangle(width: width, height: height, radius: radius, color: "bg1", opacity: 0.85, depth: 0) {
-        S.Rectangle(width: nav, height: navH, color: "bg2", opacity: 0.83, depth: 1, place: { x: navX, y: pad }) {
+        S.Rectangle(width: nav, height: (height - 2 * pad), color: "bg2", opacity: 0.83, depth: 1, place: { x: (width - pad - nav), y: pad }) {
             for i in [0, 1, 2, 3] key i {
                 let tab = i == 0 ? "audio" : (i == 1 ? "network" : (i == 2 ? "bluetooth" : "plugin"))
                 let title = i == 0 ? "Audio" : (i == 1 ? "Network" : (i == 2 ? "Bluetooth" : "Plugins"))
@@ -31,7 +28,7 @@ view BarPanel(state, actions, width, height, radius, nav, pad, bodyWidth) {
             S.DyconIcon(kind: 70, size: 15, color: "font")
         }
         S.Rectangle(width: bodyWidth, height: 1, color: "font", opacity: 0.15,
-            radius: 0, depth: 1, place: { x: contentX, y: pad + headerH })
+            radius: 0, depth: 1, place: { x: contentX, y: pad + (28.0) })
 
         if state.id != "plugin" {
             if state.password {
@@ -44,11 +41,9 @@ view BarPanel(state, actions, width, height, radius, nav, pad, bodyWidth) {
                     (index) => {
                         let row = state.rows[index]
                         let cellCount = row.cells.length
-                        let inlineActions = cellCount * 100.0 < bodyWidth * 0.5 ? cellCount * 100.0 : bodyWidth * 0.5
-                        let labelWidth = row.label == "" ? 0.0 : bodyWidth - inlineActions
+                        let labelWidth = row.label == "" ? 0.0 : bodyWidth - (cellCount * 100.0 < bodyWidth * 0.5 ? cellCount * 100.0 : bodyWidth * 0.5)
                         let cellWidth = cellCount > 0 ? (bodyWidth - labelWidth) / cellCount : 0.0
-                        let hasLevel = row.level >= 0
-                        if hasLevel {
+                        if (row.level >= 0) {
                             S.Rectangle(width: bodyWidth, height: 34, color: "transparent", opacity: 0.0, radius: 0) {
                                 S.Text(text: row.label, color: row.color, role: "body",
                                     width: bodyWidth - 10, max_width: bodyWidth - 10, max_lines: 1, ellipsize: "end",
@@ -78,11 +73,10 @@ view BarPanel(state, actions, width, height, radius, nav, pad, bodyWidth) {
                                 for i in [0, 1, 2, 3, 4, 5, 6] key i {
                                     if i < cellCount {
                                         let buttonWidth = cellWidth - 6 > 1.0 ? cellWidth - 6 : 1.0
-                                        let textWidth = buttonWidth - 4 > 1.0 ? buttonWidth - 4 : 1.0
                                         S.Button(id: "panel.cell." + index + "." + i, width: buttonWidth, height: 25, depth: 2,
                                             color: "bg2", on_click: () => actions.panel_action(index, i)) {
                                             S.Text(text: row.cells[i], color: row.cell_colors[i], role: "caption",
-                                                max_width: textWidth, max_lines: 1, ellipsize: "end")
+                                                max_width: (buttonWidth - 4 > 1.0 ? buttonWidth - 4 : 1.0), max_lines: 1, ellipsize: "end")
                                         }
                                     }
                                 }

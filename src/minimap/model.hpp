@@ -1,7 +1,7 @@
 #pragma once
 #include <vw/vw.hpp>
 #include <vw/applications.hpp>
-#include "launch/icon_categories.hpp"
+#include "launch/outline_icon_pack.hpp"
 #include <unordered_map>
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -41,7 +41,7 @@ struct MiniMap {
     std::shared_ptr<const Json> seen_windows, seen_camera;
     struct AppIcon { std::string name, outline; };
     bool outline_icons = true;
-    std::filesystem::path icons_path;
+    std::filesystem::path icons_path, custom_icons_path;
     std::vector<vw::applications::Application> icon_apps;
     std::unordered_map<std::string, AppIcon> app_icons;
     bool icon_apps_loaded = false;
@@ -55,25 +55,14 @@ struct MiniMap {
             icon_apps_loaded=true;
             try { icon_apps=vw::applications::search(); } catch (...) {}
         }
-        const auto key=[](std::string value) {
-            std::ranges::transform(value,value.begin(),[](unsigned char c){return std::tolower(c);});
-            if (value.ends_with(".desktop")) value.resize(value.size()-8);
-            return value;
-        };
-        const auto wanted=key(id);
-        auto app=std::ranges::find_if(icon_apps,[&](const auto& a){
-            return key(a.id)==wanted || (!a.startup_wm_class.empty() && key(a.startup_wm_class)==wanted);
-        });
+        const auto wanted=desktop_icon_key(id);
+        const auto app=std::ranges::find_if(icon_apps,[&](const auto& a){return matches_desktop_icon_key(a,wanted);});
         if (app!=icon_apps.end()) {
             const auto& name=app->display_name.empty()?app->name:app->display_name;
             if (!name.empty()) icon.name=name;
         }
-        if (!icons_path.empty()) {
-            const auto token=app==icon_apps.end()?launcher_icon_token(id,{}):launcher_icon_token(app->id,app->categories);
-            auto file=icons_path/(std::string(token)+".svg");
-            std::error_code ec;
-            if (std::filesystem::is_regular_file(file,ec)) icon.outline=file.string();
-        }
+        const auto token=app==icon_apps.end()?launcher_icon_token(id,{}):launcher_icon_token(app->id,app->categories);
+        icon.outline=outline_icon_path(custom_icons_path,icons_path,token,app==icon_apps.end()?id:app->id);
         return icon;
     }
 

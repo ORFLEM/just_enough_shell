@@ -20,7 +20,7 @@ public:
     bool consume(const VarsData* vars = nullptr);
     int deadline_fd() const;
     bool expire();
-    void draw(vw::Ui& ui, const vw::Output& output);
+    void draw(vw::Ui& ui, const vw::Output& output, float bottom_inset = 0.f);
 
 private:
     struct State;

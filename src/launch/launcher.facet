@@ -24,8 +24,7 @@ view Launcher(state, actions) {
             if state.use_custom_search_icon() {
                 S.Text(text: state.search_icon(), role: "body", icon_font: true, color: "font", place: { x: 10, y: 16 })
             } else {
-                let pose = S.animate("launcher.search.icon", state.dycon_search_kind() == 41 ? 1.0 : 0.0, 0.14 * S.animations())
-                S.DyconIcon(previous: 40, kind: 41, progress: pose, size: 18, color: "font", place: { x: 9, y: 16 })
+                S.DyconIcon(previous: 40, kind: 41, toggleSlot: "launcher.search", active: state.dycon_search_kind() == 41, size: 18, color: "font", place: { x: 9, y: 16 })
             }
             S.Input(id: "jes.launch.query", text: state.query, placeholder: state.placeholder, width: tabPanelWidth - 36 - 2 * tabInset, height: 46, flat: true, autofocus: true, depth: 1, place: { x: 36, y: 3 }, on_text_changed: actions.search, on_submit: actions.submit)
         }

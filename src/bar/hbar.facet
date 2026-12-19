@@ -1,6 +1,6 @@
-let [ vw.ui as ui, JES.spectralium as S, JES.adaptive_bar as A ] in
+let [ vw.ui as ui, JES.spectralium as S, JES.adaptive_bar as A, JES.bar_power as P, JES.bar_window as W ] in
 
-view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
+view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard, settingsSpin) {
     let bar_h = S.barHeight()
     let inner_h = bar_h - S.mar(2.0)
     let avatar_size = inner_h > S.mar(2.0) ? inner_h - S.mar(2.0) : 1
@@ -20,55 +20,53 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
         let clockLeading = inkGuard > S.clockLeading() ? inkGuard : S.clockLeading()
         let clockTrailing = inkGuard > S.clockTrailing() ? inkGuard : S.clockTrailing()
         let clock_padding = icon_size + clockLeading + S.clockIconGap() + clockTrailing + 1
-        let full_clock_width = clock_padding + (state.show_date ? date_width : time_width)
-        let full_lane = (bar.width - weather_width - full_clock_width - weather_gap) / 2
+        let full_lane = (bar.width - weather_width - (clock_padding + (state.show_date ? date_width : time_width)) - weather_gap) / 2
         let launch_width = S.barExtent("hbar.launch", avatar_size + S.textWidth(state.bar.username, false) + gap + S.mar(2.0))
         let wall_width = S.barExtent("hbar.wallpaper", icon_size + S.mar(2.0) + 6)
         let wall_end = endPad + launch_width + gap + (state.wallpaper_button ? wall_width + gap : 0.0)
         let ws_size = if (inner_h > 4) then inner_h - 4 else 1
+        let title = state.active_window_name
+        let title_inset = S.mar(1.0)
+        let title_icon = title != "" ? icon_size + 2 * title_inset : 0.0
+        let title_reserve = title_icon > 0 ? title_icon + gap : 0.0
         let nav_width = state.bar.wm_type == "coordinates" ? 64 : state.preferred_workspace_extent(ws_size) + 4
-        let max_left_lane = state.show_date ? full_lane : full_lane + (time_width - S.textWidth(state.short_clock(), false)) / 2
-        let show_jwindow = state.jwindow_button && wall_end + wall_width + 2 * gap + nav_width <= max_left_lane
+        let show_jwindow = state.jwindow_button && wall_end + wall_width + 2 * gap + nav_width + title_reserve <= (state.show_date ? full_lane : full_lane + (time_width - S.textWidth(state.short_clock(), false)) / 2)
         let ws_x = wall_end + (show_jwindow ? wall_width + gap : 0.0)
-        let full_left_need = ws_x + gap + nav_width
         let volume_text = state.vars.get_vol_str()
         let volume_inset = S.mar(1.0) + 3
         let volume_width = S.barExtent("hbar.volume", icon_size +
                            S.textWidth(volume_text, false) + 4 + 2 * volume_inset)
-        let battery_text = state.vars.get_bat_text(screen.width >= 2560)
-        let power_icon_gap = battery_text != "" ? 4.0 : 0.0
-        let power_width = S.barExtent("hbar.power", icon_size + power_icon_gap + S.textWidth(battery_text, false) + S.mar(2.0) + 6)
-        let full_right_need = volume_width + keyboardWidth + power_width + endPad + 4 * gap + 18
-        let short_time = full_lane < full_left_need || full_lane < full_right_need
-        let reserved_time = short_time ? state.short_clock() : state.current_time
-        let reserved_width = S.textWidth(reserved_time, false)
-        let clock_text = state.show_date ? state.current_date : reserved_time
-        let clock_width = S.barExtent("hbar.clock", clock_padding + (state.show_date ? date_width : reserved_width))
+        let battery = state.vars.get_bat_label(screen.width >= 2560)
+        let phone_bolt = icon_size * 0.74
+        let power_width = S.barExtent("hbar.power", icon_size +
+            (battery.phone_name != "" ? S.textWidth(battery.phone_name, false) + 4 : 0) +
+            (battery.phone_link ? phone_bolt + 4 : 0) + (battery.details != "" ? S.textWidth(battery.details, false) + 4 : 0) + S.mar(2.0) + 6)
+        let settings_width = inner_h
+        let reserved_time = (full_lane < (ws_x + gap + nav_width + title_reserve) || full_lane < (volume_width + keyboardWidth + power_width + settings_width + endPad + 5 * gap + 18)) ? state.short_clock() : state.current_time
+        let clock_width = S.barExtent("hbar.clock", clock_padding + (state.show_date ? date_width : (S.textWidth(reserved_time, false))))
         let center_start = (bar.width - weather_width - clock_width - weather_gap) / 2
         let left_room = center_start - ws_x - gap
-        let strip = state.horizontal_workspaces(ws_size, left_room - 4, bar.width - endPad - ws_x - 4)
-        let right_room = center_start - endPad - gap
-        let for_media = right_room - volume_width - keyboardWidth - power_width - 3 * gap
+        let reveal = W.hoverProgress()
+        let title_natural = title_icon + 4 + S.textWidth(title, false)
+        let nav_floor = state.bar.wm_type == "coordinates" ? 38 : (state.bar.wm_type == "workspaces" ? ws_size + 4 : 0)
+        let awake_reserve = title_icon == 0 ? 0.0 : W.inline_extent(title_icon, title_natural,
+            left_room - nav_floor - gap, reveal)
+        let title_take = awake_reserve > 0 ? awake_reserve + gap : title_reserve
+        let strip = state.horizontal_workspaces(ws_size, left_room - 4 - title_take, bar.width - endPad - ws_x - 4)
+        let for_media = (center_start - endPad - gap) - volume_width - keyboardWidth - power_width - settings_width - 4 * gap
         let transport_size = icon_size < 15.0 ? icon_size : 15.0
-        let artwork_text = transport_size + S.textWidth("  ", false)
-        let track_width = state.vars.get_plr_needs_marquee(screen.width >= 2560) ?
-                          (screen.width >= 2560 ? 380 : 220) : S.textWidth(state.vars.get_plr_title(), false)
-        let natural_player = artwork_text + 12 + (state.nano_player ? state.nano_player_size :
+        let natural_player = (transport_size + S.textWidth("  ", false)) + 12 + (state.nano_player ? state.nano_player_size :
                              S.textWidth(state.vars.get_plr_artist_short(), false) +
-                             S.textWidth("       ", false) + track_width)
-        let player_target = natural_player < for_media * 0.79 ? natural_player : for_media * 0.79
-        let player_tween = S.barExtent("hbar.player", player_target)
+                             S.textWidth("       ", false) + (state.vars.get_plr_needs_marquee(screen.width >= 2560) ? (screen.width >= 2560 ? 380 : 220) : S.textWidth(state.vars.get_plr_title(), false)))
+        let player_tween = S.barExtent("hbar.player", (natural_player < for_media * 0.79 ? natural_player : for_media * 0.79))
         let player_width = player_tween < for_media ? player_tween : for_media
-        let camera_natural = S.textWidth(state.bar.get_camera_str(), false) + S.mar(2.0) + 6
-        let camera_target = state.bar.wm_type == "coordinates" ? camera_natural : 0.0
-        let camera_width = camera_target < left_room ? camera_target : left_room
-        let title_room = left_room - (state.bar.wm_type == "coordinates" ? camera_width + gap : strip.base_extent > 0 ? strip.base_extent + 4 + gap : 0)
-        let title_natural = state.bar.get_active_window_str() == "" ? 0.0 : S.textWidth(state.bar.get_active_window_str(), false) + S.mar(2.0) + 6
-        let title_tween = S.barExtent("hbar.title", title_natural)
-        let plugin_room = title_room - (title_natural > 0 ? 40 : 0) - gap
-        let plugins = carousel.horizontal(plugin_room, gap)
+        let camera_target = state.bar.wm_type == "coordinates" && left_room - title_take >= 38 ? (S.textWidth(state.bar.get_camera_str(), false) + S.mar(2.0) + 6) : 0.0
+        let camera_width = camera_target < left_room - title_take ? camera_target : left_room - title_take
+        let title_room = left_room - (camera_target > 0 ? camera_width + gap : strip.base_extent > 0 ? strip.base_extent + 4 + gap : 0)
+        let plugins = carousel.horizontal(title_room - title_take, gap)
         let title_available = title_room - (plugins.width > 0 ? plugins.width + gap : 0)
-        let title_width = title_tween < title_available ? title_tween : title_available
+        let show_title_label = title_available >= title_natural
+        let title_width = show_title_label ? title_natural : W.inline_extent(title_icon, title_natural, title_available, reveal)
 
         // ── ЛЕВАЯ ГРУППА ─────────────────────────────────
         S.Row(place: { x: endPad, y: S.mar(1.0) }) {
@@ -96,7 +94,7 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
                     }
                 }
             }
-            if (state.bar.wm_type == "coordinates" && left_room >= 38) {
+            if camera_target > 0 {
                 S.Rectangle(id: cam_panel, color: "bg2", type: 2, width: camera_width, height: inner_h, center_children: true) {
                     S.Text(id: camText, text: state.bar.get_camera_str(), role: "body", color: "font", max_width: camera_width - S.mar(2.0) - 6, max_lines: 1, ellipsize: "end")
                 }
@@ -164,10 +162,10 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
                     }
                 }
             }
-            if (title_width >= 15) {
-                S.Rectangle(color: "bg2", type: 2, width: title_width, height: inner_h, center_children: true) {
-                    S.Text(id: awText, text: state.bar.get_active_window_str(), role: "body", max_width: title_width - S.mar(2.0) - 6, max_lines: 1, ellipsize: "end")
-                }
+            if title_icon > 0 && title_available >= title_icon {
+                W.ActiveWindow(title: title, icon: state.active_window_icon, show_label: title_width > title_icon,
+                    width: title_width, height: inner_h, icon_size: icon_size, inset: title_inset,
+                    label_opacity: show_title_label ? 1.0 : reveal)
             }
         }
 
@@ -177,7 +175,7 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
                 S.Button(id: btn_weather, width: weather_width, height: inner_h, depth: 1, on_click: () => actions.show_panel("weather")) {
                     S.Clip(width: weather_width, height: inner_h, radius: 0) {
                         S.Row(id: wthrRow, height: inner_h, spacing: 4, place: { x: weatherInset, y: 0 }) {
-                            S.DyconIcon(kind: state.vars.get_dycon_weather(), size: icon_size)
+                            S.DyconIcon(kind: state.vars.get_dycon_weather(), currentWeather: true, size: icon_size)
                             S.Text(text: weather_text, role: "body")
                         }
                     }
@@ -186,9 +184,8 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
             S.Button(id: btn_clock, width: clock_width, height: inner_h, depth: 1, on_click: () => actions.toggle_clock(), on_right_click: () => actions.show_panel("calendar")) {
                 S.Clip(width: clock_width, height: inner_h, radius: 0) {
                     S.Row(id: clockRow, height: inner_h, spacing: S.clockIconGap(), place: { x: clockLeading, y: 0 }) {
-                        S.DyconIcon(previous: S.barClockIconKind(false), kind: S.barClockIconKind(true),
-                            progress: S.barClockProgress("bar.horizontal.clock-glyph", state.show_date), clockTime: state.current_time, size: icon_size)
-                        S.Text(text: clock_text, role: "body")
+                        S.DyconIcon(showCalendar: state.show_date, clockTime: state.current_time, size: icon_size)
+                        S.Text(text: (state.show_date ? state.current_date : reserved_time), role: "body")
                     }
                 }
             }
@@ -231,8 +228,7 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
                             on_scroll: (event) => actions.scroll_player(event.delta)
                         ) {
                             S.Row(id: plrRow, spacing: 0, height: inner_h) {
-                                S.DyconIcon(previous: S.barTransportIconKind(false), kind: S.barTransportIconKind(true),
-                                    progress: S.barTransportProgress("bar.horizontal.transport", state.vars.is_plr_playing()), size: transport_size)
+                                S.DyconIcon(transport: true, active: state.vars.is_plr_playing(), size: transport_size)
                                 S.Text(text: "  ", role: "body")
                                 if (state.nano_player) {
                                     S.MarqueeText(
@@ -262,6 +258,8 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
                     }
                 }
 
+                S.Rectangle(color: "transparent", type: 0, width: settings_width, height: inner_h, depth: 1)
+
                 S.Rectangle(color: "bg2", type: 2, width: volume_width, height: inner_h, depth: 1, place: { x: 0, y: 0 }) {
                     S.Clip(width: volume_width, height: inner_h, radius: 0) {
                         S.Row(id: volRow, spacing: 4, height: inner_h, place: { x: volume_inset, y: 0 }) {
@@ -285,6 +283,9 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
         // Keep its controls' hit boxes in the bar's coordinate space.
         let power_x = bar.width - endPad - power_width
         let volume_x = power_x - 2 * gap - keyboardWidth - volume_width
+        P.SettingsButton(id: "hbar.settings", width: settings_width, height: inner_h,
+            spin: settingsSpin.self(), place: { x: volume_x - gap - settings_width, y: S.mar(1.0) },
+            on_click: () => actions.show_panel("network"))
         S.Rectangle(id: "bar.volume.scroll", color: "transparent", type: 0, width: volume_width, height: inner_h,
             place: { x: volume_x, y: S.mar(1.0) },
             on_scroll: (event) => actions.scroll_volume(event.delta))
@@ -292,9 +293,12 @@ view BaseBar(state, actions, carousel, railWidth, railX, endPad, inkGuard) {
             place: { x: power_x, y: S.mar(1.0) },
             on_click: () => actions.show_panel("power"),
             on_right_click: () => actions.show_panel("plugin")) {
-            S.Row(height: inner_h, spacing: power_icon_gap, place: { x: S.mar(1.0) + 3, y: 0 }) {
-                if battery_text != "" { S.Text(id: batText, text: battery_text, role: "body") }
-                S.DyconIcon(kind: 1, size: icon_size, hoverButton: "btn_power")
+            S.Row(height: inner_h, spacing: 4, place: { x: S.mar(1.0) + 3, y: 0 }) {
+                if battery.phone_name != "" { S.Text(text: battery.phone_name, role: "body") }
+                if battery.phone_link { S.DyconIcon(kind: S.barLightningIconKind(), size: phone_bolt) }
+                if battery.details != "" { S.Text(id: batText, text: battery.details, role: "body") }
+                S.DyconIcon(kind: 1, size: icon_size, powerCharging: state.vars.laptop_charging(),
+                            hoverButton: "btn_power")
             }
         }
 

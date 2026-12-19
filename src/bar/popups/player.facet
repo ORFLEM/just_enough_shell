@@ -1,10 +1,7 @@
 let [ vw.ui as ui, JES.spectralium as S ] in
 
-let compact_h = 218
-let expanded_h = 518
 view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_attach, right_attach, side_attach, reveal, art) {
     let gap = S.wtw()
-    let has_art = art != ""
 
     let animated_art_w = S.animate("player.popup.art_width", target_art_w, 0.25 * S.animations())
     let art_w = animated_art_w < art_limit ? animated_art_w : art_limit
@@ -14,22 +11,18 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
     let controls_x = margin + art_w + block_gap
     let player_w = controls_x + controls_w + margin
 
-    let preferred_h = state.player.show_image ? expanded_h : compact_h
+    let preferred_h = state.player.show_image ? (518) : (218)
     let height_limit = popup_h - gap
-    let target_h = preferred_h < height_limit ? preferred_h : height_limit
-    let animated_h = S.animate("player.popup.height", target_h, 0.25 * S.animations())
+    let animated_h = S.animate("player.popup.height", (preferred_h < height_limit ? preferred_h : height_limit), 0.25 * S.animations())
     let body_h = animated_h < height_limit ? animated_h : height_limit
 
     let cover_h = body_h - 2 * margin
     let transport_h = 40
-    let transport_y = body_h - margin - transport_h
     let info_h = cover_h - transport_h - block_gap
     let source_size = 24
     let source_inset = block_gap < 8 ? block_gap : 8
     let source_y = info_h - source_size - source_inset
     let source_x = source_size + source_inset
-    let side_arrow_x = controls_w - source_size
-    let source_w = controls_w - 2 * source_x
     let safely_fits_source = source_y >= 0
     let meta_h = safely_fits_source ? source_y : info_h
     let label_h = S.fontSize() + 4
@@ -55,14 +48,13 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
     let slide_x = side_attach ? pin_x + (right_attach ? player_w + gap : -player_w - gap) * hidden : pin_x
     let slide_y = side_attach ? pin_y : pin_y + (top_attach ? -(body_h + gap) : body_h + gap) * hidden
     let clearance = side_attach ? (right_attach ? max_player_w - slide_x - player_w : slide_x) : (top_attach ? slide_y : popup_h - slide_y - body_h)
-    let shellRadius = S.slideRadius(S.rad(0), clearance, gap)
     let coverRadius = S.slideRadius(S.rad(1), clearance, gap)
 
     S.Rectangle(color: "transparent", width: player_w, height: body_h, radius: 0, depth: 0,
         place: { x: slide_x, y: slide_y }) {
-        S.Clip(width: player_w, height: body_h, radius: shellRadius, depth: 0) {
+        S.Clip(width: player_w, height: body_h, radius: (S.slideRadius(S.rad(0), clearance, gap)), depth: 0) {
             S.Rectangle(color: "bg1", type: 1, width: player_w, height: body_h, radius: 0, depth: 0)
-            if has_art {
+            if (art != "") {
                 S.Image(path: art, width: player_w, height: body_h, fit: "cover", radius: 0, depth: 0, resize_animated: true)
                 S.Rectangle(color: "bg1", opacity: 0.75, width: player_w, height: body_h, radius: 0, depth: 0)
             }
@@ -126,13 +118,13 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
                     }
                     S.MarqueeText(
                         mid: "popupSource", text: state.vars.safe_str(state.vars.plr, "player", "No Player"),
-                        role: "caption", height: source_size, color: "font", width: source_w,
+                        role: "caption", height: source_size, color: "font", width: (controls_w - 2 * source_x),
                         place: { x: source_x, y: source_y }
                     )
                     S.Button(
                         id: "player.next-player", width: source_size, height: source_size,
                         variant: "transparent", depth: 1,
-                        place: { x: side_arrow_x, y: source_y },
+                        place: { x: (controls_w - source_size), y: source_y },
                         on_click: () => actions.run_script("music next-player")
                     ) {
                         S.DyconIcon(kind: 53, size: 15, color: "font")
@@ -152,7 +144,7 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
             depth: 1,
             place: {
                 x: controls_x,
-                y: transport_y
+                y: (body_h - margin - transport_h)
             }
         ) {
             S.Button(
@@ -176,8 +168,7 @@ view Player(state, actions, max_player_w, target_art_w, art_limit, popup_h, top_
                 place: { x: key_w, y: 0 },
                 on_click: () => actions.run_script("music play-pause")
             ) {
-                S.DyconIcon(previous: S.barTransportIconKind(false), kind: S.barTransportIconKind(true),
-                    progress: S.barTransportProgress("player.popup.transport", state.vars.is_plr_playing()),
+                S.DyconIcon(transport: true, active: state.vars.is_plr_playing(),
                     size: 20, color: "selectionInk")
             }
             S.Button(

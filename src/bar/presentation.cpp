@@ -148,12 +148,26 @@ void BarPresentation::mount(vw::App& app, AppActions& actions, AppState& state,
         JES::spectralium::ButtonFrame frame(rail_buttons[static_cast<std::size_t>(edge)]);
         update_spectrum(state);
         UiSnapshot snapshot = make_snapshot();
+        snapshot.active_window_name=snapshot.bar.activeWindow;
+        // Older adapters put the application ID in active_window.
+        const auto& app_id = snapshot.bar.activeAppId.empty()
+            ? snapshot.bar.activeWindow : snapshot.bar.activeAppId;
+        if(!app_id.empty() && actions.launcher) {
+            const auto& outline=actions.launcher->app_outline(app_id);
+            if(!outline.name.empty()) snapshot.active_window_name=outline.name;
+            else if(snapshot.active_window_name.empty()) snapshot.active_window_name=app_id;
+            snapshot.active_window_icon=outline.path;
+        }
         const auto now=SteadyClock::now();
         const float wall_pulse=wall_corner.sample(now);
         const float player_pulse=player_corner.sample(now);
         const float panel_pulse=panel_corner.sample(now);
         bar_carousel.begin_anchors();
         JES::adaptive_bar::PluginButtonFrame plugin_buttons(bar_carousel);
+        using PopupEdge=JES::plugin_popup::Edge;
+        JES::bar_window::Frame window_frame(window_hover,output.name,
+            side?(right?PopupEdge::right:PopupEdge::left):(top?PopupEdge::top:PopupEdge::bottom),
+            active&&popup_visible());
         if(side){
             auto bar=JES::vertical_bar::draw(ui,snapshot,actions,bar_carousel,right,
                 current_cfg.minibar?current_cfg.minibarSize:0.f,cut);
@@ -191,9 +205,10 @@ void BarPresentation::mount(vw::App& app, AppActions& actions, AppState& state,
         const float end_pad=JES::rounded_geometry::end_inset(JES::theme.mainRad,JES::theme.margins);
         const float ink_guard=JES::rounded_geometry::content_guard(JES::theme.rad(1.f),
             thickness-2*JES::theme.margins,std::max(18.f,JES::theme.fontSize*1.12f));
+        auto& settings_spin=settings_spins[top?0:1];
         const auto bar = current_cfg.minibar
-            ? JES::adaptive_bar::draw(ui,snapshot,actions,bar_carousel,current_cfg.minibarSize)
-            : views::BaseBar(ui,snapshot,actions,bar_carousel,length,bar_x,end_pad,ink_guard);
+            ? JES::adaptive_bar::draw(ui,snapshot,actions,bar_carousel,settings_spin,current_cfg.minibarSize)
+            : views::BaseBar(ui,snapshot,actions,bar_carousel,length,bar_x,end_pad,ink_guard,settings_spin);
         auto& background = ui.scene().rectangles[bar.begin];
         if(active) {
             painted_bar_output = vw::current_output().name;

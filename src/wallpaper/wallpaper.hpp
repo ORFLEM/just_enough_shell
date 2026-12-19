@@ -127,6 +127,8 @@ struct Wallpaper {
     bool can_scan_themes() const { return !lock_picker_ && (tab=="image" ? !images_.empty() : tab=="video" && !videos_.empty()); }
     bool theme_index_ready() const { return (tab=="image" ? !catalog_.themes.empty() : tab=="video" && !catalog_.video_themes.empty()); }
     std::string search_hint() const;
+    bool index_loading() const { return index_loading_; }
+    bool consume_picker_updates();
     bool no_media_entries() const { return tab!="shader" && entries_.empty(); }
     std::string scan_label() const;
     std::string scan_status() const;
@@ -173,7 +175,30 @@ private:
     std::jthread theme_worker_;
     std::atomic_int theme_result_{0};
     int theme_status_ = 0;
-    void reload_catalog();
+    struct IndexJob {
+        std::uint64_t id;
+        std::vector<std::string> roots, opposite;
+        std::string kind;
+        std::filesystem::path catalog, root, public_file, theme_index, video_catalog;
+    };
+    struct IndexResult {
+        std::uint64_t id;
+        wall_catalog::Catalog catalog;
+        wall_catalog::PublicPaths known_public;
+        std::vector<WallEntry> entries;
+        bool failed=false;
+    };
+    std::mutex index_mutex_;
+    std::condition_variable_any index_cv_;
+    std::optional<IndexJob> index_job_;
+    std::optional<IndexResult> index_result_;
+    std::jthread index_worker_;
+    std::stop_source index_cancel_;
+    std::uint64_t index_id_=0;
+    bool index_loading_=false;
+    void index_loop(std::stop_token);
+    void cancel_index();
+    void request_index();
     std::string video_path_;
     float scroll_target_ = 0, scroll_drag_origin_ = 0;
     bool scroll_dragging_ = false, scroll_reset_ = true;
@@ -255,7 +280,7 @@ private:
     std::chrono::steady_clock::time_point next_poll_{};
     SpatialWallpaperLayout palette_layout_{};
     void load();
-    void list();
+    void list_shaders();
     void save();
     void update_media(std::string kind, std::string path, bool appearance_only = false);
     std::atomic<std::shared_ptr<const WallAppearance>> appearance_;

@@ -11,7 +11,7 @@ struct ForecastDay {
     std::string day;
     int kind = 0;
     std::string temperatures;
-    float drift=0.f, rainPhase=0.f, rainStrength=0.f, snowPhase=-1.f;
+    bool iconVisible = false;
 };
 
 struct WeatherHeadlineFit {
@@ -23,8 +23,7 @@ private:
 
 struct WeatherModel {
     std::string city, updated, temperature, description;
-    int kind=0, previous=0;
-    float progress=1.f, drift=0.f, rainPhase=0.f, rainStrength=0.f;
+    int kind=0;
     std::string feels, humidity, wind, pressure;
     std::vector<ForecastDay> forecast;
 

@@ -108,6 +108,32 @@ vw::Bitmap cover_slices_bitmap() {
     return bitmap;
 }
 
+// VW tint multiplies the source RGB. For symbolic icons use the source's
+// coverage alone, so even black strokes take the exact requested theme role.
+template <class Pixel>
+vw::Pixels icon_coverage(const std::shared_ptr<const std::vector<Pixel>>& source) {
+    struct Entry {
+        std::weak_ptr<const std::vector<Pixel>> source;
+        vw::Pixels coverage;
+    };
+    static std::vector<Entry> cache;
+    for (auto it = cache.begin(); it != cache.end();) {
+        auto pixels = it->source.lock();
+        if (!pixels) it = cache.erase(it);
+        else if (pixels == source) return it->coverage;
+        else ++it;
+    }
+    auto coverage = std::make_shared<std::vector<std::uint32_t>>((source->size() + 3) / 4);
+    for (std::size_t i = 0; i < source->size(); ++i) {
+        const auto pixel = (*source)[i];
+        const auto alpha = static_cast<std::uint32_t>(pixel >> (sizeof(Pixel) * 8 - 8));
+        (*coverage)[i / 4] |= alpha << (8 * (i % 4));
+    }
+    if (cache.size() >= 256) cache.erase(cache.begin());
+    cache.push_back({source, coverage});
+    return coverage;
+}
+
 } // namespace
 
 vw::Widget Image(vw::Ui& ui, const ImageProps& props) {
@@ -173,6 +199,12 @@ vw::Widget Image(vw::Ui& ui, const ImageProps& props) {
             .tint   = props.tint_role.empty() ? vw::Color{1,1,1,1} : text_color(props.tint_role),
             .place  = final_place
         });
+        if (!props.tint_role.empty()) {
+            auto& raster = ui.scene().rasters.back();
+            raster.rgba = raster.rgba16 ? icon_coverage(raster.rgba16) : icon_coverage(raster.rgba);
+            raster.rgba16.reset();
+            raster.alpha_mask = true;
+        }
         trace("art", widget);
         return widget;
     } catch (const std::runtime_error&) {

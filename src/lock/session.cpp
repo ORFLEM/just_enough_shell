@@ -81,7 +81,7 @@ void draw_clock(vw::Ui& ui, JES::LockPreview& model, float w, float h,
     std::strftime(seconds, sizeof seconds, ":%S", &time);
     const auto& font = JES::theme.fontFamily;
     const auto width = [&](std::string_view text) {
-        const auto stops = vw::caret_stops(text, font, pose.size, vw::weight::regular, "ltr");
+        const auto stops = vw::caret_stops(text, font, pose.size, vw::weight::regular, vw::TextDirection::ltr);
         return stops.empty() ? 0.f : stops.back().x;
     };
     const float hm_width = width(hm);
@@ -93,7 +93,7 @@ void draw_clock(vw::Ui& ui, JES::LockPreview& model, float w, float h,
     const bool moving = aod_mix > 0.f && aod_mix < 1.f;
     const auto text = [&](const char* value, float left, vw::Color color) {
         ui.text({.text = value, .font = font, .size = pose.size, .color = color,
-            .direction = "ltr", .pixel_snap = !moving, .place = {.x = left, .y = y}});
+            .direction = vw::TextDirection::ltr, .pixel_snap = !moving, .place = {.x = left, .y = y}});
     };
     text(hm, x, ink);
     if (suffix_opacity > 0.f) {

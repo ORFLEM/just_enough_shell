@@ -67,6 +67,7 @@ public:
     vw::Clip lower_left_bounds(const vw::Output& output, float sw, float bottom,
                                float extent, std::string key, bool avoid_side) const;
 
+    JES::bar_window::Hover window_hover;
     CornerPulse wall_corner, player_corner, panel_corner, map_corner, jwindow_corner;
 
 private:
@@ -84,6 +85,7 @@ private:
     std::optional<JES::adaptive_bar::Carousel::Popup> painted_plugin_popup;
     std::string painted_popup_output;
     std::array<JES::spectralium::ButtonFrame::States, 4> rail_buttons;
+    std::array<JES::bar_power::SettingsSpin, 2> settings_spins;
 };
 
 } // namespace JES::app

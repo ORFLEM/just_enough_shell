@@ -3,46 +3,41 @@
 #include <chrono>
 
 namespace JES::dycon {
-class Motion {
+
+// One clock for all instances of a weather glyph, independent of surface and size.
+inline bool weather_loop(Visual& v, bool enabled, double seconds) {
+    v.drift=0.f;
+    v.rain_phase=0.f;
+    v.rain_strength=0.f;
+    v.snow_phase=-1.f;
+    if (!enabled || !(loops(v.to) || (v.mix<1.f && loops(v.from)))) return false;
+    v.rain_strength=1.f;
+    v.rain_phase=static_cast<float>(std::fmod(seconds,1.18)/1.18);
+    v.snow_phase=static_cast<float>(std::fmod(seconds,2.50)/2.50);
+    return true;
+}
+
+class WeatherTransition {
 public:
     using Clock=std::chrono::steady_clock;
-    struct Frame { Visual visual; bool tick; float snow_phase=0.f; };
-
-    void reset() { initialized_=false; }
-    Frame sample(Glyph target, bool visible, bool active, bool animated, Clock::time_point now) {
-        if (!visible) { reset(); return {{target,target,1.f,0.f},false}; }
-        if (!initialized_ || !animated) {
+    Visual sample(Glyph target, bool transitions, Clock::time_point now) {
+        if (!initialized_ || !transitions) {
             initialized_=true;
-            from_=to_=target; changed_=now; last_=now;
-            phase_=0.f; rain_phase_=0.f; energy_=0.f;
-        }
-        const float dt=std::clamp(std::chrono::duration<float>(now-last_).count(),0.f,.10f);
-        last_=now;
-        if (target!=to_) {
-            // Rapid changes choose the dominant previous state rather than
-            // queueing stale weather from a burst of cache writes.
-            if(now-changed_>std::chrono::milliseconds(170)) from_=to_;
-            to_=target; changed_=now;
-        }
-        const bool moving=animated && active && loops(to_);
-        const float goal=moving?1.f:0.f;
-        energy_+=std::clamp(goal-energy_,-dt*3.4f,dt*3.4f);
-        if(energy_>0.f) {
-            phase_=std::fmod(phase_+dt*(2*pi/2.5f),2*pi);
-            rain_phase_=std::fmod(rain_phase_+dt/1.18f,1.f);
+            from_=to_=target;
+            changed_=now;
+        } else if (target!=to_) {
+            if (now-changed_>std::chrono::milliseconds(170)) from_=to_;
+            to_=target;
+            changed_=now;
         }
         const float linear=std::clamp(std::chrono::duration<float>(now-changed_).count()/.36f,0.f,1.f);
-        const bool lab_pose=(from_==Glyph::sun && (to_==Glyph::partly || to_==Glyph::cloud))
-                         || (to_==Glyph::sun && (from_==Glyph::partly || from_==Glyph::cloud));
-        const float mix=from_==to_?1.f:lab_pose?linear:linear*linear*(3.f-2.f*linear);
-        const float drift=std::sin(phase_)*energy_*energy_*(3.f-2.f*energy_);
-        const float strength=energy_*energy_*(3.f-2.f*energy_);
-        return {{from_,to_,mix,drift,rain_phase_,strength},animated&&(moving||energy_>0.f||mix<1.f),phase_/(2.f*pi)};
+        const bool sun_cloud=(from_==Glyph::sun && (to_==Glyph::partly || to_==Glyph::cloud))
+                          || (to_==Glyph::sun && (from_==Glyph::partly || from_==Glyph::cloud));
+        return {.from=from_,.to=to_,.mix=from_==to_?1.f:sun_cloud?linear:linear*linear*(3.f-2.f*linear)};
     }
 private:
     bool initialized_=false;
     Glyph from_=Glyph::unknown,to_=Glyph::unknown;
-    Clock::time_point changed_{},last_{};
-    float energy_=0.f,phase_=0.f,rain_phase_=0.f;
+    Clock::time_point changed_{};
 };
 } // namespace JES::dycon

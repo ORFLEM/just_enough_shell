@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include "jes_lib/external_addons.hpp"
+#include "jes_lib/plugin_api.hpp"
 #include <array>
 #include <atomic>
 #include <cerrno>
@@ -91,6 +92,12 @@ struct Jwindow {
         auto at=std::ranges::find_if(nav,[&](int p){return root_selected(p);});
         const auto n=nav.size(), i=at==nav.end()?std::size_t{0}:std::size_t(at-nav.begin());
         return nav[(i+(backwards?n-1:1))%n];
+    }
+    std::string jes_version() const {
+        return "JES version:     Rolling Release [" JES_INSTALLED_CALVER "]";
+    }
+    std::string jes_plugin_api() const {
+        return "JES Plugin API:  " + std::string(plugin_api::version);
     }
     struct Row { std::string label, value; };
     std::array<Row, 8> rows{{{"System", "—"}, {"Kernel", "—"}, {"WM", "—"},

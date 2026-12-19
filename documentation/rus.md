@@ -183,7 +183,7 @@ uuid = "UUID from manifest"
 active = true
 ~~~
 
-Возьмите UUID из манифеста. В Plugin Center отображаются плитки, а вкладки аддонов находятся в Jwindow. Ошибки конфигурации видны в Plugin Center и через `jes-cli getLog`.
+Возьмите UUID из манифеста. В Plugin Center отображаются плитки, а вкладки аддонов находятся в Jwindow. Ошибки конфигурации видны в отдельной плашке внизу экрана и через `jes-cli getLog`.
 
 ### [Подробная инструкция создания плагинов](./plugins_rus.md)
 ### [Инструкция создания адаптеров wm](./wm_rus.md)
@@ -191,24 +191,111 @@ active = true
 - [Исторический репозиторий плагинов Quickshell](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/plugin_repo.md)
 - [Интеграции VW и адаптеры](./wm_rus.md)
 
+<a id="install-jes"></a>
+
 ## -- Установка JES --:
 
-### NixOS и Nix · VW
+JES нужен Wayland-композитор и Vulkan. Готовые пакеты собираются для `x86_64` (`amd64` в Debian). Откройте [Releases](https://github.com/ORFLEM/just_enough_shell/releases), скачайте **один** подходящий бинарный файл из Assets и выполняйте команды в каталоге с ним. Если в Assets есть только `Source code`, у этого тега нет готовых пакетов: используйте [сборку из исходников](../packaging/README.md#build-and-stage-the-same-payload-locally) или Nix.
 
-Текущий flake собирает JES на VW для `x86_64-linux`. Нужны Wayland-композитор и Vulkan. Чтобы установить JES в систему, добавьте его input и подключите модуль в списке `modules` вашего `nixosSystem`:
+### NixOS
+
+Добавьте input `jes`, передайте `jes` в аргументы `outputs` и подключите модуль в списке `modules` вашего `nixosSystem`:
 
 ```nix
-inputs.jes.url = "github:ORFLEM/just_enough_shell";
+{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+  inputs.jes.url = "github:ORFLEM/just_enough_shell";
 
-# nixosSystem.modules
-modules = [
-  ./configuration.nix
-  jes.nixosModules.default
-  { programs.jes.enable = true; }
-];
+  outputs = { nixpkgs, jes, ... }: {
+    nixosConfigurations.HOST = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        ./configuration.nix
+        jes.nixosModules.default
+        { programs.jes.enable = true; }
+      ];
+    };
+  };
+}
 ```
 
 Модуль добавляет `jes-cli` и остальные бинарники в PATH. Он не включает автозапуск, не копирует конфиги и не меняет блокировку экрана. Если нужен только пакет, вместо модуля подключите `nixpkgs.overlays = [ jes.overlays.default ];` и добавьте `pkgs.jes-shell` в `environment.systemPackages`.
+
+Из каталога вашего системного flake примените конфигурацию (`HOST` замените на имя из `nixosConfigurations`):
+
+```sh
+sudo nixos-rebuild switch --flake .#HOST
+```
+
+### Nix на другом Linux
+
+С установленным Nix и включёнными flakes можно поставить JES в профиль пользователя. Старый Nix использует `nix profile install` вместо `nix profile add`. Для запуска хосту всё равно нужны рабочие Wayland и Vulkan.
+
+```sh
+nix profile add 'github:ORFLEM/just_enough_shell#jes-shell'
+```
+
+### Arch Linux
+
+Скачайте архив `.pkg.tar.zst` для Arch, не `-debug`.
+
+```sh
+sudo pacman -U ./jes-shell-*.pkg.tar.zst
+```
+
+### Fedora
+
+Скачайте бинарный `.rpm` для вашей версии Fedora, не пакет исходников `.src.rpm`.
+
+```sh
+sudo dnf install ./jes-shell-*.x86_64.rpm
+```
+
+### ALT Linux (Sisyphus)
+
+Скачайте `.x86_64.rpm` с ревизией `altN`. CI собирает на Sisyphus; для стабильных веток совместимость не гарантируется.
+
+```sh
+sudo apt-get install ./jes-shell-*alt*.x86_64.rpm
+```
+
+### Debian sid
+
+Скачайте `.deb` с архитектурой `amd64`. Пакет CI собран на sid; для Debian stable собирайте в окружении своей версии через [рецепт Debian](../packaging/README.md#build-and-stage-the-same-payload-locally).
+
+```sh
+sudo apt install ./jes-shell_*_amd64.deb
+```
+
+### Ubuntu
+
+Отдельного бинарника для Ubuntu нет. Не ставьте `.deb` от Debian sid. Соберите `.deb` в окружении своей версии Ubuntu по [рецепту Debian/Ubuntu](../packaging/README.md#build-and-stage-the-same-payload-locally) с совместимым SDK VW/Facet, а затем установите полученный файл. Если в вашей версии не хватает зависимостей для сборки, используйте Nix.
+
+```sh
+sudo apt install ./jes-shell_*_amd64.deb
+```
+
+### Void Linux (glibc)
+
+Скачайте `jes-shell` в формате `.xbps` для `x86_64` glibc (не musl). Создайте локальный индекс пакета и установите из него:
+
+```sh
+xbps-rindex -a ./jes-shell-*.x86_64.xbps
+sudo xbps-install -R "$PWD" jes-shell
+```
+
+### Первый запуск
+
+Выполните из терминала вашей Wayland-сессии от обычного пользователя. Установка сама не добавляет автозапуск, а `initConf` не перезаписывает существующий конфиг. Перед запуском остановите предыдущий экземпляр JES, если он ещё запущен.
+
+```sh
+jes-cli --version
+jes-cli initConf
+jes-cli start-daemon --log
+jes-cli ping
+```
+
+### Тестовая сборка Nix без установки
 
 Для тестовой сборки без установки остановите предыдущий JES штатным способом из целевой Wayland-сессии. Для отката остановите тестовую сборку и верните прежний способ запуска.
 
@@ -226,7 +313,7 @@ nix build .#jes-shell
 
 **Зависимости:** C++23, CMake 3.25+, Ninja, VW/Facet, nlohmann/json, toml++, shaderc, pkg-config и makeWrapper. В flake также указаны Cava и sdbus-cpp. Для обоев нужен FFmpeg, для шейдеров — `glslc`. Cava, звуковые инструменты, программы захвата и яркости нужны соответствующим интеграциям, а не для расчёта нативной палитры.
 
-**Один список сборки.** Правила CMake используются Nix и рецептами Arch, Fedora, ALT и Debian/Ubuntu. Все устанавливают один набор файлов; обвязка зависимостей различается.
+**Один список сборки.** Правила CMake используются Nix и рецептами Arch, Fedora, ALT, Debian/Ubuntu и Void. Все устанавливают один набор файлов; обвязка зависимостей различается.
 
 ## -- Соседние проекты --:
 - [blxshell](https://github.com/binarylinuxx/dots/tree/main) - оболочка от [binarylinuxx](https://github.com/binarylinuxx)

@@ -56,21 +56,22 @@ inline PixelBands pixel_bands(float extent,int n,float ideal_gap,float scale) {
 
 struct Input {
     float width=0, pad=4, gap=4, clock=0, weather=0;
-    float launcher=0, avatar=0, wallpaper=0, jwindow=0, title=0;
+    float launcher=0, avatar=0, wallpaper=0, jwindow=0, title=0, title_icon=0;
     std::array<float,5> coordinates{}; // full, integer + zoom, integer, compact, hidden
     std::vector<float> workspaces;
     std::array<float,4> power{}; // full, tight, compact, icon
+    float settings=0.f, title_hover=0.f;
     float volume=0, volume_icon=0, keyboard=0;
     float player=0, player_min=0, player_icon=0, cava=0;
     std::vector<float> widgets;
     float arrow=0, widget_min=0;
 };
 struct Layout {
-    Cell launch, wallpaper, jwindow, coordinates, title, weather, clock, cava, player, volume, keyboard, power, wheel;
+    Cell launch, wallpaper, jwindow, coordinates, title, weather, clock, cava, player, settings, volume, keyboard, power, wheel;
     std::vector<Cell> workspaces, widgets;
     int coordinate_mode=4, power_mode=3;
     float gap=0, arrow=0, workspace_room=0;
-    bool show_name=false, volume_full=false, compact_widget=false;
+    bool show_name=false, volume_full=false, compact_widget=false, title_label=false;
 };
 
 inline Layout solve(const Input& i) {
@@ -122,6 +123,7 @@ inline Layout solve(const Input& i) {
     if(has_room(i.volume+i.player_min+g)) {
         p.volume=right(i.volume);p.volume_full=bool(p.volume);
     } else if(has_room(i.volume_icon+i.player_icon+g)) p.volume=right(i.volume_icon);
+    if(has_room(i.settings)) p.settings=right(i.settings);
     const float mediaRoom=std::max(0.f,r-R);
     const float mediaCap=std::min(i.player,std::max(i.player_min,mediaRoom*.72f));
     const auto playerWidth=std::min(mediaRoom,mediaCap);
@@ -130,20 +132,20 @@ inline Layout solve(const Input& i) {
     if(p.player && spare>=cava_min_width) p.cava=right(spare);
 
     const float shortcut=i.jwindow>0 ? i.jwindow+g : 0.f;
-    const float small_title=i.title>0 ? std::min(i.title,72.f) : 0;
-    const float title_floor=i.title>0 ? std::min(i.title,40.f) : 0;
-    // At the floor a useful carousel glyph and the launcher are better than
-    // an unreadable title; leave the title absent rather than overlapping.
-    const float useful_title=left_budget>=i.avatar+i.wallpaper+shortcut+small_title+55.f+4*g
-        ? small_title : 0;
-    p.show_name=left_budget>=i.launcher+i.wallpaper+shortcut+i.coordinates.front()+useful_title
+    const float title_floor=i.title_icon;
+    const float title_min=title_floor>0 ? title_floor+g : 0.f;
+    p.show_name=left_budget>=i.launcher+i.wallpaper+shortcut+i.coordinates.front()+title_min
         +(i.widgets.empty()?0.f:std::max(60.f,i.widget_min+i.arrow*2))+5*g;
     p.launch=left(p.show_name?i.launcher:i.avatar);
     p.wallpaper=left(i.wallpaper);
     const float min_nav = !i.workspaces.empty() ? i.workspaces.front()+g
         : i.coordinates[3]>0 ? i.coordinates[3]+g : 0.f;
-    if((p.wallpaper || (i.wallpaper<=0 && p.launch)) && i.jwindow>0 && L-l+.01f>=i.jwindow+g+min_nav) p.jwindow=left(i.jwindow);
-    const float title_reserve=useful_title && useful_title+g<=L-l?useful_title+g:0;
+    if((p.wallpaper || (i.wallpaper<=0 && p.launch)) && i.jwindow>0
+       && L-l+.01f>=i.jwindow+g+min_nav+title_min) p.jwindow=left(i.jwindow);
+    const float requested_title=std::lerp(title_floor,std::max(title_floor,i.title),std::clamp(i.title_hover,0.f,1.f));
+    const float hover_room=std::max(0.f,L-l-min_nav-g);
+    const float hover_title=std::min(requested_title,hover_room);
+    const float title_reserve=title_floor>0 && title_floor<=L-l+.01f ? std::max(title_min,hover_title+g) : 0.f;
     const float wheel_reserve=i.widgets.empty()?0.f:i.arrow*2+i.widget_min+g;
     auto spare_fixed=[&](float v, float extra) {return v<=std::max(0.f,L-l-extra)+.01f;};
     for (int k=0;k<4;++k) {
@@ -151,31 +153,14 @@ inline Layout solve(const Input& i) {
         const float extra=title_reserve+(k<3?wheel_reserve:0);
         if(spare_fixed(i.coordinates[k],extra)) {p.coordinates=left(i.coordinates[k]);p.coordinate_mode=k;break;}
     }
-    // Workspace navigation takes priority over optional titles/widgets.
-    p.workspace_room=std::max(0.f,L-l);
+    p.workspace_room=std::max(0.f,L-l-title_reserve);
     for(float ws : i.workspaces) {
-        if(!spare_fixed(ws,0.f)) break;
+        if(!spare_fixed(ws,title_reserve)) break;
         p.workspaces.push_back(left(ws));
     }
-    const float desired_title=std::min(i.title,std::max(useful_title,w*.10f));
     const float remaining=std::max(0.f,L-l);
     const std::size_t visible_cap=w<965.f?1:w<1450.f?2:3;
-    float reserve=title_reserve>0 ? std::min(desired_title+g,remaining) : 0;
-    if(reserve>0 && !i.widgets.empty()) {
-        // Preserve the title floor, not the optional tail of a long title.
-        // Spend its extra space on the most widgets that actually fit.
-        const float minimum_wheel=i.arrow*2+i.widget_min;
-        if(remaining>=title_reserve+minimum_wheel){
-            float target=minimum_wheel, cumulative=i.arrow*2;
-            for(std::size_t n=0;n<std::min(visible_cap,i.widgets.size());++n){
-                cumulative+=i.widgets[n]+(n?std::min(3.f,g):0);
-                if(cumulative+title_reserve>remaining)break;
-                target=cumulative;
-            }
-            reserve=std::min(reserve,remaining-target);
-        }
-    }
-    const float wheel_room=std::max(0.f,remaining-reserve);
+    const float wheel_room=std::max(0.f,remaining-title_reserve);
     if(!i.widgets.empty() && wheel_room>=i.arrow*2+i.widget_min) {
         const auto start=l;
         p.arrow=i.arrow;
@@ -196,9 +181,13 @@ inline Layout solve(const Input& i) {
         if(!p.widgets.empty()) {l+=p.arrow;p.wheel={start,l-start};l+=g;}
         else l=start;
     }
-    const auto final_title=std::min(i.title,std::max(0.f,L-l));
-    if(final_title>=title_floor && final_title>0 && (reserve>0 || !p.wheel))
-        p.title=left(final_title);
+    if(title_floor>0) {
+        p.title=left(i.title);
+        if(!p.title && i.title_hover>0.f)
+            p.title=left(std::min(requested_title,std::max(0.f,L-l)));
+        if(!p.title)p.title=left(title_floor);
+        p.title_label=p.title.w>title_floor+.01f;
+    }
     return p;
 }
 } // namespace JES::adaptive_bar

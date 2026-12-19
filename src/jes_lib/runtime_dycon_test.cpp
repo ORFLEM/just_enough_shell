@@ -1,4 +1,9 @@
 #include "bar/popups/center_plugins.hpp"
+#include "bar/active_window.hpp"
+#include "bar/keyboard_layout.hpp"
+#include "bar/vertical_text.hpp"
+#include "jes_layout.hpp"
+#include "vars.hpp"
 #include "jes_lib/external_addons.hpp"
 #include <fstream>
 #include <stdexcept>
@@ -18,7 +23,82 @@ static const vw::Raster& sole(const vw::Scene& scene) {
     return raster;
 }
 
+static void check_active_window_geometry() {
+    namespace S=JES::spectralium;
+    namespace A=JES::bar_window;
+    const auto original=JES::theme;
+    for(float margin:{0.f,3.f,6.f}) {
+        JES::theme.margins=margin;
+        vw::Scene scene;
+        vw::Ui ui(scene);
+        vw::Widget coordinates, title;
+        const facet::Children pair([&](vw::Ui& u) {
+            coordinates=S::Rectangle(u,{.width=70.f,.height=24.f,.depth=0.f});
+            title=A::ActiveWindow(u,{.title="ChatGPT",.show_label=true,
+                .width=75.f,.height=24.f,.icon_size=16.f,.inset=margin});
+            return std::vector{coordinates,title};
+        },ui);
+        S::Row(ui,{.spacing=4.f,.place={.x=10.f,.y=margin}},pair);
+        const auto& c=scene.rectangles.at(coordinates.begin);
+        const auto& a=scene.rectangles.at(title.begin);
+        check(std::abs(a.y-c.y)<.01f,"AW adds an extra vertical margin inside Row");
+        check(std::abs(a.x-c.x-c.width-4.f)<.01f,"AW adds an extra horizontal margin inside Row");
+        const auto placed=A::ActiveWindow(ui,{.title="App",.place={.x=13.f,.y=50.f},.width=24.f,.height=24.f,.icon_size=16.f});
+        const auto& explicit_box=scene.rectangles.at(placed.begin);
+        check(explicit_box.x==13.f && explicit_box.y==50.f,"AW lost explicit compact or vbar placement");
+
+        check(A::inline_extent(24,60,55,0)==24 && A::inline_extent(24,60,55,.5f)==42
+            && A::inline_extent(24,60,55,1)==55,"AW reveal must grow inside its bar lane");
+        check(A::upright_rows("Foot",4)==std::vector<std::string>{"F","o","o","t"},
+            "vbar AW letters must remain upright in separate rows");
+        check(A::upright_rows("é界",2)==std::vector<std::string>{"é","界"},
+            "vbar AW split a UTF-8 grapheme");
+        const auto before=scene.rasters.size();
+        const auto strip=A::ActiveWindow(ui,{.title="Foot",.show_label=true,
+            .place={.x=13.f,.y=90.f},.width=26.f,.height=24.f+4*17.f+3.f,.icon_size=16.f,.inset=3.f,
+            .vertical_base=24.f,.vertical_step=17.f,.vertical_font=14.f,.vertical_rows=4});
+        const auto& box=scene.rectangles.at(strip.begin);
+        check(scene.rasters.size()==before+5,"vbar AW needs four upright glyphs plus the icon");
+        float previous=box.y+24.f-1.f;
+        for(std::size_t i=before+1;i<scene.rasters.size();++i) {
+            const auto& raster=scene.rectangles.at(scene.rasters[i].carrier);
+            check(raster.y>previous && raster.y+raster.height<=box.y+box.height+.01f
+                && raster.x>=box.x && raster.x+raster.width<=box.x+box.width+.01f,
+                "vbar AW column escaped the rail or drew out of order");
+            previous=raster.y;
+        }
+    }
+    JES::theme=original;
+    using JES::vertical_bar::temperature_rows;
+    check(temperature_rows("-9°C")==std::vector<std::string>{"-","9","°C"},"°C must be one vbar row");
+    check(temperature_rows("0°C")==std::vector<std::string>{"0","°C"},"0°C split incorrectly");
+    check(temperature_rows("-12.5°C").back()=="°C","decimal weather lost its unit");
+}
+
 int main(int argc,char** argv) {
+    check_active_window_geometry();
+    JES::VarsData media;
+    const auto artist = [&](const std::string& value) {
+        media.plr["artist"] = value;
+        return media.get_plr_artist_short();
+    };
+    check(artist("123456789012345") == "123456789012345", "15 ASCII characters must fit");
+    check(artist("1234567890123456") == "123456789012…", "ASCII truncation changed");
+    check(artist("Кино и Машина") == "Кино и Машина", "short Cyrillic name was truncated");
+    check(artist("12345678901я5678") == "12345678901я…", "cut inside a Cyrillic character");
+    check(artist("12345678901界5678") == "12345678901界…", "cut inside a CJK character");
+    check(artist("12345678901é5678") == "12345678901é…", "cut a combining mark");
+    check(artist("12345678901👩‍🎤5678") == "12345678901👩‍🎤…", "cut an emoji sequence");
+
+    using JES::keyboard_layout::display;
+    check(display(" Custom layout ")=="Custom layout","unknown layout name was mangled");
+    check(display("qp")=="QP" && display("  ").empty(),"unknown ID or empty layout fallback");
+#ifdef JES_HAVE_XKBREGISTRY
+    check(display("us")=="EN" && display("English (UK)")=="EN","English XKB metadata");
+    check(display("Russian")=="RU" && display("en_US")=="EN","legacy name and locale");
+    check(display("br")=="PT" && display("Japanese")=="JA" && display("ua")=="UK","XKB brief is not the country code");
+    check(display("ru","phonetic")=="RU" && display("us(intl)")=="EN","XKB variants");
+#endif
     check(argc==2,"pass the shipped Dycon example");
     const std::string source=R"(
       let [ JES.dycon as D ] in

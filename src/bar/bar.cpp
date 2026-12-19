@@ -1,6 +1,7 @@
 #include "jes_lib/plugin_config.hpp"
 #include "jes_lib/plugin_api.hpp"
 #include "bar/bar.hpp"
+#include "bar/keyboard_layout.hpp"
 #include "utils/utils.hpp"
 #include <iostream>
 #include <filesystem>
@@ -123,8 +124,25 @@ void BarRuntime::launch_wm_stream(const std::vector<std::string>& stream, BarDat
                     changed = true;
                 }
             };
+            const auto prior_window=data.activeWindow;
             set_string("active_window", data.activeWindow);
-            set_string("keyboard_layout", data.kbLayout);
+            set_string("active_app_id", data.activeAppId);
+            if(prior_window!=data.activeWindow && !update.contains("active_app_id"))
+                data.activeAppId.clear();
+            const auto code=update.find("keyboard_layout_id");
+            const auto name=update.find("keyboard_layout");
+            if(code!=update.end() || name!=update.end()) {
+                const auto string_at=[&](Json::const_iterator it)->std::string_view {
+                    return it!=update.end()&&it->is_string()?it->get_ref<const std::string&>():std::string_view{};
+                };
+                const auto id=string_at(code);
+                const auto label=keyboard_layout::display(id.empty()?string_at(name):id,
+                    string_at(update.find("keyboard_layout_variant")));
+                if(label!=data.kbLayout) {
+                    data.kbLayout=label;
+                    changed=true;
+                }
+            }
             const auto workspaces = update.find("workspaces");
             if (workspaces != update.end() && workspaces->is_object() && data.workspacesData != *workspaces) {
                 data.workspacesData = *workspaces;

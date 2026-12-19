@@ -126,8 +126,7 @@ inline vw::Widget MiniMapPanel(vw::Ui& ui,MiniMap& model,float w,float h,bool in
         },ui);
         return Button(ui,bp,contents);
     };
-    const float map_pose=animate("minimap.full.icon",model.full?1.f:0.f,.18f*animations());
-    icon_button("full",{dycon::Glyph::map_expand,dycon::Glyph::map_shrink,map_pose},p+cw-btn_h,[&model]{model.expand();});
+    icon_button("full",dycon::toggle_visual("minimap.full",dycon::Glyph::map_expand,dycon::Glyph::map_shrink,model.full),p+cw-btn_h,[&model]{model.expand();});
     icon_button("center",{dycon::Glyph::map_center,dycon::Glyph::map_center},p+cw-2*btn_h-g,[&model]{model.re_center();});
     if (model.full && cw>=4*btn_h+2*g) {
         const float iw=std::min(104.f,cw-2*btn_h-2*g);

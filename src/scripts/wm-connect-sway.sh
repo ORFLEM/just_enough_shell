@@ -15,7 +15,6 @@ snapshot() {
     local workspaces tree inputs
     workspaces=$(swaymsg -r -t get_workspaces) && tree=$(swaymsg -r -t get_tree) && inputs=$(swaymsg -r -t get_inputs) || return 1
     printf '%s\n' "$workspaces" "$tree" "$inputs" | jq -cse '
-      def layout: if IN("English (US)", "English", "en_US", "us") then "EN" elif IN("Russian", "ru_RU", "ru") then "RU" else . end;
       def app: sub("^(org\\.|app\\.)";"") | sub("\\.desktop$";"") | sub(".*\\.";"") | gsub("_";" ");
       select(length == 3 and (.[0]|type)=="array" and (.[1]|type)=="object" and (.[2]|type)=="array")
       | .[0] as $ws
@@ -27,8 +26,9 @@ snapshot() {
             elif $w.urgent then {class:"urgent",icon:env.ICON_URGENT}
             elif $w!=null then {class:"occupied",icon:env.ICON_OCCUPIED}
             else {class:"empty",icon:env.ICON_EMPTY} end))),
+        active_app_id: (first(.[1] | .. | objects | select(.focused==true and (.type=="con" or .type=="floating_con")) | .app_id // .window_properties.class // "") // ""),
         active_window: ((first(.[1] | .. | objects | select(.focused==true and (.type=="con" or .type=="floating_con")) | .app_id // .window_properties.class // .name) // "") | app),
-        keyboard_layout: ((first(.[2][] | select(.type=="keyboard") | .xkb_active_layout_name) // "") | layout)
+        keyboard_layout: ((first(.[2][] | select(.type=="keyboard") | .xkb_active_layout_name) // "") )
       }'
 }
 case "${1:-}" in

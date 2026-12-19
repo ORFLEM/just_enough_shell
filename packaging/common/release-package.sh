@@ -6,7 +6,11 @@ target=$1
 out=$2
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 version=${JES_PACKAGE_VERSION:?}
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+revision=${JES_PACKAGE_REVISION:-1}
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! "$revision" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Invalid JES_PACKAGE_VERSION or JES_PACKAGE_REVISION" >&2
+    exit 2
+fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 chmod 755 "$work"
@@ -25,7 +29,7 @@ case "$target" in
         # The private SDK was built above; normal source packages still
         # advertise libvw-dev for builds against a distro-provided SDK.
         sed -i 's/, libvw-dev$//' debian/control
-        sed -i "1s/(0\.1\.0-1)/($version-1)/" debian/changelog
+        sed -i "1s/(0\.1\.0-1)/($version-$revision)/" debian/changelog
         dpkg-buildpackage -us -uc -b
         find "$work/src" -maxdepth 1 -name '*.deb' ! -name '*-dbgsym_*' -exec cp -t "$out" -- {} +
         ;;
@@ -35,10 +39,14 @@ case "$target" in
         cp "$archive" "$top/SOURCES/"
         if [[ "$target" == alt ]]; then
             spec="$root/packaging/alt/jes-shell.spec"
+            rpm_release="alt$revision"
         else
             spec="$root/packaging/fedora/jes.spec"
+            rpm_release="$revision%{?dist}"
         fi
-        sed -E "s/^(Version:[[:space:]]*)0\.1\.0/\1$version/" "$spec" > "$top/SPECS/jes-shell.spec"
+        sed -E -e "s/^(Version:[[:space:]]*)0\\.1\\.0/\\1$version/" \
+            -e "s/^(Release:[[:space:]]*).*/\\1$rpm_release/" \
+            "$spec" > "$top/SPECS/jes-shell.spec"
         id jesbuild >/dev/null 2>&1 || useradd -m jesbuild
         chown -R jesbuild:jesbuild "$top"
         runuser -u jesbuild -- env CC="$CC" CXX="$CXX" CMAKE_PREFIX_PATH="$CMAKE_PREFIX_PATH" \
@@ -50,7 +58,9 @@ case "$target" in
     arch)
         cd "$work/src"
         cp "$archive" .
-        sed -E "s/^pkgver=0\.1\.0$/pkgver=$version/" "$root/packaging/arch/PKGBUILD" > PKGBUILD
+        sed -E -e "s/^pkgver=0\\.1\\.0$/pkgver=$version/" \
+            -e "s/^pkgrel=1$/pkgrel=$revision/" \
+            "$root/packaging/arch/PKGBUILD" > PKGBUILD
         checksum=$(sha256sum "$(basename "$archive")" | cut -d ' ' -f1)
         sed -i "s/sha256sums=('SKIP')/sha256sums=('$checksum')/" PKGBUILD
         id jesbuild >/dev/null 2>&1 || useradd -m jesbuild

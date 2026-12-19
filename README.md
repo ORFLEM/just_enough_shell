@@ -21,6 +21,8 @@
   </h1>
 </div>
 
+**Install JES:** [Русский](documentation/rus.md#install-jes) · [English](documentation/eng.md#install-jes) · [Deutsch](documentation/deu.md#install-jes)
+
 ***
 
 <div align="center">

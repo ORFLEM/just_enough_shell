@@ -29,7 +29,8 @@ public:
     void stop();
     void test_flash();
     // Shared with the bar; a negative reading means no present battery.
-    int battery_percent();
+    struct Battery { int percent; bool charging; };
+    Battery battery();
     void notice(const std::string& output,float center_y);
     void configure(CoreAuraOptions options);
     void quiet(bool quiet);
@@ -39,7 +40,7 @@ private:
     using Clock=std::chrono::steady_clock;
     struct Power {
         int percent=-1;
-        bool full=false, bad=false, saver=false;
+        bool full=false, bad=false, saver=false, charging=false;
         bool operator==(const Power&) const = default;
     };
     struct Motion {

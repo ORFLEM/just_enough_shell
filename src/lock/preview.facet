@@ -3,12 +3,9 @@ let [ JES.spectralium as S ] in
 view LockPreview(model, actions, width, height, flash, failure, embedded) {
     let edge = embedded ? 3.0 : 6.0
     let sidebar = model.editing ? 192.0 : 0.0
-    let left = !embedded && model.editing ? sidebar + 5.0 : 0.0
-    let right = embedded && model.editing ? sidebar + 5.0 : 0.0
-    let cx = edge + left
+    let cx = edge + (!embedded && model.editing ? sidebar + 5.0 : 0.0)
     let cy = embedded ? 31.0 : 35.0
-    let cw = width - cx - edge - right
-    let sx = embedded ? width - edge - sidebar : edge
+    let cw = width - cx - edge - (embedded && model.editing ? sidebar + 5.0 : 0.0)
     let close_slot = embedded ? 0.0 : 76.0
     let ch = height - cy - edge
 
@@ -34,7 +31,7 @@ view LockPreview(model, actions, width, height, flash, failure, embedded) {
                 on_click: () => model.reject()) { S.Text(text: "Ошибка", role: "caption") }
         }
         if model.editing {
-            S.Rectangle(width: sidebar, height: ch, color: "bg2", opacity: 1.0, depth: 1, place: { x: sx, y: cy }) {
+            S.Rectangle(width: sidebar, height: ch, color: "bg2", opacity: 1.0, depth: 1, place: { x: (embedded ? width - edge - sidebar : edge), y: cy }) {
                 S.Button(id: "lock.mode", width: 180, height: 35, depth: 1, place: { x: 6, y: 6 },
                     on_click: () => model.switch_mode()) {
                     S.Text(text: model.aod ? "Режим: AOD ↻" : "Режим: Локскрин ↻", role: "caption")
@@ -51,8 +48,7 @@ view LockPreview(model, actions, width, height, flash, failure, embedded) {
                     if item != 0 {
                         S.Button(id: "lock.visible." + item, width: 31, height: 29, depth: 1,
                             place: { x: 155, y: 70 + item * 33 }, on_click: () => model.toggle_module(item)) {
-                            let pose = S.animate("lock.visible.icon." + item, model.enabled(item) ? 1.0 : 0.0, 0.16 * S.animations())
-                            S.DyconIcon(previous: 76, kind: 78, progress: pose, size: 15, color: "font")
+                            S.DyconIcon(previous: 76, kind: 78, toggleSlot: "lock.visible." + item, active: model.enabled(item), size: 15, color: "font")
                         }
                     }
                 }
@@ -117,14 +113,12 @@ view LockPreview(model, actions, width, height, flash, failure, embedded) {
                 if model.enabled(item) {
                     let bw = model.box_w(item, cw, ch)
                     let bh = model.box_h(item, cw, ch)
-                    let px = model.box_x(item, cw, ch)
-                    let py = model.box_y(item, cw, ch)
                     let font = model.text_size(item, cw, ch)
                     let reserved = item == 0 && !model.aod ? model.feedback_height() : 0.0
                     let body = bh - reserved
                     let selected = model.selected == item
                     S.Rectangle(width: bw, height: bh, color: model.editing && selected ? "lockTile" : "transparent",
-                        opacity: model.editing && selected ? 0.50 : 0, radius: 7, place: { x: px, y: py }) {
+                        opacity: model.editing && selected ? 0.50 : 0, radius: 7, place: { x: (model.box_x(item, cw, ch)), y: (model.box_y(item, cw, ch)) }) {
                         if model.editing {
                             let line = selected ? 2.0 : 1.0
                             let ink = selected ? "lockWhite" : "lockQuiet"

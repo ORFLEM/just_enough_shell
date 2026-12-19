@@ -11,6 +11,7 @@
 #include "lock/glance_feed.hpp"
 #include "notifications/cards.hpp"
 #include "osd/osd.hpp"
+#include "osd/config_notice.hpp"
 #include "roundCorners/screen_corner.hpp"
 #include "screenpicker/screenpicker.hpp"
 #include "utils/jes_ipc.hpp"
@@ -78,7 +79,15 @@ int main(int argc, char** argv) {
     launcher.mono_icons = true; // Use the approved accent-outline launcher by default.
     if (const char* mono = std::getenv("JES_LAUNCHER_LUCIDE")) launcher.mono_icons = std::string_view(mono) == "1";
     actions.minimap.icons_path=launcher.icons_path;
-    actions.minimap.outline_icons=launcher.mono_icons;
+    const auto apply_icon_pack=[&] {
+        launcher.custom_icons_path=current_cfg.dycon.monocolor_icons;
+        actions.minimap.custom_icons_path=launcher.custom_icons_path;
+        actions.minimap.outline_icons=launcher.mono_icons || !launcher.custom_icons_path.empty();
+        launcher.outline_cache.clear();
+        actions.minimap.app_icons.clear();
+        if(launcher.open && launcher.active==0) launcher.search(launcher.query);
+    };
+    apply_icon_pack();
     actions.plugin_center.init();
     settings.theme_wallpaper = &actions.wallpaper;
     settings.sync_wallpaper_config(false);
@@ -303,6 +312,7 @@ int main(int argc, char** argv) {
         return snapshot_bar(state, vars_rt, bar_rt, current_cfg, core_aura);
     };
     BarPresentation bar(current_cfg, bar_relocation);
+    bar.window_hover.update_fd = ui_update_fd;
     PopupPresentation popups;
 
     vw::App app;
@@ -366,7 +376,13 @@ int main(int argc, char** argv) {
         screenpicker.draw(ui, output);
     });
 
-    app.per_output([&](vw::Ui& ui, const vw::Output& output) { osd.draw(ui, output); });
+    JES::ConfigNotice config_notice;
+    app.per_output([&](vw::Ui& ui, const vw::Output& output) {
+        config_notice.draw(ui, output, current_cfg.plugins.diagnostics);
+    });
+    app.per_output([&](vw::Ui& ui, const vw::Output& output) {
+        osd.draw(ui, output, config_notice.osd_inset(output, current_cfg.plugins.diagnostics));
+    });
     for (const bool load_surface : {true,false}) app.per_output([&,load_surface](vw::Ui& ui,const vw::Output& output) {
         const auto appearance=actions.wallpaper.appearance();
         const std::vector<JES::aura::EdgeInks> no_inks;
@@ -426,8 +442,7 @@ int main(int argc, char** argv) {
         return read(launcher.previews.fd(), &updates, sizeof updates) == sizeof updates && launcher.open && launcher.active == 1;
     });
     if (actions.wallpaper.picker_update_fd() >= 0) app.on_event(actions.wallpaper.picker_update_fd(), [&] {
-        std::uint64_t updates;
-        return read(actions.wallpaper.picker_update_fd(), &updates, sizeof updates) == sizeof updates;
+        return actions.wallpaper.consume_picker_updates();
     });
 
     app.on_event(timer_fd, [&] {
@@ -447,6 +462,7 @@ int main(int argc, char** argv) {
         app.on_event(settings.inotify_fd, [&]() {
             const auto previous = current_cfg;
             if (!settings.handle_inotify_events()) return false;
+            if(previous.dycon.monocolor_icons!=current_cfg.dycon.monocolor_icons) apply_icon_pack();
             if(previous.bar_position!=current_cfg.bar_position || (bar_relocation.running() && JES::theme.animations<=0.f)) {
                 const auto edge=JES::bar_relocation::edge(current_cfg.bar_position);
                 const bool bridge=actions.weather_open || actions.calendar.open;
@@ -485,6 +501,7 @@ int main(int argc, char** argv) {
                 state.workspace_hover = false;
                 state.bar.workspacesData.clear();
                 state.bar.activeWindow.clear();
+                state.bar.activeAppId.clear();
                 state.bar.kbLayout.clear();
                 bar_rt.rt_map_windows.store(nullptr);
                 bar_rt.rt_cameraData.store(nullptr);

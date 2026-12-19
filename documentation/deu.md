@@ -183,7 +183,7 @@ uuid = "UUID from manifest"
 active = true
 ~~~
 
-Die UUID aus dem Manifest übernehmen. Plugin Center zeigt Kacheln; Add-on-Tabs befinden sich in Jwindow. Konfigurationsfehler sind im Plugin Center und mit `jes-cli getLog` sichtbar.
+Die UUID aus dem Manifest übernehmen. Plugin Center zeigt Kacheln; Add-on-Tabs befinden sich in Jwindow. Konfigurationsfehler erscheinen in einer separaten Leiste am unteren Bildschirmrand und sind auch mit `jes-cli getLog` sichtbar.
 
 ### [Ausführliche Anleitung zur Plugin-Erstellung](./plugins_deu.md)
 ### [Anleitung zur Erstellung von WM-Adaptern](./wm_deu.md)
@@ -191,24 +191,111 @@ Die UUID aus dem Manifest übernehmen. Plugin Center zeigt Kacheln; Add-on-Tabs 
 - [Historisches Quickshell-Plugin-Repository](https://github.com/ORFLEM/just_enough_shell/blob/old-quickshell-jes/documentation/plugin_repo.md)
 - [VW-Integrationen und Adapter](./wm_deu.md)
 
+<a id="install-jes"></a>
+
 ## -- JES-Installation --:
 
-### NixOS und Nix · VW
+JES benötigt einen Wayland-Compositor und Vulkan. Fertige Pakete werden für `x86_64` gebaut (unter Debian `amd64`). Lade unter [Releases](https://github.com/ORFLEM/just_enough_shell/releases) aus dem Abschnitt Assets **ein** passendes Binärpaket herunter und führe die Befehle in diesem Verzeichnis aus. Wenn dort nur `Source code` steht, hat der Tag keine fertigen Pakete: [Baue JES aus dem Quellcode](../packaging/README.md#build-and-stage-the-same-payload-locally) oder verwende Nix.
 
-Das Flake baut JES auf VW für `x86_64-linux`. Ein Wayland-Compositor und Vulkan werden benötigt. Für die Installation auf NixOS ergänze den Input und füge das Modul der Modulliste von `nixosSystem` hinzu:
+### NixOS
+
+Ergänze den Input `jes`, nimm `jes` in die Argumente von `outputs` auf und füge das Modul der Modulliste von `nixosSystem` hinzu:
 
 ```nix
-inputs.jes.url = "github:ORFLEM/just_enough_shell";
+{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+  inputs.jes.url = "github:ORFLEM/just_enough_shell";
 
-# nixosSystem.modules
-modules = [
-  ./configuration.nix
-  jes.nixosModules.default
-  { programs.jes.enable = true; }
-];
+  outputs = { nixpkgs, jes, ... }: {
+    nixosConfigurations.HOST = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        ./configuration.nix
+        jes.nixosModules.default
+        { programs.jes.enable = true; }
+      ];
+    };
+  };
+}
 ```
 
 Das Modul stellt `jes-cli` und die übrigen Programme im PATH bereit. Es richtet keinen Autostart ein, kopiert keine Benutzerkonfiguration und ändert die Bildschirmsperre nicht. Wer nur das Paket möchte, setzt stattdessen `nixpkgs.overlays = [ jes.overlays.default ];` und fügt `pkgs.jes-shell` zu `environment.systemPackages` hinzu.
+
+Wende die Konfiguration aus dem Verzeichnis deines System-Flakes an (ersetze `HOST` durch den Namen unter `nixosConfigurations`):
+
+```sh
+sudo nixos-rebuild switch --flake .#HOST
+```
+
+### Nix auf anderen Linux-Distributionen
+
+Sind Nix installiert und Flakes aktiviert, kannst du JES im Benutzerprofil installieren. Ältere Nix-Versionen verwenden `nix profile install` statt `nix profile add`. Auf dem Host müssen Wayland und Vulkan weiterhin funktionieren.
+
+```sh
+nix profile add 'github:ORFLEM/just_enough_shell#jes-shell'
+```
+
+### Arch Linux
+
+Lade das Arch-Paket `.pkg.tar.zst` herunter, nicht das Debug-Paket.
+
+```sh
+sudo pacman -U ./jes-shell-*.pkg.tar.zst
+```
+
+### Fedora
+
+Lade das binäre `.rpm` für deine Fedora-Version herunter, kein `.src.rpm`.
+
+```sh
+sudo dnf install ./jes-shell-*.x86_64.rpm
+```
+
+### ALT Linux (Sisyphus)
+
+Lade das `.x86_64.rpm` mit der Revision `altN` herunter. CI baut auf Sisyphus; die Kompatibilität mit stabilen Zweigen ist nicht garantiert.
+
+```sh
+sudo apt-get install ./jes-shell-*alt*.x86_64.rpm
+```
+
+### Debian sid
+
+Lade das `.deb` für `amd64` herunter. CI baut auf sid; unter Debian stable baust du das Paket mit dem [Debian-Rezept](../packaging/README.md#build-and-stage-the-same-payload-locally) in der Umgebung deiner Version.
+
+```sh
+sudo apt install ./jes-shell_*_amd64.deb
+```
+
+### Ubuntu
+
+Es gibt kein eigenes Ubuntu-Binärpaket. Installiere nicht das `.deb` von Debian sid. Baue mit dem [Debian-/Ubuntu-Rezept](../packaging/README.md#build-and-stage-the-same-payload-locally) und einem kompatiblen VW/Facet-SDK ein `.deb` in der Umgebung deiner Ubuntu-Version. Installiere anschließend das erzeugte Paket. Fehlen in deiner Version Build-Abhängigkeiten, nutze stattdessen Nix.
+
+```sh
+sudo apt install ./jes-shell_*_amd64.deb
+```
+
+### Void Linux (glibc)
+
+Lade das `.xbps` für `jes-shell` für `x86_64` mit glibc herunter (nicht musl). Lege einen lokalen Paketindex an und installiere daraus:
+
+```sh
+xbps-rindex -a ./jes-shell-*.x86_64.xbps
+sudo xbps-install -R "$PWD" jes-shell
+```
+
+### Erster Start
+
+Führe die Befehle als normaler Benutzer in einem Terminal deiner Wayland-Sitzung aus. Die Installation richtet keinen Autostart ein. `initConf` überschreibt keine vorhandene Konfiguration. Beende eine bereits laufende JES-Instanz, bevor du eine neue startest.
+
+```sh
+jes-cli --version
+jes-cli initConf
+jes-cli start-daemon --log
+jes-cli ping
+```
+
+### Nix-Build ohne Installation testen
 
 Für einen Test ohne Installation beende das bisherige JES in der Ziel-Wayland-Sitzung mit seinem eigenen Starter. Zum Zurückwechseln beende die Testversion und verwende den bisherigen Starter.
 
@@ -226,7 +313,7 @@ nix build .#jes-shell
 
 **Abhängigkeiten:** C++23, CMake 3.25+, Ninja, VW/Facet, nlohmann/json, toml++, shaderc, pkg-config und makeWrapper. Das Flake führt auch Cava und sdbus-cpp auf. FFmpeg wird für Hintergrundbilder und `glslc` für eigene Shader benötigt. Cava sowie Audio-, Aufnahme- und Helligkeitsprogramme gehören zu ihren Integrationen und nicht zur nativen Palettenberechnung.
 
-**Eine Build- und Installationsliste.** Nix sowie die Rezepte für Arch, Fedora, ALT und Debian/Ubuntu verwenden die CMake-Regeln. Der Paketinhalt ist gleich; die Abhängigkeiten bleiben distributionsspezifisch.
+**Eine Build- und Installationsliste.** Nix sowie die Rezepte für Arch, Fedora, ALT, Debian/Ubuntu und Void verwenden die CMake-Regeln. Der Paketinhalt ist gleich; die Abhängigkeiten bleiben distributionsspezifisch.
 
 ## -- Nachbarprojekte --:
 - [blxshell](https://github.com/binarylinuxx/dots/tree/main) - Desktop-Shell von [binarylinuxx](https://github.com/binarylinuxx)

@@ -15,7 +15,7 @@ inline constexpr int max_workspace_slots = 15;
 
 struct BarData {
     nlohmann::json workspacesData;
-    std::string activeWindow, kbLayout, user_avatar, username;
+    std::string activeWindow, activeAppId, kbLayout, user_avatar, username;
     std::string wm, wm_type;
 
     std::shared_ptr<const nlohmann::json> cameraData;

@@ -2,6 +2,7 @@
 
 #include "CoreAura/overlay.hpp"
 #include "app/config_timezone.hpp"
+#include "app/config_dycon.hpp"
 #include "jes_lib/plugin_config.hpp"
 #include "bar/workspace_strip.hpp"
 #include "utils/cava.hpp"
@@ -11,6 +12,7 @@
 namespace JES::app {
 
 struct AppConfig {
+    config_dycon::Config dycon;
     bool vsync = true;
     bool custom_wallpaper_engine = false;
     bool do_not_disturb = false;

@@ -112,6 +112,8 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
 
     app.surface([&](vw::Ui& ui) {
         JES::spectralium::ButtonFrame frame(launcher_buttons);
+        const auto reveal=vw::animate("jes.launcher.center",launcher.open?1.f:0.f,
+            {.duration=launcher.open?.148*JES::theme.animations:0.,.initial=0.f,.easing=vw::Easing::out_cubic});
         if (!launcher.open) return;
         launcher.shader_path = current_cfg.changeShader;
         std::error_code image_error;
@@ -121,7 +123,7 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
             if (const char* home = std::getenv("HOME")) launcher.shader_path.replace(0, 1, home);
         }
         launcher.previews.begin();
-        views::Launcher(ui, launcher, launcher_actions);
+        ui.fade(views::Launcher(ui,launcher,launcher_actions),float(reveal));
         launcher.previews.end();
         ui.keyboard([&](const vw::KeyEvent& key) {
             if (key.name == "Escape") launcher.close();
@@ -226,7 +228,7 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
                                        : std::clamp(sw-24.f,510.f,950.f);
         const float blocked_bottom=in_jwindow&&!side&&!JES::theme.barOnTop?bar_extent:0.f;
         const float bottom=std::max(0.f,sh-blocked_bottom);
-        const float about_height=std::ceil(font*1.5f+2.f*gap+3.f+12.f*(font+gap)+2.f*pad+4.f);
+        const float about_height=std::ceil(font*1.5f+2.f*gap+3.f+13.f*(font+gap)+2.f*pad+4.f);
         const float max_h=std::max(1.f,side?sh-2*inset:std::min(sh-24.f-JES::theme.panelHeight(),bottom-2*inset));
         const float target_h=in_jwindow?std::max(1.f,std::min(max_h,lock_tab?570.f:addon_tab?float(addon->height):about_height))
                                       :std::clamp(sh-24.f,425.f,555.f);
@@ -457,10 +459,6 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
         }
         if (std::chrono::duration<float>(now - bridge_started).count() < bridge_duration)
             vw::request_animation_continuation();
-        if (bridge_frame.visible[0] <= 0) {
-            weather_glyph_motion.reset();
-            forecast_glyph_motion.reset();
-        }
         if (!open[0] && !open[1] && bridge_frame.visible[0] <= 0 && bridge_frame.visible[1] <= 0)
             return;
 
@@ -525,22 +523,13 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
                 }
             }
             if (refresh_weather) actions.weather=JES::WeatherModel::from_json(weather_model_source);
-            const auto icon = weather_glyph_motion.sample(
-                static_cast<JES::dycon::Glyph>(actions.weather.kind),true,open[0],
-                theme.animations>0.f,now);
-            actions.weather.previous=static_cast<int>(icon.visual.from);
-            actions.weather.progress=icon.visual.mix;
-            actions.weather.drift=icon.visual.drift;
-            actions.weather.rainPhase=icon.visual.rain_phase;
-            actions.weather.rainStrength=icon.visual.rain_strength;
-            if(icon.tick) vw::request_animation_continuation();
             const float n = static_cast<float>(actions.weather.forecast.size());
             actions.weather_max_offset = std::max(0.f, n * 70 + std::max(0.f, n - 1) * (33 - theme.margins)
                                                   - (weather_width - 2 * theme.margins - 6));
             actions.weather_offset = std::clamp(actions.weather_offset, 0.f, actions.weather_max_offset);
             const float scroll = animate("scroll", actions.weather_offset);
-            // Forecast cards share one weather phase, independent of the
-            // current conditions. Only visible precipitation keeps it alive.
+            // Only a visible forecast icon is allowed to request frames.
+            // Dycon owns the pose and pacing.
             const float forecast_height = 96.f - theme.margins;
             const float day_icon = forecast_height < 75.f ? 25.f : 30.f;
             const float clip_x = x[0] + theme.margins + 3.f;
@@ -552,27 +541,14 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
             const bool forecast_visible = open[0] && clip_right > clip_left &&
                 icon_y + day_icon > std::max(clip_y, 0.f) &&
                 icon_y < std::min(clip_y + forecast_height - 6.f, float(height));
-            const auto loops_here = [&](std::size_t i) {
-                const auto kind = static_cast<JES::dycon::Glyph>(actions.weather.forecast[i].kind);
+            const auto icon_visible = [&](std::size_t i) {
                 const float icon_x = clip_x - scroll + float(i) * (103.f - theme.margins)
                     + (70.f - day_icon) * .5f;
-                return forecast_visible && JES::dycon::loops(kind) &&
+                return forecast_visible &&
                     icon_x + day_icon > clip_left && icon_x < clip_right;
             };
-            bool animate_forecast = false;
-            for (std::size_t i=0; i<actions.weather.forecast.size(); ++i)
-                animate_forecast |= loops_here(i);
-            const auto forecast = forecast_glyph_motion.sample(JES::dycon::Glyph::snow,
-                animate_forecast, animate_forecast, theme.animations>0.f, now);
-            for (std::size_t i=0; i<actions.weather.forecast.size(); ++i) {
-                auto& day = actions.weather.forecast[i];
-                const bool moving = loops_here(i);
-                day.drift = moving ? forecast.visual.drift : 0.f;
-                day.rainPhase = moving ? forecast.visual.rain_phase : 0.f;
-                day.rainStrength = moving ? forecast.visual.rain_strength : 0.f;
-                day.snowPhase = moving ? forecast.snow_phase : -1.f;
-            }
-            if (forecast.tick) vw::request_animation_continuation();
+            for(std::size_t i=0;i<actions.weather.forecast.size();++i)
+                actions.weather.forecast[i].iconVisible=icon_visible(i);
             const float headline_size=weather_headline.size_for(actions.weather.temperature,theme.fontFamily,
                 theme.fontSize,(weather_width-26.f)*.5f);
             ui.move(views::WeatherPopup(ui, actions.weather, actions, weather_width, height,
@@ -613,7 +589,10 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
 
     app.surface([&](vw::Ui& ui) {
         JES::spectralium::ButtonFrame frame(power_buttons);
-        if (!rails.popup_visible() || !actions.power.open) return;
+        const bool open=rails.popup_visible() && actions.power.open;
+        const auto reveal=vw::animate("jes.power.center",open?1.f:0.f,
+            {.duration=open?.162*JES::theme.animations:0.,.initial=0.f,.easing=vw::Easing::linear});
+        if(!open)return;
         const auto output = vw::current_output();
         const float width = output.width ? static_cast<float>(output.width) : 1280.0f;
         const float height = output.height ? static_cast<float>(output.height) : 720.0f;
@@ -622,7 +601,8 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
             .width = width, .height = height, .color = vw::rgba(0),
             .input = {.on_click = [&](const vw::ClickEvent&) { actions.power.close(); }}
         });
-        views::PowerOverlay(ui, actions.power, actions, width, height, panel_height);
+        const float power_progress=float(reveal);
+        views::PowerOverlay(ui,actions.power,actions,width,height,panel_height,power_progress);
         ui.keyboard([&](const vw::KeyEvent& key) {
             if (key.name == "Escape") actions.power.close();
             else if (key.name == "Left") actions.power.move(-1);

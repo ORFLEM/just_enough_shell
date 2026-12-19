@@ -423,6 +423,7 @@ void Settings::reload_config(bool with_theme) {
             apply_geometry(geometry_motion.target(previous_geometry,target_geometry,now,0.f));
         if(current_cfg.user_theme_templates != config->user_theme_templates) last_export={};
         current_cfg = *config;
+        JES::dycon::animation_options=current_cfg.dycon.animation;
         JES::plugin_config = current_cfg.plugins;
         watch_plugins();
         sync_wallpaper_config(with_theme);

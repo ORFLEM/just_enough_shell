@@ -44,7 +44,7 @@ struct Runtime {
             const auto to=lookup(Props::str(v["name"],"app"));
             const auto previous=Props::str(v["previous"]);
             const auto from=previous.empty()?to:lookup(previous);
-            const auto progress=theme.animations<=0.f?1.f:Props::num(v["progress"],1.f,0.f,1.f);
+            const auto progress=dycon::transition_duration(1.,theme.animations)<=0.?1.f:Props::num(v["progress"],1.f,0.f,1.f);
             dycon::ClockDial dial;
             if(from==Glyph::clock || to==Glyph::clock)
                 dial=dycon::clock_dial(Props::str(v["time"]));
@@ -55,7 +55,7 @@ struct Runtime {
             const auto glyph=dycon::volume_glyph(Props::flag(v["muted"])?-1:level);
             const auto tag=Props::str(v["tag"]);
             auto visual=dycon::Visual{.from=glyph,.to=glyph};
-            if(theme.animations>0.f && !tag.empty() && tag.size()<=80) {
+            if(dycon::transition_duration(1.,theme.animations)>0. && !tag.empty() && tag.size()<=80) {
                 // A plugin cannot retarget another tile or the bar's volume.
                 const auto slot="jes.plugin.dycon."+prefix+tag+"@"+std::string(vw::current_output().name);
                 visual=dycon::volume_visual(slot,glyph);

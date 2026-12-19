@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Test package version (D.M.YYYY or DD.MM.YYYY); artifacts stay in Actions'
+        description: 'Test package version (X.Y.Z or X.Y.Z-N); artifacts stay in Actions by default'
         type: string
         required: true
       upload_release_assets:
@@ -49,17 +49,18 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            [[ "$GITHUB_REF_NAME" == v* ]]
-            export JES_PACKAGE_VERSION="${GITHUB_REF_NAME#v}"
-          else
-            export JES_PACKAGE_VERSION="$INPUT_VERSION"
-          fi
-          [[ "$JES_PACKAGE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          export SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+          case "$GITHUB_REF_TYPE" in
+            tag) package_label="$GITHUB_REF_NAME"; version_kind=tag ;;
+            *)   package_label="$INPUT_VERSION"; version_kind=version ;;
+          esac
+          parsed=$(bash packaging/common/release-version.sh "$version_kind" "$package_label")
+          read -r JES_PACKAGE_VERSION JES_PACKAGE_REVISION <<< "$parsed"
+          export JES_PACKAGE_VERSION JES_PACKAGE_REVISION
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+          export SOURCE_DATE_EPOCH
           mkdir -p artifacts
           docker run --rm \
-            -e JES_PACKAGE_VERSION -e SOURCE_DATE_EPOCH -e TARGET -e CMAKE_BUILD_PARALLEL_LEVEL=2 \
+            -e JES_PACKAGE_VERSION -e JES_PACKAGE_REVISION -e SOURCE_DATE_EPOCH -e TARGET -e CMAKE_BUILD_PARALLEL_LEVEL=2 \
             -v "$PWD:/input:ro" -v "$PWD/artifacts:/out" "$IMAGE" sh -ec '
               sh /input/packaging/common/release-deps.sh "$TARGET"
               if [ "$TARGET" = void ]; then

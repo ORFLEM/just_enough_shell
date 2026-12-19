@@ -14,7 +14,7 @@ struct ImageProps {
     float radius = -1.0f;     // -1 = theme.rad(depth)
     float depth  = -1.0f;     // Поддержка 0, 1, 2... и 0.2, 1.2, 2.2...
     std::string fit = "cover";
-    std::string tint_role;     // Empty preserves original image colors.
+    std::string tint_role;     // Nonempty paints the image coverage in this role.
     bool media_fallback = false; // Use the media artwork geometry with a themed fallback.
     bool resize_animated = false; // Reuse cached VW mips instead of refitting every draw size.
     vw::Placement place{};

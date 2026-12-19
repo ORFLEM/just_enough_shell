@@ -71,7 +71,9 @@ float button_hover_amount(const std::string& id) {
     if (!current_frame || id.empty()) return 0.f;
     // Sample the input surface's existing eased amount. Button owns the
     // animation frame requests and reduced-motion behavior; no second loop.
-    return current_frame->use(id)->amount(ButtonHover::Clock::now());
+    const auto state=current_frame->use(id);
+    return dycon::transition_duration(1.,JES::theme.animations)>0.
+        ? state->amount(ButtonHover::Clock::now()) : state->inside?1.f:0.f;
 }
 
 vw::Color text_color(const std::string& role) {
@@ -152,6 +154,7 @@ vw::Widget Rectangle(vw::Ui& ui, const RectangleProps& props,
     }
 
     panel.end = ui.scene().rectangles.size();
+    if(props.group_opacity<1.f)ui.fade(panel,std::clamp(props.group_opacity,0.f,1.f));
     return panel;
 }
 
@@ -179,7 +182,12 @@ vw::Widget Text(vw::Ui& ui, const TextProps& props,
         .size = props.size > 0 ? props.size : JES::theme.fs(props.role),
         .weight = props.bold ? vw::weight::bold : vw::weight::regular,
         .color = col, .max_width = wrap_width, .max_lines = props.max_lines,
-        .align = std::string(align), .ellipsize = props.ellipsize, .pixel_snap = props.pixel_snap,
+        .align = align == "center" ? vw::TextAlign::center :
+                 align == "end" ? vw::TextAlign::end : vw::TextAlign::start,
+        .ellipsize = props.ellipsize == "none" ? vw::TextEllipsize::none :
+            props.ellipsize == "start" ? vw::TextEllipsize::start :
+            props.ellipsize == "middle" ? vw::TextEllipsize::middle : vw::TextEllipsize::end,
+        .pixel_snap = props.pixel_snap,
         .place = final_place
     });
     const float box = props.width > 0 ? props.width : align != "start" ? wrap_width : 0.f;
@@ -189,7 +197,7 @@ vw::Widget Text(vw::Ui& ui, const TextProps& props,
         static const bool vw_positions_block = [] {
             vw::Scene scratch;
             vw::Ui probe(scratch);
-            probe.text({.text = "I", .max_width = 100, .align = "end"});
+            probe.text({.text = "I", .max_width = 100, .align = vw::TextAlign::end});
             return !scratch.rectangles.empty() && scratch.rectangles.back().x > 50;
         }();
         const float native_box = vw_positions_block ? wrap_width : text.width;

@@ -1,5 +1,7 @@
 #pragma once
+#include "bar/active_window.hpp"
 #include "bar/adaptive_bar.hpp"
+#include "bar/vertical_text.hpp"
 #include "bar/vbar.facet.hpp"
 #include <charconv>
 
@@ -16,21 +18,6 @@ inline float popup_side_offset(float screen, float rail_length, float popup_firs
     const auto rail_first=(screen-rail_length)*.5f;
     const auto rail_last=rail_first+rail_length;
     return popup_first<rail_last && popup_first+popup_length>rail_first ? beside_rail : gap;
-}
-
-inline std::vector<std::string> glyphs(std::string_view text,std::size_t limit) {
-    std::vector<std::string> out;
-    if(!limit)return out;
-    for (std::size_t i=0;i<text.size();){
-        const unsigned char c=text[i];
-        // Preserve UTF-8 code points when stacking ordinary text.
-        const std::size_t n=c<0x80?1:c<0xe0?2:c<0xf0?3:4;
-        if(i+n>text.size())break;
-        if(out.size()==limit){out.back()="…";break;}
-        if(c>=32 && c!=127)out.emplace_back(text.substr(i,n));
-        i+=n;
-    }
-    return out;
 }
 
 template<class State,class Actions>
@@ -96,36 +83,32 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
                   .max_lines=1,.align="center"});
     };
     const auto weather=s.vars.get_wthr_str();
-    const auto weather_chars=glyphs(weather,6);
+    const auto weather_rows=temperature_rows(weather);
     const float dycon_size=std::min(w,std::min(step,18.f));
-    const auto dycon_icon=[&](dycon::Glyph glyph,float at,float hover=0.f) {
-        const auto visual=dycon::is_volume(glyph)
-            ? dycon::volume_visual(on_right?"bar.vertical.right.volume-glyph":"bar.vertical.left.volume-glyph",glyph)
-            : dycon::Visual{.from=glyph,.to=glyph,.power_hover=hover};
+    const auto dycon_icon=[&](dycon::Glyph glyph,float at,float hover=0.f,bool weather_icon=false) {
+        const auto visual=weather_icon ? dycon::current_weather_visual(glyph) : dycon::is_volume(glyph)
+            ? dycon::volume_visual("volume",glyph)
+            : glyph==dycon::Glyph::power ? dycon::power_visual("power",hover,s.vars.laptop_charging())
+            : dycon::Visual{.from=glyph,.to=glyph};
         if(at>=module_end||at+step<=module_top) return;
         dycon::draw(ui,visual,dycon_size,theme.accent,
                     {.x=cx+(w-dycon_size)*.5f,.y=at+(step-dycon_size)*.5f,.clip=clip_for(at,step,false)});
     };
     const float icon_step=step;
-    const float weather_h=size_of("weather",weather.empty()?0.f:float(weather_chars.size())*step+pad_y+icon_step);
+    const float weather_h=size_of("weather",weather.empty()?0.f:float(weather_rows.size())*step+pad_y+icon_step);
     const float ws_pad=std::min(2.f,std::max(0.f,(w-1.f)*.5f));
     const float ws_square=w-2*ws_pad;
     constexpr float ws_active_scale=1.5f;
-    const float clock_gap=step*.26f;
     const float clock_inset=std::max(2.f,pad_y*.5f-2.f);
-    const float full_clock_height=7.f*step+2.f*clock_inset+2.f*clock_gap;
-    const float full_lane=(length-full_clock_height)*.5f-m;
-    const float navigation=s.bar.wm_type=="workspaces"
-        ? workspace_strip::preferred_extent(s.bar,s.workspace_options,ws_square,ws_active_scale)+2.f*ws_pad
-        : s.bar.wm_type=="coordinates"?2.f*item:0.f;
-    const float upper_need=w+item+weather_h+navigation+4.f*spacing;
-    const float lower_need=3.f*item+player_item+3.f*spacing;
-    const bool compact_time=!s.show_date && full_lane<std::max(upper_need,lower_need);
-    const auto clock_text=s.show_date?s.current_date:compact_time?s.current_time.substr(0,5):s.current_time;
-    auto clock_chars=glyphs(clock_text,s.show_date?10:8);
-    const auto clock_separators=s.show_date?0:std::erase(clock_chars,std::string(":"));
-    clock_chars.insert(clock_chars.begin(),std::string{});
-    const float clock_h=std::min(length,size_of("clock",float(clock_chars.size())*step+2.f*clock_inset+float(clock_separators)*clock_gap));
+    auto clock_rows=glyphs(s.current_date,10);
+    if(!s.show_date) {
+        const auto& time=s.current_time;
+        clock_rows.clear();
+        // Keep HH, MM and SS together, including on the shortest minibar.
+        for(std::size_t n=0;n+1<time.size();n+=3) clock_rows.push_back(time.substr(n,2));
+    }
+    clock_rows.insert(clock_rows.begin(),std::string{});
+    const float clock_h=std::min(length,size_of("clock",float(clock_rows.size())*step+2.f*clock_inset));
     const float clock=y+(length-clock_h)*.5f;
     float first=y+end_pad,last=y+length-end_pad;
     float top_end=clock-spacing,bottom_start=clock+clock_h+spacing;
@@ -147,23 +130,22 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
         range(clock,clock_h);
         button("clock",clock,clock_h,[&actions]{actions.toggle_clock();},
               [&actions]{actions.show_panel("calendar");});
-        dycon::draw(ui,{.from=dycon::Glyph::clock,.to=dycon::Glyph::calendar,
-            .mix=S::barClockProgress(on_right?"bar.vertical.right.clock-glyph":"bar.vertical.left.clock-glyph",s.show_date),
-            .dial=dycon::animate_clock(prefix+"dial."+std::string(vw::current_output().name),s.current_time)},
+        dycon::draw(ui,dycon::clock_visual(s.show_date,s.current_time),
             dycon_size,theme.accent,{.x=cx+(w-dycon_size)*.5f,
                  .y=clock+clock_inset+(step-dycon_size)*.5f,.clip=clip_for(clock,clock_h,false)});
-        for(std::size_t n=1;n<clock_chars.size();++n) {
-            const float group_gap=s.show_date?0.f:float((n-1)/2)*clock_gap;
-            text(clock_chars[n],clock+clock_inset+float(n)*step+group_gap,step,font);
-        }
+        const float clock_font=s.show_date?font:std::min(font,w*.70f);
+        for(std::size_t n=1;n<clock_rows.size();++n)
+            text(clock_rows[n],clock+clock_inset+float(n)*step,step,clock_font,"font",false,s.show_date);
     }
     const float weather_at=top_end-weather_h;
     if(weather_h>.5f && weather_at-y>70.f){
         range(weather_at,weather_h);
         button("weather",weather_at,weather_h,[&actions]{actions.show_panel("weather");});
         if(!weather.empty()) {
-            dycon_icon(static_cast<dycon::Glyph>(s.vars.get_dycon_weather()),weather_at+pad_y*.5f);
-            column(weather_chars,weather_at+pad_y*.5f+icon_step,step);
+            dycon_icon(static_cast<dycon::Glyph>(s.vars.get_dycon_weather()),weather_at+pad_y*.5f,0.f,true);
+            const float first=weather_at+pad_y*.5f+icon_step;
+            for(std::size_t n=0;n<weather_rows.size();++n)
+                text(weather_rows[n],first+float(n)*step,step,font,"font",false,weather_rows[n]!="°C");
         }
         top_end=weather_at-spacing;
     }
@@ -213,9 +195,11 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
         button("wallpaper",wp_at,wall_h,[&actions]{actions.wall_toggle();});
         dycon_icon(dycon::Glyph::wallpaper,wp_at+(wall_h-step)*.5f);
     }
+    const auto& active=s.active_window_name;
+    const float title_reserve=!active.empty() && top_end-first>=item ? item+spacing : 0.f;
     const float mini_nav=s.bar.wm_type=="workspaces" ? ws_square+2*ws_pad+spacing
         : s.bar.wm_type=="coordinates" ? pad_y+4*step+spacing : 0.f;
-    if(s.jwindow_button && (!s.wallpaper_button||wp_at>=0.f) && top_end-first>=wall_h+spacing+mini_nav)
+    if(s.jwindow_button && (!s.wallpaper_button||wp_at>=0.f) && top_end-first>=wall_h+spacing+mini_nav+title_reserve)
         if(const auto jw_at=take_top(wall_h);jw_at>=0.f) {
             button("jwindow",jw_at,wall_h,[&actions]{actions.toggle_jwindow("");});
             dycon_icon(dycon::Glyph::jwindow,jw_at+(wall_h-step)*.5f);
@@ -224,7 +208,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
     float workspace_at=-1.f;
     if(s.bar.wm_type=="workspaces"){
         ws_strip=workspace_strip::layout(s.bar,s.workspace_options,s.workspace_hover,ws_square,
-            top_end-first-2.f*ws_pad,y+length-end_pad-first-2.f*ws_pad,"jes.vbar.ws",.2f*theme.animations,ws_active_scale);
+            top_end-first-2.f*ws_pad-title_reserve,y+length-end_pad-first-2.f*ws_pad,"jes.vbar.ws",.2f*theme.animations,ws_active_scale);
         if(ws_strip.base_extent>0.f)
             workspace_at=take_top(ws_strip.base_extent+2*ws_pad);
     } else if(s.bar.wm_type=="coordinates") {
@@ -245,7 +229,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
         for(int i=0;i<3;++i) {
             coords[i]=glyphs(values[i],5);
             const float block=(1.f+float(coords[i].size()))*step+(i?spacing:0.f);
-            if(height+block>top_end-first)break;
+            if(height+block>top_end-first-title_reserve)break;
             height+=block;
             ++rows;
         }
@@ -261,14 +245,19 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
             }
         }
     }
-    auto active=glyphs(s.bar.get_active_window_str(),9);
-    const int available=int(std::max(0.f,top_end-first-3*item)/step);
-    if(available<=0)active.clear();
-    else if(active.size()>std::size_t(available)){active.resize(available);active.back()="…";}
-    const auto title_h_resized=std::min(std::max(0.f,top_end-first),
-        size_of("title",active.empty()?0.f:float(active.size())*step+pad_y));
-    if(const auto at=take_top(title_h_resized);at>=0.f){
-        well(at,title_h_resized);column(active,at+pad_y*.5f,step);
+    if(!active.empty()) {
+        const float reveal=bar_window::hoverProgress();
+        const float free=std::max(0.f,top_end-first);
+        const auto limit=static_cast<std::size_t>(std::floor(std::max(0.f,free-item-m)/step));
+        const auto count=bar_window::upright_rows(active,limit).size();
+        const float extent=bar_window::inline_extent(item,count>0?item+float(count)*step+m:item,free,reveal);
+        if(const auto at=take_top(extent);at>=0.f) {
+            const auto plate=plate_for(at,extent);
+            bar_window::ActiveWindow(ui,{.title=active,.icon=s.active_window_icon,.show_label=extent>item,
+                .place={.x=cx,.y=plate.start},.width=w,.height=plate.extent,.icon_size=dycon_size,.inset=m,
+                .radius=rounded_geometry::fit_radius(S::rad(1.f),w,plate.extent),
+                .vertical_base=item,.vertical_step=step,.vertical_font=font,.label_opacity=reveal,.vertical_rows=limit});
+        }
     }
     const auto plugin=carousel.front();
     const bool nav=carousel.can_scroll();
@@ -308,30 +297,25 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
         }
     }
 
-    const auto phone=s.vars.safe_str(s.vars.bat,"charge");
-    const auto phone_name=s.vars.safe_str(s.vars.bat,"name");
-    const auto host_charge=s.vars.safe_str(s.vars.lbat,"capacity");
-    const auto percent_value=[](const std::string& value){
-        if(value.empty()||value.size()>3)return false;
-        int n=0;
-        const auto result=std::from_chars(value.data(),value.data()+value.size(),n);
-        return result.ec==std::errc{}&&result.ptr==value.data()+value.size()&&n>=0&&n<=100;
-    };
-    const bool need_phone=!phone_name.empty()&&phone_name!="null"&&percent_value(phone);
-    const bool need_host=s.vars.lbat.is_object()&&s.vars.lbat.value("its_laptop",false)&&percent_value(host_charge);
-    auto power_chars=glyphs(need_phone?phone+"%":need_host?host_charge+"%":"",4);
-    if(need_phone&&need_host&&last-bottom_start>9*step+4*item){
-        auto host=glyphs(" L:"+host_charge+"%",7);
-        power_chars.insert(power_chars.end(),host.begin(),host.end());
+    const auto phone=s.vars.battery_percent(false);
+    const auto host=s.vars.is_laptop()?s.vars.battery_percent(true):std::string{};
+    const float available_power=last-bottom_start;
+    const bool linked_phone=!s.vars.phone_name().empty() && available_power>=5*item;
+    auto power_chars=glyphs(linked_phone&&!phone.empty()?phone:host,4);
+    if(linked_phone&&!phone.empty()&&!host.empty()&&available_power>10*step+4*item){
+        auto host_chars=glyphs(" L:"+host,7);
+        power_chars.insert(power_chars.end(),host_chars.begin(),host_chars.end());
     }
-    if(float(power_chars.size())*step+4*item>last-bottom_start)power_chars.clear();
-    const float power_h=std::min(std::max(0.f,last-bottom_start),size_of("power",(float(power_chars.size())+1.f)*step+pad_y));
+    const float phone_step=linked_phone?step:0.f;
+    if(float(power_chars.size())*step+phone_step+4*item>available_power)power_chars.clear();
+    const float power_h=std::min(std::max(0.f,available_power),size_of("power",(float(power_chars.size())+1.f)*step+pad_y+phone_step));
     if(const float at=take_bottom(power_h);at>=0){
         button("power",at,power_h,[&actions]{actions.show_panel("power");},
               [&actions]{actions.show_panel("plugin");},{},{},{},"power-morph");
         const float content_y=at+pad_y*.5f;
-        column(power_chars,content_y,step);
-        dycon_icon(dycon::Glyph::power,content_y+float(power_chars.size())*step,
+        if(linked_phone) dycon_icon(dycon::Glyph::lightning,content_y);
+        column(power_chars,content_y+phone_step,step);
+        dycon_icon(dycon::Glyph::power,content_y+phone_step+float(power_chars.size())*step,
                     S::button_hover_amount("vbar.power"));
     }
     const auto layout=glyphs(s.bar.kbLayout,3);
@@ -372,8 +356,7 @@ vw::Widget draw(vw::Ui& ui,const State& s,Actions& actions,adaptive_bar::Carouse
         const facet::Children contents([&](vw::Ui& ui){
             std::vector<vw::Widget> out;
             const auto side=std::min({w,player_item,15.f});
-            out.push_back(dycon::draw(ui,{.from=dycon::Glyph::transport_play,.to=dycon::Glyph::transport_pause,
-                    .mix=S::barTransportProgress(on_right?"bar.vertical.right.transport":"bar.vertical.left.transport",s.vars.is_plr_playing())},side,S::text_color("accent"),
+            out.push_back(dycon::draw(ui,dycon::transport_visual(s.vars.is_plr_playing()),side,S::text_color("accent"),
                 {.x=(w-side)*.5f,.y=(player_item-side)*.5f}));
             if(title_h>0.f)
                 out.push_back(S::MarqueeText(ui,{.mid=on_right?"vbar.player.right":"vbar.player.left",.text=track_label,

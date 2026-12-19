@@ -15,7 +15,6 @@ snapshot() {
     local ws win kb
     ws=$(niri msg -j workspaces) && win=$(niri msg -j windows) && kb=$(niri msg -j keyboard-layouts) || return 1
     printf '%s\n' "$ws" "$win" "$kb" | jq -cse '
-      def layout: if test("English|^(en_US|us)$") then "EN" elif test("Russian|^(ru_RU|ru)$") then "RU" else . end;
       select(length==3 and (.[0]|type)=="array" and (.[1]|type)=="array" and (.[2]|type)=="object")
       | .[0] as $all
       | (first($all[]|select(.is_focused==true)) // first($all[]|select(.is_active==true))) as $focused
@@ -28,8 +27,9 @@ snapshot() {
           elif $i==$active then {class:"active",icon:env.ICON_ACTIVE}
           elif $w.active_window_id!=null then {class:"occupied",icon:env.ICON_OCCUPIED}
           else {class:"empty",icon:env.ICON_EMPTY} end))),
-        active_window: (first(.[1][]|select(.is_focused==true)|(.app_id // "")) // ""),
-        keyboard_layout: ((.[2] | if (.current_idx|type)=="number" then (.names[.current_idx] // "") else "" end) | layout)
+        active_app_id: (first(.[1][]|select(.is_focused==true)|(.app_id // "")) // ""),
+        active_window: (first(.[1][]|select(.is_focused==true)|(.app_id // .title // "")) // ""),
+        keyboard_layout: ((.[2] | if (.current_idx|type)=="number" then (.names[.current_idx] // "") else "" end) )
       }'
 }
 case "${1:-}" in

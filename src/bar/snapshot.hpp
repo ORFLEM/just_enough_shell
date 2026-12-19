@@ -12,6 +12,7 @@ struct AppConfig;
 struct UiSnapshot {
     JES::VarsData vars;
     JES::BarData bar;
+    std::string active_window_name, active_window_icon;
     int clicks = 0;
     bool workspace_hover = false;
     JES::workspace_strip::Options workspace_options;

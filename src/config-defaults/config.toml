@@ -30,6 +30,11 @@ margins = 3
 wtw = 6
 animation = 1.0
 
+[dycon]
+monocolor-icons = "" # Optional SVG overrides; empty keeps the built-in pack.
+animated = true     # Weather effects and gear spin.
+transitions = true  # Smooth changes between icon states.
+
 [tengine]
 mode = "dark"
 enable-base16 = false

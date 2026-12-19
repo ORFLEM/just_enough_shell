@@ -18,6 +18,7 @@ BuildRequires:  glslc
 BuildRequires:  json-devel
 BuildRequires:  tomlplusplus-devel
 BuildRequires:  fontconfig-devel
+BuildRequires:  pkgconfig(xkbregistry)
 %if ! 0%{?jes_bundled_vw}
 BuildRequires:  cmake(vw)
 %endif

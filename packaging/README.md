@@ -71,8 +71,11 @@ or Ubuntu releases. Use the existing source adapter to build for those systems.
 The package jobs bootstrap VW/Facet from the exact revisions in `flake.lock`,
 with software Vulkan fallback enabled. They statically link the private SDK;
 only the private shader compiler and its header are included at runtime.
-A manual run on a branch builds artifacts without publishing anything. A tag
-run attaches packages to the matching release, or creates a draft if it does
+Tags use `vX.Y.Z` (revision 1) or `vX.Y.Z-N` (positive package revision).
+For example, `v14.12.2026-2` builds version `14.12.2026`, revision `2`,
+and still publishes to the unchanged Git tag.
+A manual branch run accepts `X.Y.Z` or `X.Y.Z-N` and only builds artifacts.
+A tag run attaches packages to the matching release, or creates a draft if it does
 not exist yet; review the draft before publishing. Release assets are not
 overwritten. Nix remains available via the flake.
 

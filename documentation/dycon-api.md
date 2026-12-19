@@ -1,5 +1,28 @@
 # JES.dycon for Facet plugins
 
+## Shell configuration
+
+```toml
+[dycon]
+monocolor-icons = ""
+animated = true
+transitions = true
+```
+
+`monocolor-icons` optionally points to a directory of monochrome SVGs. Paths
+can be absolute, relative to `config.toml`, or start with `~/`. For Launcher,
+the active-window module in any bar, and the minimap, JES tries a desktop
+ID such as `org.mozilla.firefox.svg` and falls back to the built-in category
+outline (e.g. `globe.svg`) if that application has no custom SVG. JES tints the SVG in the
+current accent (or selection ink where the Launcher needs contrast).
+An empty directory setting leaves the built-in icon pack in place.
+
+`animated` controls effects such as rain, snow, and the settings gear spin.
+`transitions` independently controls interpolation between icon states, such
+as volume levels and play/pause. Neither setting changes the popup or bar
+layout animations; `[spectralium].animation = 0` still disables both.
+
+
 `JES.dycon` is a rendering module for **Plugin Center tiles** and **Facet
 Jwindow tabs**. Import it alongside `JES.spectralium`. No permission,
 separate executable, Nerd Font or Workbench is needed for these icons.

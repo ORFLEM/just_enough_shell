@@ -7,10 +7,9 @@ view JwindowFrame(model, actions, width, height, nav, pad, gap, font, popup_radi
         S.Rectangle(width: nav, height: height - 2 * pad, color: "bg2", opacity: 0.83,
             depth: 1, place: { x: pad, y: pad }) {
             for page in model.pages() key page {
-                let btn_y = tab_inset + model.nav_row(page) * (tab_height + gap)
                 S.Button(id: "jwindow.page." + page, width: nav - 2 * tab_inset, height: tab_height, depth: 2,
                     variant: model.root_selected(page) ? (S.lightMode() ? "selection-accent-hover" : "ibasic") : "basic",
-                    color: model.root_selected(page) ? (S.lightMode() ? "selection" : "") : "bg1", place: { x: tab_inset, y: btn_y },
+                    color: model.root_selected(page) ? (S.lightMode() ? "selection" : "") : "bg1", place: { x: tab_inset, y: (tab_inset + model.nav_row(page) * (tab_height + gap)) },
                     on_click: () => actions.jwindow_nav(page)) {
                     S.Text(text: model.root_title(page),
                         size: font, color: model.root_selected(page) ? "selectionInk" : "font")
@@ -28,21 +27,20 @@ view JwindowFrame(model, actions, width, height, nav, pad, gap, font, popup_radi
 view JwindowAbout(model, actions, width, height, pad, gap, font) {
     let row = font + gap
     let meta = font * 1.5 + gap
-    let body = meta + 2 * row + gap + 3
+    let body = meta + 3 * row + gap + 3
     let packages_y = body + 8 * row
     let value_x = pad + font * 4.875
     let value_w = width - value_x - pad
     S.Rectangle(width: width, height: height, color: "transparent", opacity: 0.0, depth: 1) {
         S.Text(text: actions.jwindow_logo(), size: font * 1.5, align: "center", width: width,
             max_lines: 1, place: { x: 0, y: 0 })
-        S.Text(text: "JES version:     rolling release", size: font, place: { x: pad, y: meta })
-        S.Text(text: "Renderer:        VW / Facet", size: font, place: { x: pad, y: meta + row })
+        S.Text(text: model.jes_version(), size: font, place: { x: pad, y: meta })
+        S.Text(text: model.jes_plugin_api(), size: font, place: { x: pad, y: meta + row })
+        S.Text(text: "Renderer:        VW / Facet", size: font, place: { x: pad, y: meta + 2 * row })
         S.Rectangle(width: width - 2 * pad, height: 2, color: "font", opacity: 0.15,
             radius: 0, place: { x: pad, y: body - gap - 2 })
         for i in [0, 1, 2, 3, 4, 5, 6, 7] key i {
-            let label = i == 0 ? "OS" : i == 1 ? "Kernel" : i == 2 ? "WM" : i == 3 ? "CPU"
-                : i == 4 ? "GPU" : i == 5 ? "RAM" : i == 6 ? "Disk" : "Age"
-            S.Text(text: label + ":", size: font, place: { x: pad, y: body + i * row })
+            S.Text(text: (i == 0 ? "OS" : i == 1 ? "Kernel" : i == 2 ? "WM" : i == 3 ? "CPU" : i == 4 ? "GPU" : i == 5 ? "RAM" : i == 6 ? "Disk" : "Age") + ":", size: font, place: { x: pad, y: body + i * row })
             S.Text(text: model.data(i), size: font, width: value_w, max_lines: 1,
                 place: { x: value_x, y: body + i * row })
         }

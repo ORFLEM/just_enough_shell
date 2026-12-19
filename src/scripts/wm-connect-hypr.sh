@@ -16,7 +16,6 @@ snapshot() {
     ws=$(hyprctl -j workspaces) && focused=$(hyprctl -j activeworkspace) &&
       win=$(hyprctl -j activewindow) && kb=$(hyprctl -j devices) || return 1
     printf '%s\n' "$ws" "$focused" "$win" "$kb" | jq -cse '
-      def layout: if IN("English (US)", "English", "en_US", "us") then "EN" elif IN("Russian", "ru_RU", "ru") then "RU" else . end;
       select(length==4 and (.[0]|type)=="array" and (.[1]|type)=="object" and (.[2]|type)=="object" and (.[3]|type)=="object")
       | (.[1].id // 0) as $active | (.[0] | map(select((.windows // 0)>0) | .id)) as $occupied
       | {
@@ -24,8 +23,9 @@ snapshot() {
           .["ws\($i)"] = (if $i==$active then {class:"active",icon:env.ICON_ACTIVE}
           elif ($occupied|index($i)) then {class:"occupied",icon:env.ICON_OCCUPIED}
           else {class:"empty",icon:env.ICON_EMPTY} end))),
+        active_app_id: ((.[2].initialClass | select(.!=null and .!="")) // .[2].class // ""),
         active_window: (.[2].initialTitle // .[2].title // ""),
-        keyboard_layout: ((first(.[3].keyboards[]? | select(.main==true) | .active_keymap) // .[3].keyboards[0].active_keymap // "") | layout)
+        keyboard_layout: ((first(.[3].keyboards[]? | select(.main==true) | .active_keymap) // .[3].keyboards[0].active_keymap // "") )
       }'
 }
 case "${1:-}" in

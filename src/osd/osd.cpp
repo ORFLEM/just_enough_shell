@@ -316,13 +316,14 @@ bool Osd::expire() {
     return true;
 }
 
-void Osd::draw(vw::Ui& ui, const vw::Output& output) {
+void Osd::draw(vw::Ui& ui, const vw::Output& output, float bottom_inset) {
     auto& entries = state_->entries;
     if (entries.empty()) return;
     const auto now = Clock::now();
     const float width = std::clamp(static_cast<float>(output.width), 64.f, 220.f);
     const float gap = std::max(0.f, theme.wtw);
     const float progress = std::max(4.f, width - 65);
+    const float bottom = gap + (theme.barOnTop ? 0.f : theme.panelHeight()) + bottom_inset;
     const auto duration = .20 * theme.animations;
     std::vector<std::pair<vw::Widget, float>> widgets;
     float height = 0;
@@ -344,11 +345,12 @@ void Osd::draw(vw::Ui& ui, const vw::Output& output) {
         // Keep the layer mapped from the first frame of the entry tween.
         if (active) row_height = std::max(.05f, row_height);
         if (row_height <= .01f) continue;
-        if (height + row_height > output.height) break;
+        const float row_gap = widgets.empty() ? 0.f : gap * row_height / full_height;
+        if (bottom + height + row_gap + row_height > output.height) break;
         const float amount = entry.percent ? vw::animate(key + ".fill", (progress - 4) * entry.amount / 100.f,
             {.duration = duration, .easing = vw::Easing::out_cubic}) : 0.f;
         const auto item = views::OsdRow(ui, entry, width, row_height, full_height, amount, progress);
-        if (!widgets.empty()) height += gap * row_height / full_height;
+        height += row_gap;
         widgets.emplace_back(item, height);
         height += row_height;
     }
@@ -357,7 +359,7 @@ void Osd::draw(vw::Ui& ui, const vw::Output& output) {
     });
     if (height <= 0) return;
     for (const auto& [widget, y] : widgets) ui.move(widget, 0, y);
-    const auto margin = static_cast<std::int32_t>(gap + (theme.barOnTop ? 0 : theme.panelHeight()));
+    const auto margin = static_cast<std::int32_t>(std::ceil(bottom));
     ui.surface({.width = width, .height = std::ceil(height), .anchor = vw::anchor::bottom,
         .layer = vw::Layer::overlay, .margin = {0, 0, margin, 0}, .exclusive_zone = -1,
         .surface_namespace = "osd-popups", .output = output.name,

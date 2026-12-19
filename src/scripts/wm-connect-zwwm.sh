@@ -19,11 +19,7 @@ snapshot(){
         (.group // 0) as $group
         | (.layout // .name // "") as $all
         | (($all|split(","))[$group] // $all)
-        | gsub("^\\s+|\\s+$";"") | ascii_downcase
-        | . as $entry
-        | ([$entry | match("\\(([a-z]+)\\)")] | first? | .captures[0].string)
-          // (if ($entry|length) <= 3 then $entry else $entry[0:2] end)
-        | ascii_upcase | if . == "US" or . == "GB" then "EN" else . end;
+        | gsub("^[[:space:]]+|[[:space:]]+$";"");
       (.cameras // []) as $cameras
       | ($outputs.outputs // [] | map({key:(.id|tostring),value:.logical}) | from_entries) as $out
       | ([$tags.tags[]?.active] | unique) as $viewed
@@ -32,6 +28,7 @@ snapshot(){
              .["ws\($i)"]={class:(if $i>9 then "invisible"
                 elif $viewed|index($i) then "active"
                 elif $occupied|index($i) then "occupied" else "empty" end),icon:""})),
+          active_app_id: ([.clients[]? | select(focused) | (.app_id // "")] | first // ""),
           active_window:([.clients[]? | select(focused) | (.app_id // .title // "")] | first // ""),
           keyboard_layout:(.keyboard // {} | layout),
           windows:[.clients[]? | . as $w

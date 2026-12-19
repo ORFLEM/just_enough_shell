@@ -43,7 +43,7 @@ cmake -S "$work/vw" -B "$work/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
     -DZWAYLAND_ROOT="$work/zwwm" -DQUICKJS_INCLUDE_DIR="$work/quickjs" \
     -DQUICKJS_LIBRARY="$prefix/lib/libquickjs.a" \
-    -DVW_STATIC=ON -DVW_WITH_FACET=ON -DVW_WITH_LUA=OFF -DVW_BUILD_EXAMPLES=OFF \
+    -DVW_STATIC=ON -DVW_WITH_FACET=ON -DVW_BUILD_CLI=OFF -DVW_BUILD_EXAMPLES=OFF \
     -DVW_ENABLE_SOFTWARE_FALLBACK=ON -DBUILD_TESTING=OFF >&2
 cmake --build "$work/build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}" >&2
 cmake --install "$work/build" >&2

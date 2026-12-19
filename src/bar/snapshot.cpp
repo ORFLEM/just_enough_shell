@@ -53,22 +53,19 @@ UiSnapshot snapshot_bar(AppState& state, JES::VarsRuntime& vars_rt, JES::BarRunt
         std::lock_guard l(vars_rt.mtx);
         snapshot.vars = state.vars;
     }
-    const int battery_percent = core_aura.battery_percent();
-    snapshot.vars.lbat = {{"its_laptop", battery_percent >= 0},
-                          {"capacity", std::max(0, battery_percent)}};
+    const auto battery = core_aura.battery();
+    snapshot.vars.lbat = {{"its_laptop", battery.percent >= 0},
+                          {"capacity", std::max(0, battery.percent)},
+                          {"charging", battery.charging}};
 
     {
         std::lock_guard l(bar_rt.mtx);
 
-        snapshot.bar.workspacesData = state.bar.workspacesData;
-        snapshot.bar.activeWindow   = state.bar.activeWindow;
-        snapshot.bar.kbLayout       = state.bar.kbLayout;
-
+        // Preserve the window title and its application ID together so
+        // all bar presentations resolve the icon from the same WM update.
+        snapshot.bar = state.bar;
         if (!current_cfg.disableCava) snapshot.bar.cava_bars = *state.cava_data.get_bars();
-
-        snapshot.bar.user_avatar    = state.bar.user_avatar;
-        snapshot.bar.username       = state.bar.username;
-        snapshot.bar.wm_type        = state.bar.wm_type;
+        else snapshot.bar.cava_bars.clear();
 
         auto now = std::time(nullptr);
         auto tm = *std::localtime(&now);

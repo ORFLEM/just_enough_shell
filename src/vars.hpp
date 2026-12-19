@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <nlohmann/json.hpp>
+#include <vw/text.hpp>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -64,11 +65,13 @@ struct VarsData {
     }
     std::string get_plr_art()    const { return safe_str(plr, "art"); }
 
-    // artist обрезан как в QML (15 символов + …)
     std::string get_plr_artist_short() const {
-        std::string a = get_plr_artist();
-        if (a.size() > 15) return a.substr(0, 12) + "…";
-        return a;
+        auto artist = get_plr_artist();
+        if (artist.size() <= 15) return artist;
+        const auto offsets = vw::grapheme_offsets(artist);
+        if (offsets.size() <= 16) return artist;
+        artist.resize(offsets[12]);
+        return artist + "…";
     }
 
     bool get_plr_needs_marquee(bool isWide) const {
@@ -99,21 +102,42 @@ struct VarsData {
     }
 
     // ── Battery ──
-    std::string get_bat_text(bool isWide) const {
-        std::string bat_name   = safe_str(bat, "name", "null");
-        std::string bat_charge = safe_str(bat, "charge", "0");
-        bool lbat_is_laptop    = lbat.is_object() && lbat.value("its_laptop", false);
-        std::string lbat_cap   = safe_str(lbat, "capacity", "0");
-
-        if (bat_name.empty() || bat_name == "null") {
-            if (lbat_is_laptop) return lbat_cap + "%";
-            return {};
-        }
-        std::string s = isWide
-            ? bat_name + "  " + bat_charge + "%"
-            : bat_charge + "%";
-        if (lbat_is_laptop) s += "  PC: " + lbat_cap + "%";
-        return s;
+    struct PowerLabel {
+        std::string phone_name, details;
+        bool phone_link = false;
+        bool empty() const { return phone_name.empty() && details.empty() && !phone_link; }
+    };
+    bool is_laptop() const {
+        const auto key = lbat.find("its_laptop");
+        return key != lbat.end() && *key == true;
+    }
+    bool laptop_charging() const {
+        const auto key = lbat.find("charging");
+        return is_laptop() && key != lbat.end() && *key == true;
+    }
+    std::string phone_name() const {
+        // A KDE Connect link can be up even when battery data is unavailable.
+        const auto key = bat.find("name");
+        if (key == bat.end() || !key->is_string()) return {};
+        const auto& name = key->get_ref<const std::string&>();
+        return name == "null" ? std::string{} : name;
+    }
+    std::string battery_percent(bool laptop) const {
+        const auto text = laptop ? safe_str(lbat, "capacity") : safe_str(bat, "charge");
+        if (text.empty() || text.size() > 3) return {};
+        int percent;
+        const auto end = text.data() + text.size();
+        const auto status = std::from_chars(text.data(), end, percent);
+        return status.ec == std::errc{} && status.ptr == end && percent >= 0 && percent <= 100
+            ? text + "%" : std::string{};
+    }
+    PowerLabel get_bat_label(bool wide) const {
+        const auto name = phone_name();
+        const auto host = is_laptop() ? battery_percent(true) : std::string{};
+        if (name.empty()) return {{}, host};
+        auto details = battery_percent(false);
+        if (!host.empty()) details += (details.empty() ? "PC: " : "  PC: ") + host;
+        return {wide ? name : std::string{}, std::move(details), true};
     }
 };
 
