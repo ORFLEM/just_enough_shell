@@ -1,0 +1,8 @@
+{
+  "api_version": "1.2.0",
+  "plugin_version": "1.0",
+  "name": "show-dycon-icons",
+  "uuid": "f60610e1-1f3a-4254-88df-4d7f50300d6c",
+  "api_request": [],
+  "main_source": "entry.facet"
+}

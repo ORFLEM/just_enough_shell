@@ -18,7 +18,7 @@
 
 namespace JES::dycon {
 
-enum class Glyph { unknown, power, sun, moon, partly, cloud, rain, storm, snow, fog, volume_mute, volume_low, volume_medium, volume_high, keyboard, volume_quiet, transport_play=24, transport_pause, clock, calendar, wallpaper, user, plug, search = 40, clipboard, app_fallback, map_expand, map_shrink, map_center, menu_shutdown = 57, menu_restart, menu_logout, menu_sleep, menu_lock, close = 70, refresh, image, film, shader, selected_dot, add, remove, check, jwindow, settings_gear, lightning, count };
+enum class Glyph { unknown, power, sun, moon, partly, cloud, rain, storm, snow, fog, volume_mute, volume_low, volume_medium, volume_high, keyboard, volume_quiet, transport_play=24, transport_pause, clock, calendar, wallpaper, user, plug, search = 40, clipboard, app_fallback, map_expand, map_shrink, map_center, menu_shutdown = 57, menu_restart, menu_logout, menu_sleep, menu_lock, close = 70, refresh, image, film, shader, selected_dot, add, remove, check, jwindow, settings_gear, lightning, arrow_left, arrow_right, arrow_up, arrow_down, chevron_left = 52, chevron_right = 53, skip_back = 50, skip_forward = 51, chevron_up = 86, chevron_down, ellipsis, external_link, menu, home, copy, edit, trash, save, undo, redo, file, folder, download, upload, paperclip, link, info, help, warning, error, loading, filter, bell, bell_off, microphone, microphone_muted, waveform, send, stop, message_circle, code, brain, repeat, shuffle, count };
 
 inline Glyph weather_glyph(std::string_view code, std::string_view legacy = {}) {
     if (code.size() == 3 && (code[2] == 'd' || code[2] == 'n')) {
@@ -231,6 +231,7 @@ inline Path rounded_frame(float x,float y,float right,float bottom,float r) {
 }
 
 #include "dycon/nonbar_shapes.inc"
+#include "dycon/catalog_shapes.inc"
 
 inline Scene power_menu_scene(Glyph glyph,float t) {
     t=std::clamp(t,0.f,1.f);
@@ -530,6 +531,7 @@ inline Scene make_glyph(Glyph g, float drift=0.f, float rain_phase=0.f, float ra
         return {{{std::move(cloud),{{5,18},{19,18}},{{8,22},{16,22}}}, {}, 1.f}};
     }
     default: {
+        if(auto icon=catalog_shape(g);!icon.empty())return icon;
         if(auto icon=make_nonbar_glyph(static_cast<int>(g));!icon.empty())return icon;
         Path p{{9.2f,9}};
         cubic(p,{9.4f,6.7f},{11,6},{12.5f,6});
@@ -548,6 +550,7 @@ struct Visual {
     float snow_phase=-1.f; // Set by the shared weather clock; negative is the static pose.
     float turn=0.f; // A gear revolution, centered on its bitmap.
     float power_charging=0.f;
+    float link_motion=0.f;
 };
 
 // Shared weather layers are paired by meaning, not by draw order or
@@ -626,10 +629,17 @@ inline Scene compose(Visual v) {
     }
     const auto scene = [&](Glyph icon) {
         if(icon==Glyph::settings_gear) return settings_gear_pose(v.turn);
+        if(icon==Glyph::external_link) return external_link_pose(v.link_motion);
         if(icon==Glyph::power) return power_morph(v.power_hover,v.power_charging);
         return make_glyph(icon,v.drift,v.rain_phase,v.rain_strength,v.power_hover,v.menu_motion,v.snow_phase); };
     if(v.mix>=1.f || v.from==v.to) return scene(v.to);
     if(v.mix<=0.f) return scene(v.from);
+    if(is_volume(v.from) && is_volume(v.to)) {
+        auto from=volume_pose(v.from);
+        const auto to=volume_pose(v.to);
+        for(std::size_t n=0;n<from.size();++n)from[n]=std::lerp(from[n],to[n],v.mix);
+        return speaker_pose(from);
+    }
     const auto clouds=[](Glyph g) { return g==Glyph::partly || g==Glyph::cloud; };
     if(v.from==Glyph::sun && clouds(v.to)) return becoming_cloud(v.mix,v.to==Glyph::cloud);
     if(v.to==Glyph::sun && clouds(v.from)) return becoming_cloud(1.f-v.mix,v.from==Glyph::cloud);
@@ -643,6 +653,7 @@ inline Scene compose(Visual v) {
     if(v.to==Glyph::transport_play && v.from==Glyph::transport_pause) return transport_pose(1.f-v.mix);
     if(v.from==Glyph::clock && v.to==Glyph::calendar) return clock_pose(v.mix);
     if(v.to==Glyph::clock && v.from==Glyph::calendar) return clock_pose(1.f-v.mix);
+    if(auto paired=catalog_morph(v.from,v.to,v.mix);!paired.empty())return paired;
     auto out=scene(v.from), next=scene(v.to);
     for(auto& layer:out) layer.opacity*=1.f-v.mix;
     for(auto& layer:next) { layer.opacity*=v.mix; out.push_back(std::move(layer)); }

@@ -8,6 +8,7 @@
 #include <fontconfig/fontconfig.h>
 #include <fstream>
 #include <stdexcept>
+#include <thread>
 
 namespace fs=std::filesystem;
 using JES::dycon::Glyph;
@@ -22,6 +23,21 @@ static const vw::Raster& sole(const vw::Scene& scene) {
     check(raster.rgba && raster.width==36 && raster.height==36 && raster.use_tint,
           "expected tintable 18px Dycon icon");
     return raster;
+}
+
+static void check_icon_preview() {
+    IconPreviewState state;
+    check(state.target(true)==0.,"preview starts at original icon");
+    state.hover(true);
+    check(state.target(true)==.5 && state.target(false)==0.,"hover only previews with motion");
+    state.toggle();
+    check(state.target(true)==1.,"click reaches the partner even while hovered");
+    state.hover(false);
+    check(state.target(true)==1.,"leaving does not undo the click");
+    state.hover(true);
+    check(state.target(true)==.5 && state.target(false)==1.,"hover previews the reverse");
+    state.toggle();
+    check(state.target(true)==0.,"second click reaches the original icon");
 }
 
 static void check_active_window_geometry() {
@@ -87,6 +103,7 @@ int main(int argc,char** argv) {
     FcConfigDestroy(config);
     check(ready,"could not load the bundled Dycon test fonts");
     check_active_window_geometry();
+    check_icon_preview();
     JES::VarsData media;
     const auto artist = [&](const std::string& value) {
         media.plr["artist"] = value;
@@ -115,6 +132,11 @@ int main(int argc,char** argv) {
         D.Icon(name: name, previous: previous, progress: progress, time: time, color: "fontDark",
                place: { x: 4, y: 5 })
       }
+      view Link(motion) { D.Icon(name: "external-link", motion: motion) }
+      view Preview(name) {
+        D.Preview(name: name, tag: name, size: 18, width: 76, height: 48, icon_y: 4,
+                  place: { x: 4, y: 5 })
+      }
       view Volume(level, muted) { D.Volume(level: level, muted: muted) }
     )";
     auto plugin=facet::Plugin::parse(source);
@@ -141,9 +163,58 @@ int main(int argc,char** argv) {
     check(r.x==4 && r.y==5 && r.color==JES::theme.fontDark,"position and Spectralium color");
     const auto unknown=icon("not-a-public-icon","",1), app=icon("app","",1);
     check(*sole(unknown).rgba==*sole(app).rgba,"unknown glyph should fall back to app");
+    for(const auto& item:JES::dycon::catalog) {
+        const std::string name(item.name);
+        const std::array<facet::Value,1> args{name};
+        const auto preview=build("Preview",args);
+        check(preview.rasters.size()==1,"preview must draw exactly one icon");
+        const auto& ink=preview.rectangles.at(preview.rasters.front().carrier);
+        check(ink.x==33 && ink.y==9,"gallery icon must be centered horizontally and offset vertically");
+        check(preview.interactions.size()==(!item.partner.empty() || JES::dycon::catalog_self_preview(item.glyph)?1u:0u),
+              "only authored pairs and effects should capture hover and click");
+        check(*preview.rasters.front().rgba==*icon(name.c_str(),"",1).rasters.front().rgba,
+              "preview and native icon must start at the same endpoint");
+    }
+    const std::array<facet::Value,1> send_name{"send"};
+    const auto preview_send=[&]{return build("Preview",send_name);};
+    const auto phase=[&](const vw::Scene& scene){return *sole(scene).rgba;};
+    auto send_preview=preview_send();
+    send_preview.interactions.front().on_hover(true);
+    preview_send(); // Start the hover tween.
+    std::this_thread::sleep_for(std::chrono::milliseconds(240));
+    check(phase(preview_send())==phase(icon("stop","send",.5f)),
+          "hover must render the actual halfway morph");
+    send_preview.interactions.front().on_click({.button=vw::mouse::left});
+    preview_send(); // Start the click tween while still hovered.
+    std::this_thread::sleep_for(std::chrono::milliseconds(240));
+    check(phase(preview_send())==phase(icon("stop","",1)),"click must switch to the partner");
+    send_preview.interactions.front().on_hover(false);
+    check(phase(preview_send())==phase(icon("stop","",1)),"the partner must remain on leave");
+    const std::array<facet::Value,1> link_name{"external-link"}, link_motion{1.f};
+    const auto preview_link=[&]{return build("Preview",link_name);};
+    const auto link_rest=phase(preview_link()), link_out=phase(build("Link",link_motion));
+    check(link_rest!=link_out,"external-link effect must change the raster through D.Icon");
+    auto link_preview=preview_link();
+    const auto& link_input=link_preview.interactions.front();
+    link_input.on_hover(true);
+    preview_link();
+    std::this_thread::sleep_for(std::chrono::milliseconds(155));
+    check(phase(preview_link())==link_out,"hover extends the external-link arrow");
+    link_input.on_click({.button=vw::mouse::left});
+    preview_link();
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    check(phase(preview_link())!=link_out,"click replays the motion while hovered");
+    link_input.on_hover(false);
+    preview_link();
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    check(phase(preview_link())==link_rest,"replay settles at rest after leaving");
     const auto clock=icon("clock","",1,"09:40"), later=icon("clock","",1,"09:45");
     check(*sole(clock).rgba!=*sole(later).rgba,"caller time should set the clock hands");
     JES::theme.animations=0;
+    link_input.on_hover(true);
+    link_input.on_click({.button=vw::mouse::left});
+    check(phase(preview_link())==link_rest && phase(build("Link",link_motion))==link_rest,
+          "reduced motion disables external-link animation");
     const auto reduced=icon("pause","play",.5f);
     check(*sole(reduced).rgba==*sole(pause).rgba,"reduced motion should show the destination pose");
     check(volume(0)==volume(25) && volume(25)!=volume(26) && volume(50)!=volume(51) &&

@@ -141,7 +141,10 @@ vw::Widget draw(vw::Ui& ui, Visual v, float size, const vw::Color& color, vw::Pl
     const bool gear=v.to==Glyph::settings_gear;
     const int turn=gear?std::lround(turn_frames*std::clamp(v.turn,0.f,1.f))%turn_frames:0;
     const int charging=is_power?std::lround(24.f*std::clamp(v.power_charging,0.f,1.f)):0;
-    const std::array<int,18> key{static_cast<int>(pixels),static_cast<int>(v.from),static_cast<int>(v.to),mix,drift_key,phase,strength,power,menu_motion,levels[0],levels[1],levels[2],levels[3],hour,minute,snow,turn,charging};
+    constexpr int link_frames=24;
+    const int link=animated && (v.from==Glyph::external_link || v.to==Glyph::external_link)
+        ?std::lround(link_frames*std::clamp(v.link_motion,0.f,1.f)):0;
+    const std::array<int,19> key{static_cast<int>(pixels),static_cast<int>(v.from),static_cast<int>(v.to),mix,drift_key,phase,strength,power,menu_motion,levels[0],levels[1],levels[2],levels[3],hour,minute,snow,turn,charging,link};
     struct Entry { decltype(key) id; vw::Bitmap bitmap; };
     static thread_local std::deque<Entry> usual_cache, menu_endpoints, menu_motion_cache, gear_cache;
     const bool endpoint=menu_motion==0||menu_motion==32;
@@ -152,7 +155,7 @@ vw::Widget draw(vw::Ui& ui, Visual v, float size, const vw::Color& color, vw::Pl
     auto it=std::find_if(cache.begin(),cache.end(),[&](const Entry& e){return e.id==key;});
     if(it==cache.end()) {
         auto rgba=std::make_shared<std::vector<std::uint32_t>>(paint({v.from,v.to,float(mix)/24,float(drift_key)/12,float(phase)/28,float(strength)/12,float(power)/48,float(menu_motion)/32,
-            {float(levels[0])/24,float(levels[1])/24,float(levels[2])/24,float(levels[3])/24},{float(hour)/8,float(minute)/8},snow<0?-1.f:float(snow)/snow_frames,float(turn)/turn_frames,float(charging)/24},pixels));
+            {float(levels[0])/24,float(levels[1])/24,float(levels[2])/24,float(levels[3])/24},{float(hour)/8,float(minute)/8},snow<0?-1.f:float(snow)/snow_frames,float(turn)/turn_frames,float(charging)/24,float(link)/link_frames},pixels));
         if(cache.size()>=cache_limit) cache.pop_front();
         cache.push_back({key,{.width=pixels,.height=pixels,.rgba=std::move(rgba)}});
         it=std::prev(cache.end());

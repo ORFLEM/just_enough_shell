@@ -1,0 +1,65 @@
+let [ JES.spectralium as S, JES.dycon as D ] in
+
+view Panel(width, height, pad, gap, font) {
+    let current = dyconCatalogView.current()
+    let group = dyconCatalog[current.group]
+    let inner = width - 2 * pad
+    let navCols = inner < 480 ? 3 : inner < 900 ? 5 : 9
+    let navMax = dyconCatalog.length + navCols - 1
+    let navRows = (navMax - navMax % navCols) / navCols
+    let tabHeight = font + 14
+    let tabWidth = (inner - (navCols - 1) * gap) / navCols
+    let gridY = pad + navRows * (tabHeight + gap) + gap
+    let cellHeight = font * 2 + 25
+    let gridCols = inner < 430 ? 2 : inner < 610 ? 3 : inner < 780 ? 4 : 5
+    let gridWidth = (inner - (gridCols - 1) * gap) / gridCols
+    let footerY = height - tabHeight - pad
+    let room = footerY - gridY - gap
+    let stride = cellHeight + gap
+    let rowCount = room >= stride * 5 ? 5 : room >= stride * 4 ? 4 : room >= stride * 3 ? 3 : room >= stride * 2 ? 2 : 1
+    let perPage = rowCount * gridCols
+    let last = (group.icons.length - 1 - (group.icons.length - 1) % perPage) / perPage
+    let page = current.page < last ? current.page : last
+    let start = page * perPage
+    let caption = font < 15 ? font : 15
+    S.Rectangle(width: width, height: height, color: "bg2") {
+        for category in dyconCatalog key category.name {
+            let col = category.index % navCols
+            let row = (category.index - col) / navCols
+            S.Button(tag: "dycon-category-" + category.name, width: tabWidth, height: tabHeight,
+                     variant: category.index == current.group ? "ibasic" : "basic",
+                     label: category.name, place: { x: pad + col * (tabWidth + gap), y: pad + row * (tabHeight + gap) },
+                     on_click: () => dyconCatalogView.select(category.index))
+        }
+        for item in group.icons key item.index {
+            if item.index >= start && item.index < start + perPage {
+                let index = item.index - start
+                let col = index % gridCols
+                let row = (index - col) / gridCols
+                S.Rectangle(width: gridWidth, height: cellHeight,
+                            color: item.partner != "" || item.motion ? "bg2" : "bg1",
+                            place: { x: pad + col * (gridWidth + gap), y: gridY + row * stride }) {
+                    D.Preview(name: item.name, partner: item.partner, size: 23, tag: group.name + "-" + item.index, width: gridWidth, height: cellHeight,
+                              color: "accent", icon_y: 4)
+                    S.Text(text: item.name, size: caption, max_width: gridWidth - 2 * gap, max_lines: 1,
+                           place: { x: gap, y: 28 }, color: "font")
+                    if item.partner != "" || item.motion {
+                        S.Text(text: item.motion ? "Hover / replay" : "↔ " + item.partner, size: caption - 2, max_width: gridWidth - 2 * gap,
+                               max_lines: 1, place: { x: gap, y: 28 + caption }, color: "accent")
+                    }
+                }
+            }
+        }
+        if page > 0 {
+            S.Button(tag: "dycon-prev-page", width: tabWidth, height: tabHeight, label: "Prev",
+                     place: { x: pad, y: footerY }, on_click: () => dyconCatalogView.page(page - 1))
+        }
+        if page < last {
+            S.Button(tag: "dycon-next-page", width: tabWidth, height: tabHeight, label: "Next",
+                     place: { x: width - pad - tabWidth, y: footerY }, on_click: () => dyconCatalogView.page(page + 1))
+        }
+        S.Text(text: (page + 1) + "/" + (last + 1) + "  ·  Hover or click to preview", size: caption - 1,
+               max_width: inner - 2 * (tabWidth + gap), max_lines: 1,
+               place: { x: pad + tabWidth + gap, y: footerY + gap }, color: "font")
+    }
+}

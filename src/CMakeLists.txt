@@ -499,6 +499,19 @@ file(COPY launch/icons/tintable/ DESTINATION "${JES_BUILD_ASSETS}/launcher-icons
 install(DIRECTORY launch/icons/tintable/ DESTINATION "${JES_ASSET_DIR}/launcher-icons")
 install(FILES launch/icons/LICENSE launch/icons/UPSTREAM-REVISION DESTINATION "${JES_ASSET_DIR}/launcher-icons")
 
+# Opt-in Facet example; installing JES does not activate or copy it to a profile.
+set(JES_DYCON_GALLERY "${PROJECT_SOURCE_DIR}/examples/show-dycon-icons")
+set(JES_DYCON_GALLERY_BUNDLE "${PROJECT_BINARY_DIR}/show-dycon-icons.jes.pb")
+add_custom_command(OUTPUT "${JES_DYCON_GALLERY_BUNDLE}"
+    COMMAND "${CMAKE_COMMAND}" -E tar cf "${JES_DYCON_GALLERY_BUNDLE}" --format=zip --
+        manifest.json addon.plugin.json entry.facet README.md
+    WORKING_DIRECTORY "${JES_DYCON_GALLERY}"
+    DEPENDS "${JES_DYCON_GALLERY}/manifest.json" "${JES_DYCON_GALLERY}/addon.plugin.json"
+        "${JES_DYCON_GALLERY}/entry.facet" "${JES_DYCON_GALLERY}/README.md"
+    VERBATIM)
+add_custom_target(jes-dycon-gallery ALL DEPENDS "${JES_DYCON_GALLERY_BUNDLE}")
+install(FILES "${JES_DYCON_GALLERY_BUNDLE}" DESTINATION "${JES_ASSET_DIR}/examples")
+
 # Explicit targets: the input fixture creates only a private Unix socket.
 add_executable(jes-plugin-popup-input-test EXCLUDE_FROM_ALL bar/plugin_popup_input_test.cpp)
 target_link_libraries(jes-plugin-popup-input-test PRIVATE nlohmann_json::nlohmann_json)

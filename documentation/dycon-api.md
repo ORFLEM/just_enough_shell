@@ -52,8 +52,7 @@ The [complete example](../examples/dycon-preview) includes the manifest.
 Copy that folder as `dycon-preview` into your JES plugin folder and add:
 
 ```toml
-[[plugin]]
-name = "dycon-preview"
+[plugin."dycon-preview"]
 active = true
 preview_volume = 62
 ```
@@ -92,18 +91,40 @@ plugin view and output. Keep that tag stable and unique within the view.
 An unknown glyph name falls back to `app`. Internal numeric IDs and
 custom SVG/path ingestion are not part of this API.
 
+## Show Dycon Icons
+
+The opt-in [Show Dycon Icons plugin](../examples/show-dycon-icons) lists
+the runtime catalog by category. Hover a tile marked with a transition
+to see its intermediate shape; click to select the other endpoint.
+Reduced motion skips the preview tween and keeps click-to-switch.
+The installed package includes `share/my-widget/examples/show-dycon-icons.jes.pb`;
+install it like a regular plugin bundle and activate it in `plugins.toml`.
+
+For Facet previews, `D.Preview` takes `name`, `size`, `color`, `place`,
+`width`, `height`, an optional `icon_y`, and an optional stable `tag`.
+Only icons with a catalog partner or a local hover effect accept input. Preview state is local to
+the mounted view and does not change devices or plugin settings.
+
 ## Public icon names
 
-- **Navigation:** `app`, `user`, `plug`, `search`, `clipboard`, `keyboard`,
-  `map-expand`, `map-shrink`, `map-center`.
-- **Tools:** `wallpaper`, `image`, `film`, `shader`, `close`, `refresh`,
-  `add`, `remove`, `check`, `selected-dot`.
-- **Time and media:** `clock`, `calendar`, `play`, `pause`, `volume-mute`,
-  `volume-quiet`, `volume-low`, `volume-medium`, `volume-high`.
-- **Session:** `power`, `shutdown`, `restart`, `logout`, `sleep`, `lock`.
-  These names draw icons only.
-- **Weather:** `sun`, `moon`, `partly-cloudy`, `cloud`, `rain`, `storm`,
-  `snow`, `fog`.
+The [runtime catalog](../src/dycon/catalog.hpp) is the authoritative list of
+public names, categories and authored pairs. Show Dycon Icons reads that
+same list. It covers Navigation, Actions, Files, Status, Chat, Media, Session
+and Weather. All icons draw only; even icons like `power` and `send` do not
+perform the associated action.
+
+Examples of authored pairs include `microphone`/ `microphone-muted`,
+`send`/ `stop`, `chevron-up`/ `chevron-down`, play/pause, volume levels
+and weather pairs sharing the same cloud. `D.Preview(partner: "...")` can
+select a specific authored pair instead of the icon's default. All direction
+changes within the arrow family and within the chevron family have authored
+short rotations; the two families do not morph into each other.
+
+`external-link` is an effect, not a second icon state: the arrow moves up and
+right while the box stays fixed. In Show Dycon Icons, hover to extend the arrow
+and click to replay the nudge. A Facet view can set `D.Icon(name: "external-link",
+motion: …)` with a value between 0 and 1; disabled icon effects or reduced
+motion draw the resting pose.
 
 For the visual rules see [Spectralium guidelines](spectralium-guidelines.md)
 and [Dycon authoring](dycon-mvp.md).

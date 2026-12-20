@@ -1,0 +1,13 @@
+{
+  "api": 1,
+  "api_version": "1.2.0",
+  "name": "show-dycon-icons",
+  "uuid": "f60610e1-1f3a-4254-88df-4d7f50300d6c",
+  "enabled": true,
+  "permissions": [],
+  "jwindow": {
+    "title": "Show Dycon Icons",
+    "source": "entry.facet",
+    "view": "Panel"
+  }
+}

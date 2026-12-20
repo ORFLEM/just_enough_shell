@@ -1,6 +1,7 @@
 #pragma once
 #include "jes_lib/plugin_api.hpp"
 #include "jes_lib/runtime_dycon.hpp"
+#include "jes_lib/dycon_catalog_runtime.hpp"
 #include "jes_lib/plugin_sources.hpp"
 #include <nlohmann/json.hpp>
 #include <cerrno>
@@ -106,6 +107,7 @@ struct CenterPlugins {
         p.set("projectId", std::string(plugin_api::project_id));
         RuntimeSpectralium::attach(p,scope);
         plugin_dycon::Runtime::attach(p,scope);
+        plugin_dycon::attach_catalog(p);
     }
     static void placeholder_data(facet::Plugin& p) {
         p.set("system",facet::Value::Object{{"cpu","—"},{"memory","—"},{"uptime","—"}})

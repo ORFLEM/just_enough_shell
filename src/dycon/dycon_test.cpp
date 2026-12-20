@@ -1,4 +1,5 @@
 #include "dycon/motion.hpp"
+#include "dycon/catalog.hpp"
 
 #include <cassert>
 #include <chrono>
@@ -96,6 +97,91 @@ int main() {
     for(int i=0;i<static_cast<int>(Glyph::count);++i) {
         const auto g=static_cast<Glyph>(i);
         check_visible_and_inside({g,g,1.f,0.f});
+    }
+    for(const auto& item:catalog) {
+        assert(catalog_find(item.name)==&item && catalog_glyph(item.name)==item.glyph);
+        assert(!item.category.empty());
+        const auto* partner=catalog_find(item.partner);
+        if(!item.partner.empty())assert(partner && catalog_transition_seconds(item.glyph,partner->glyph)>0.f);
+        for(const auto size:{16u,18u,24u}) {
+            const auto bitmap=paint({item.glyph,item.glyph},size);
+            assert(std::count_if(bitmap.begin(),bitmap.end(),[](auto p){return p>>24;})>8);
+            if(item.glyph!=Glyph::app_fallback)assert(bitmap!=paint({Glyph::app_fallback,Glyph::app_fallback},size));
+        }
+    }
+    for(const auto& headings:{arrow_headings,chevron_headings}) {
+        for(int a=0;a<4;++a)for(int b=a+1;b<4;++b) {
+            const auto one=headings[a], two=headings[b];
+            assert(catalog_transition_seconds(one,two)>0.f);
+            assert(catalog_transition_seconds(one,two)==catalog_transition_seconds(two,one));
+            constexpr unsigned size=18;
+            const auto first=paint({one,one},size), last=paint({two,two},size);
+            assert(first!=last && first==paint({one,two,0},size) && last==paint({one,two,1},size));
+            assert(paint({one,two,.5f},size)!=first && paint({one,two,.5f},size)!=last);
+            const auto rest=compose({.from=one,.to=one}).front().paths;
+            for(int frame=1;frame<16;++frame) {
+                const float t=frame/16.f;
+                const auto mid=compose({.from=one,.to=two,.mix=t});
+                assert(mid.size()==1 && mid.front().opacity==1.f);
+                assert(paint({one,two,t},size)==paint({two,one,1.f-t},size));
+                check_visible_and_inside({one,two,t});
+                const auto& ink=mid.front().paths;
+                assert(rest.size()==ink.size());
+                for(std::size_t n=0;n<rest.size();++n) {
+                    assert(rest[n].size()==ink[n].size());
+                    for(std::size_t k=0;k<rest[n].size();++k) {
+                        const auto p=rest[n][k]-Point{12,12}, q=ink[n][k]-Point{12,12};
+                        assert(std::abs(dot(p,p)-dot(q,q))<.001f);
+                    }
+                }
+                // Compare the tip rotation with the expected shortest
+                // angular distance. Opposite headings must traverse pi.
+                const auto p=rest.front()[1]-Point{12,12}, q=ink.front()[1]-Point{12,12};
+                const auto tip=std::atan2(p.x*q.y-p.y*q.x,dot(p,q));
+                const auto expected=std::min(b-a,4-b+a)*pi*.5f*t;
+                assert(std::abs(std::abs(tip)-expected)<.001f);
+            }
+        }
+    }
+    {
+        for(const auto a:arrow_headings)for(const auto b:chevron_headings)
+            assert(catalog_transition_seconds(a,b)==0.f);
+        const auto glyph=Glyph::external_link;
+        assert(catalog_self_preview(glyph) && !catalog_self_preview(Glyph::link));
+        const auto rest=compose({.from=glyph,.to=glyph});
+        assert(rest.size()==2);
+        for(int frame=0;frame<=16;++frame) {
+            const auto t=frame/16.f;
+            const auto visual=Visual{.from=glyph,.to=glyph,.link_motion=t};
+            const auto moving=compose(visual);
+            check_visible_and_inside(visual);
+            assert(moving.size()==2 && moving[0].paths.size()==1 && moving[1].paths.size()==2);
+            for(std::size_t i=0;i<rest[0].paths[0].size();++i) {
+                const auto delta=moving[0].paths[0][i]-rest[0].paths[0][i];
+                assert(delta.x==0.f && delta.y==0.f);
+            }
+            for(std::size_t p=0;p<rest[1].paths.size();++p)
+                for(std::size_t i=0;i<rest[1].paths[p].size();++i) {
+                    const auto delta=moving[1].paths[p][i]-rest[1].paths[p][i];
+                    assert(std::abs(delta.x-1.35f*t)<.001f && std::abs(delta.y+1.35f*t)<.001f);
+                }
+        }
+        assert(paint({.from=glyph,.to=glyph,.link_motion=1},18)!=paint({glyph,glyph},18));
+    }
+    assert(catalog_glyph("not-a-public-icon")==Glyph::app_fallback);
+    for(const auto a:{Glyph::microphone,Glyph::send,Glyph::chevron_up,Glyph::bell,Glyph::volume_low}) {
+        const auto b=a==Glyph::microphone?Glyph::microphone_muted:a==Glyph::send?Glyph::stop:
+            a==Glyph::chevron_up?Glyph::chevron_down:a==Glyph::bell?Glyph::bell_off:Glyph::volume_high;
+        const unsigned size=18;
+        const auto first=paint({a,a},size), last=paint({b,b},size);
+        assert(first!=last && first==paint({a,b,0},size) && last==paint({a,b,1},size));
+        const auto middle=paint({a,b,.5f},size);
+        assert(middle!=first && middle!=last);
+        for(int frame=1;frame<16;++frame) {
+            const float t=frame/16.f;
+            assert(paint({a,b,t},size)==paint({b,a,1.f-t},size));
+            check_visible_and_inside({a,b,t});
+        }
     }
     const auto sun=paint({Glyph::sun,Glyph::sun,1,0},96);
     const auto partly=paint({Glyph::partly,Glyph::partly,1,0},96);
