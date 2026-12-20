@@ -5,6 +5,7 @@
 #include <vector>
 #include <unordered_map>
 #include <cstdint>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include "launch/clipboard_previews.hpp"
 #include "jes_lib/card_selection.hpp"
@@ -19,13 +20,21 @@ struct LauncherRow {
     bool symbolic = false;
 };
 struct VisibleLauncherRow { std::size_t index; float y; };
-struct LauncherTab { std::string id, name, placeholder, color; float x, width; nlohmann::json info; std::string search_url; std::string icon; };
+struct LauncherSandbox;
+struct CenterPlugins;
+struct LauncherTab { std::string id, name, placeholder, color; float x, width; nlohmann::json info; std::string search_url; std::string icon; std::shared_ptr<LauncherSandbox> sandbox; };
 struct LauncherState {
     std::vector<LauncherTab> tabs;
     std::vector<nlohmann::json> items;
     std::size_t active = 0;
     std::string placeholder = "Search...";
     void load_tabs();
+    bool sandbox_active() const { return open && active<tabs.size() && bool(tabs[active].sandbox); }
+    bool tick_sandbox();
+    void cancel_sandbox();
+    vw::Widget draw_sandbox(vw::Ui& ui);
+    std::uint64_t sandbox_epoch=0;
+    std::shared_ptr<CenterPlugins> sandbox_compositor;
     void reload_addons();
     void switch_tab(int delta);
     void select_tab(const std::string& id);

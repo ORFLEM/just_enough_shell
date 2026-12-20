@@ -12,6 +12,8 @@
 #include "bar/workspace_strip.hpp"
 #include "bar/popups/center_plugins.hpp"
 #include "jes_lib/jes_components.hpp"
+#include "jes_lib/mvp_facet.hpp"
+#include "jes_lib/mvp_session.hpp"
 #include "vars.hpp"
 #include <vw/host.hpp>
 #include <array>
@@ -39,11 +41,17 @@ class Carousel {
         std::optional<plugin_popup::Card> popup;
         bool operator==(const Live&) const=default;
     };
+    struct SandboxPopup {
+        plugin_popup::FacetSpec spec;
+        std::shared_ptr<mvp::Session> session;
+        std::shared_ptr<mvp_facet::Replay> replay;
+    };
     struct Widget {
         std::string key, icon, fallback, uuid, id, target;
         bool live=false,popup_input=false;
         Live current;
         std::optional<plugin_popup::Card> popup;
+        std::shared_ptr<SandboxPopup> sandbox_popup;
         std::vector<std::string> samples;
         int interval=0;
         float cap=120;
@@ -58,11 +66,13 @@ public:
     void close_popup(bool animate=false) {
         popup_closing_=animate && !popup_uid_.empty();
         if(popup_uid_.empty())return;
+        cancel_popup();
         popup_uid_.clear(); popup_output_.clear(); ++popup_revision_;
     }
     bool popup_closing() const { return popup_closing_; }
     void toggle_popup(const std::string& uid, std::string output) {
         if(popup_uid_==uid && popup_output_==output) { close_popup(true); return; }
+        cancel_popup();
         popup_closing_=false;
         popup_uid_=uid; popup_output_=std::move(output); popup_anchor_={}; ++popup_revision_;
     }
@@ -72,12 +82,14 @@ public:
         std::string uid;
         std::uint64_t revision;
         bool interactive;
+        std::shared_ptr<SandboxPopup> sandbox;
     };
     std::optional<Popup> popup(std::string_view output) const {
         if(popup_uid_.empty()||popup_output_!=output||popup_anchor_.w<=1||popup_anchor_.h<=1)return {};
         const auto w=std::ranges::find(items_,popup_uid_,&Widget::key);
-        if(w==items_.end()||!w->current.visible||!w->popup)return {};
-        return Popup{popup_anchor_,w->current.popup?*w->current.popup:*w->popup,w->key,popup_revision_,w->popup_input};
+        if(w==items_.end()||!w->current.visible||(!w->popup&&!w->sandbox_popup))return {};
+        return Popup{popup_anchor_,w->current.popup?*w->current.popup:w->popup.value_or(plugin_popup::Card{}),
+            w->key,popup_revision_,w->popup_input,w->sandbox_popup};
     }
     std::string_view popup_output() const { return popup_output_; }
     void popup_action(std::string_view uid, std::uint64_t revision, std::string_view item,
@@ -92,6 +104,18 @@ public:
         const auto row=std::ranges::find(card.items,item,&plugin_popup::Item::id);
         if(row==card.items.end()||!row->allows(action))return;
         plugin_popup_input::send(w->uuid,w->id,row->id,plugin_popup::action_name(action),delta);
+    }
+    void facet_popup_action(std::string_view uid,std::uint64_t revision,unsigned generation,Json event) {
+        if(uid!=popup_uid_||revision!=popup_revision_)return;
+        const auto w=std::ranges::find(items_,uid,&Widget::key);
+        if(w==items_.end()||!w->current.visible||!w->sandbox_popup||!w->popup_input||
+           !input_consent(plugin_config.find_exact(w->uuid),w->uuid))return;
+        w->sandbox_popup->session->queue(std::move(event),generation);
+    }
+    bool tick_popup() {
+        if(popup_uid_.empty())return false;
+        const auto w=std::ranges::find(items_,popup_uid_,&Widget::key);
+        return w!=items_.end()&&w->current.visible&&w->sandbox_popup&&w->sandbox_popup->session->tick();
     }
     void begin_anchors() { anchors_.clear(); }
     void add_anchor(std::string uid,std::size_t index) { anchors_.emplace_back(std::move(uid),index); }
@@ -110,6 +134,11 @@ public:
             {rail.x+dx,rail.y+dy,rail.width,rail.height},edge);
     }
 private:
+    void cancel_popup() {
+        if(popup_uid_.empty())return;
+        const auto w=std::ranges::find(items_,popup_uid_,&Widget::key);
+        if(w!=items_.end()&&w->sandbox_popup)w->sandbox_popup->session->canceled->store(true);
+    }
     std::size_t cursor_=0;
     double scroll_=0;
     Clock::time_point epoch_=Clock::now();
@@ -158,22 +187,26 @@ public:
         std::set<std::string> modern_owners,duplicate_owners;
         for(const auto& path:paths) {
             try {
-                auto host=Json::parse(CenterPlugins::read(path/"addon.plugin.json",16*1024));
-                auto manifest=Json::parse(CenterPlugins::read(path/"manifest.json",16*1024));
+                const auto host_raw=CenterPlugins::read(path/"addon.plugin.json",16*1024);
+                const auto host=Json::parse(host_raw);
+                const auto manifest=Json::parse(CenterPlugins::read(path/"manifest.json",16*1024));
+                const bool sandbox_api=plugin_api::sandbox_manifest(host)&&
+                    plugin_api::same_sandbox_api(manifest,host);
                 const auto* conf=plugin_config.authorized(path.filename().string(),host);
                 if(!conf || conf->values.value("bar",true)==false ||
-                    !plugin_api::matches(manifest) || !plugin_api::facet_manifest(host) ||
+                    (!sandbox_api && (!plugin_api::matches(manifest) || !plugin_api::facet_manifest(host))) ||
                     host.value("enabled",false)==false) continue;
                 if(!CenterPlugins::permission(manifest.value("api_request",Json::array()),"bar")) continue;
                 const auto name=str(host,"name"), uuid=str(host,"uuid");
                 if(name!=str(manifest,"name") || uuid!=str(manifest,"uuid")) continue;
-                const bool popup_api=plugin_api::bar_events(host)&&plugin_api::bar_events(manifest);
+                const bool popup_api=sandbox_api||(plugin_api::bar_events(host)&&plugin_api::bar_events(manifest));
                 const auto* exact=plugin_config.find_exact(uuid);
                 const bool popup_input=popup_api&&input_consent(exact,uuid)&&exact->record_id==conf->record_id&&
                     CenterPlugins::permission(manifest.value("api_request",Json::array()),"popup_input");
                 const bool modern=PluginConfig::valid_uuid(uuid)&&
-                    (plugin_api::bar_events(host)==plugin_api::bar_events(manifest))&&
-                    plugin_api::live_bar(host)&&plugin_api::live_bar(manifest);
+                    (sandbox_api || ((plugin_api::bar_events(host)==plugin_api::bar_events(manifest))&&
+                     plugin_api::live_bar(host)&&plugin_api::live_bar(manifest)));
+                if(sandbox_api && (!modern||exact!=conf||conf->uuid!=uuid)) continue;
                 if(modern&&!modern_owners.insert(uuid).second)duplicate_owners.insert(uuid);
                 if(next.size()>=24)continue;
                 const auto bar=host.find("bar");
@@ -209,10 +242,22 @@ public:
                             widget.live=live!=specification.end()&&live->is_boolean()&&live->get<bool>();
                             if(const auto click=specification.find("on_click");click!=specification.end()&&click->is_object()) {
                                 widget.target=same_addon_target(host,*click,path.filename().string());
-                                if(popup_api&&click->size()==1&&str(*click,"action")=="toggle_popup")
-                                    if(const auto card=specification.find("popup");card!=specification.end())
-                                        widget.popup=plugin_popup::parse(*card);
-                                widget.popup_input=bool(widget.popup)&&popup_input;
+                                if(popup_api&&click->size()==1&&str(*click,"action")=="toggle_popup") {
+                                    if(const auto card=specification.find("popup");card!=specification.end()) {
+                                        if(sandbox_api && card->is_object() &&
+                                           (card->contains("source")||card->contains("view"))) {
+                                            if(auto view=plugin_popup::facet_spec(*card)) {
+                                                if(view->title.empty())view->title=widget.fallback;
+                                                auto session=CenterPlugins::sandbox_session(path,host,host_raw,*exact,
+                                                    *card,"bar.popup."+uuid+"/"+id);
+                                                auto replay=std::make_shared<mvp_facet::Replay>(session->key);
+                                                widget.sandbox_popup=std::make_shared<SandboxPopup>(
+                                                    SandboxPopup{std::move(*view),std::move(session),std::move(replay)});
+                                            }
+                                        } else widget.popup=plugin_popup::parse(*card);
+                                    }
+                                }
+                                widget.popup_input=(bool(widget.popup)||bool(widget.sandbox_popup))&&popup_input;
                             }
                         }
                         if(claimed.insert(widget.key).second){next.push_back(std::move(widget));++count;}
@@ -222,8 +267,8 @@ public:
         }
         // File feeds are UUID-scoped: never share them across duplicate owners.
         std::erase_if(next,[&](const Widget& widget){return duplicate_owners.contains(widget.uuid);});
-        items_=std::move(next);cursor_=0;scroll_=0;
         close_popup();
+        items_=std::move(next);cursor_=0;scroll_=0;
         const auto old=std::ranges::find(items_,prior,&Widget::key);
         if(old!=items_.end())cursor_=std::size_t(old-items_.begin());
         refresh_live();
@@ -276,7 +321,7 @@ public:
             const auto& w=items_[(cursor_+n)%items_.size()];
             if(!w.current.visible)continue;
             const auto& s=w.samples.empty()?w.fallback:w.samples[(now/w.interval)%w.samples.size()];
-            out.push_back({w.current.icon.value_or(w.icon),w.current.text.value_or(s),w.uuid,w.target,w.key,w.cap,w.live,bool(w.popup)});
+            out.push_back({w.current.icon.value_or(w.icon),w.current.text.value_or(s),w.uuid,w.target,w.key,w.cap,w.live,bool(w.popup)||bool(w.sandbox_popup)});
         }
         return out;
     }

@@ -121,7 +121,7 @@ BLACKLIST_FILE="$CACHE_ROOT/blacklist"
 mkdir -p "$CACHE_ROOT"
 
 # --- Разбор аргументов ---
-if [[ "${1:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+if [[ "${1:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
     if [[ "$1" != "$JES_PLUGIN_API_VERSION" ]]; then
         echo "Unsupported JES plugin host API: $1 (expected $JES_PLUGIN_API_VERSION)" >&2
         exit 2
@@ -204,7 +204,7 @@ check_compatibility() {
     local plugin_ver="$2"
 
     if ! jes_plugin_api_supported "$plugin_ver"; then
-        echo "INCOMPATIBLE:JES $host_ver supports Plugin API $JES_PLUGIN_LEGACY_API_VERSION, $JES_PLUGIN_LIVE_BAR_API_VERSION and $JES_PLUGIN_API_VERSION (declared $plugin_ver); Quickshell plugins are not supported"
+        echo "INCOMPATIBLE:JES $host_ver supports Plugin API $JES_PLUGIN_LEGACY_API_VERSION, $JES_PLUGIN_LIVE_BAR_API_VERSION, $JES_PLUGIN_BAR_EVENTS_API_VERSION and $JES_PLUGIN_API_VERSION (declared $plugin_ver); Quickshell plugins are not supported"
         return 1
     fi
     echo "COMPATIBLE:"

@@ -1,0 +1,18 @@
+let [ JES.spectralium as S, JES.dycon as D ] in
+
+view Panel(width, height, pad, gap, font) {
+    S.Rectangle(width: width, height: height, color: "bg2") {
+        D.Icon(name: "check", size: 18, place: { x: pad, y: pad })
+        S.Text(text: "Facet sandbox OK", size: font, max_lines: 1,
+               max_width: width - 18 - 2 * pad - gap,
+               place: { x: pad + 18 + gap, y: pad })
+    }
+}
+
+view Toast(width, height, pad, gap, font) {
+    S.Rectangle(width: width, height: height, color: "transparent") {
+        D.Icon(name: "check", size: 12, place: { x: 0, y: 1 })
+        S.Text(text: state.event.text, size: font, max_lines: 1,
+               max_width: width - 16, place: { x: 16, y: 0 })
+    }
+}

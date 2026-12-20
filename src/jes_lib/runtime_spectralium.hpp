@@ -80,7 +80,8 @@ struct RuntimeSpectralium {
         if (!callback(fn)) return {};
         return [fn](bool in) { const std::array<facet::Value, 1> args{in}; fn(args); };
     }
-    static void attach(facet::Plugin& p, std::string prefix) {
+    template<class Registry>
+    static void attach(Registry& p, std::string prefix) {
         p.component("JES.spectralium.Rectangle", [](vw::Ui& ui, const facet::Value& v, const facet::Children& children) {
             spectralium::RectangleProps p;
             p.place = place(v); p.color = color(v["color"], "bg2");

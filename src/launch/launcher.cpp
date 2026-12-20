@@ -15,6 +15,7 @@
 #include <cctype>
 #include <vw/process.hpp>
 namespace JES {
+struct LauncherSandbox { CenterPlugins::Tile tile; };
 namespace {
 constexpr auto list_id = "jes.launch.list";
 float list_spacing() { return std::max(0.f,JES::theme.spacing); }
@@ -91,6 +92,7 @@ std::string LauncherState::search_symbolic() const {
     return {}; // Add-on authors keep their own icon.
 }
 void LauncherState::close() {
+    cancel_sandbox();
     open = false; query.clear(); error.clear();
     previews.reset();
     decltype(rows){}.swap(rows);
@@ -113,9 +115,16 @@ void LauncherState::toggle() {
 }
 void LauncherState::load_tabs() {
     tabs={{"applications","Applications","Search...","",0,0,json::array()},{"clipboard","Clipboard","Clipboard...","",0,0,json::array()}};
-    for (auto& addon:ExternalAddons::launcher())
+    for (auto& addon:ExternalAddons::launcher()) {
+        std::shared_ptr<LauncherSandbox> sandbox;
+        if(addon.isolated) {
+            sandbox=std::make_shared<LauncherSandbox>();
+            sandbox->tile.isolated_view=std::make_shared<mvp_facet::Replay>(addon.isolated->key);
+            sandbox->tile.isolated=std::move(addon.isolated);
+        }
         tabs.push_back({std::move(addon.key),std::move(addon.title),std::move(addon.placeholder),"",0,0,
-                        std::move(addon.rows),std::move(addon.search),std::move(addon.icon)});
+                        std::move(addon.rows),std::move(addon.search),std::move(addon.icon),std::move(sandbox)});
+    }
     active=std::min(active,tabs.size()-1);
     float w=468.f/static_cast<float>(tabs.size());for(size_t i=0;i<tabs.size();++i){tabs[i].x=3+i*w;tabs[i].width=w-3;tabs[i].color=i==active?"accent":"bg2";}
     placeholder=tabs[active].placeholder;
@@ -124,18 +133,51 @@ void LauncherState::reload_addons() {
     if (!open || tabs.empty()) return;
     const auto selected_id=tabs[active].id;
     const auto old_query=query;
+    cancel_sandbox();
     load_tabs();
     if (std::ranges::any_of(tabs,[&](const auto& t){return t.id==selected_id;})) select_tab(selected_id);
     else select_tab("applications");
     search(old_query);
 }
-void LauncherState::select_tab(const std::string& id){auto it=std::find_if(tabs.begin(),tabs.end(),[&](auto& t){return t.id==id;});if(it==tabs.end())return;active=it-tabs.begin();for(size_t i=0;i<tabs.size();++i)tabs[i].color=i==active?"accent":"bg2";placeholder=tabs[active].placeholder;if(active==1)try{tabs[1].info=clipboard();}catch(const std::exception& e){std::cerr<<"[clipboard] "<<e.what()<<'\n';tabs[1].info=json::array();}search(query);}
+void LauncherState::select_tab(const std::string& id){auto it=std::find_if(tabs.begin(),tabs.end(),[&](auto& t){return t.id==id;});if(it==tabs.end())return;if(active!=static_cast<std::size_t>(it-tabs.begin())) cancel_sandbox();active=it-tabs.begin();for(size_t i=0;i<tabs.size();++i)tabs[i].color=i==active?"accent":"bg2";placeholder=tabs[active].placeholder;if(active==1)try{tabs[1].info=clipboard();}catch(const std::exception& e){std::cerr<<"[clipboard] "<<e.what()<<'\n';tabs[1].info=json::array();}search(query);}
 void LauncherState::switch_tab(int delta){if(tabs.empty())return;auto n=static_cast<int>(tabs.size());select_tab(tabs[(static_cast<int>(active)+delta+n)%n].id);}
+void LauncherState::cancel_sandbox() {
+    ++sandbox_epoch;
+    if(sandbox_active()) tabs[active].sandbox->tile.isolated->canceled->store(true);
+}
+bool LauncherState::tick_sandbox() {
+    return sandbox_active() && tabs[active].sandbox->tile.isolated->tick();
+}
+vw::Widget LauncherState::draw_sandbox(vw::Ui& ui) {
+    if(!sandbox_active())return {};
+    const auto sandbox=tabs[active].sandbox;
+    const auto visible=[this,epoch=sandbox_epoch] {
+        return sandbox_active() && epoch==sandbox_epoch;
+    };
+    const float pad=std::clamp(JES::theme.margins,0.f,240.f);
+    const float x=480.f+pad, w=520.f-2.f*pad, h=513.f-2.f*pad;
+    vw::Scene scene;
+    scene.width=w;scene.height=h;
+    vw::Ui inner(scene);
+    try {
+        CenterPlugins::build(sandbox->tile,inner,w,h,pad,JES::theme.spacing,JES::theme.fontSize,visible);
+    } catch(...) {
+        // Discard the whole partial frame, including any input callbacks.
+        scene=vw::Scene{};
+        scene.width=w;scene.height=h;
+        CenterPlugins::build(sandbox->tile,inner,w,h,pad,JES::theme.spacing,JES::theme.fontSize,visible);
+    }
+    const auto begin=ui.scene().rectangles.size();
+    if(!sandbox_compositor) sandbox_compositor=std::make_shared<CenterPlugins>();
+    sandbox_compositor->insert(ui,scene,x,pad,w,h);
+    return {.begin=begin,.end=ui.scene().rectangles.size(),.width=w,.height=h};
+}
 void LauncherState::search(const std::string& value) {
     query = value; error.clear(); selection.clear();
     previews.reset();
     items.clear();
     vw::set_scroll_offset(list_id, 0);
+    if(sandbox_active()) {rows.clear();return;}
     try {
         if (active!=0) {
             const auto& tab=tabs[active];

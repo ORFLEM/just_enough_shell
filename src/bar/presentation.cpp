@@ -294,12 +294,19 @@ void BarPresentation::mount(vw::App& app, AppActions& actions, AppState& state,
         const float avail_w=float(output.width)-(JES::bar_relocation::side(edge)?JES::theme.panelHeight()+gap:0.f);
         const float avail_h=float(output.height)-(JES::bar_relocation::side(edge)?0.f:JES::theme.panelHeight()+gap);
         if(avail_w<100.f+2*gap||avail_h<2*pad+header+2*gap){clear();return;}
-        const float width=std::floor(std::min(300.f,avail_w-2*gap));
+        const auto legacy_width=std::floor(std::min(300.f,avail_w-2*gap));
         const float budget=avail_h-2*gap-2*pad-header;
         const auto rows=std::min(content.items.size(),std::size_t(budget/(row_h+row_gap)));
         const auto count=std::min(content.lines.size(),
             std::size_t(std::max(0.f,budget-(row_h+row_gap)*rows)/line));
-        const float height=std::ceil(2*pad+header+line*count+(row_h+row_gap)*rows);
+        const auto legacy_height=std::ceil(2*pad+header+line*count+(row_h+row_gap)*rows);
+        const auto viewport=card.sandbox?JES::plugin_popup::facet_viewport(card.anchor,placement,
+            float(output.width),float(output.height),gap,card.sandbox->spec):std::nullopt;
+        if(card.sandbox && (!viewport||viewport->w<2*pad+line+1||viewport->h<2*pad+header+1)) {
+            clear();return;
+        }
+        const float width=viewport?viewport->w:legacy_width;
+        const float height=viewport?viewport->h:legacy_height;
         const auto target=JES::plugin_popup::place(card.anchor,placement,float(output.width),
             float(output.height),width,height,gap);
         if(!target){clear();return;}
@@ -312,51 +319,85 @@ void BarPresentation::mount(vw::App& app, AppActions& actions, AppState& state,
             S::Text(ui,{.text=value,.place={.x=pad,.y=at,.clip=vw::Clip{pad,at,cap,line,0}},
                        .color=tone,.size=font,.max_width=cap,.max_lines=1});
         };
-        ink(content.title,pad,width-2*pad-line,"accent");
-        for(std::size_t row=0;row<count;++row)
-            ink(content.lines[row],pad+header+line*row,width-2*pad,"font");
         S::ButtonFrame frame(plugin_popup_buttons);
-        for(std::size_t row=0;row<rows;++row) {
-            const auto& item=content.items[row];
-            const float ypos=pad+header+line*count+(row_h+row_gap)*row+row_gap;
-            const float row_width=width-2*pad;
-            using Action=JES::plugin_popup::Action;
-            const auto dispatch=[this,uid=card.uid,revision=card.revision,id=item.id](Action action,int delta=0) {
-                if(popup_visible())bar_carousel.popup_action(uid,revision,id,action,delta);
+        if(card.sandbox) {
+            const auto& session=card.sandbox->session;
+            ink(card.sandbox->spec.title,pad,width-2*pad-line,"accent");
+            const float inner_w=width-2*pad,inner_h=height-2*pad-header;
+            if(open)session->resize({inner_w,inner_h,0.f,row_gap,font});
+            const auto message=[&](const std::string& msg) {
+                S::Text(ui,{.text=msg,.place={.x=pad,.y=pad+header,
+                    .clip=vw::Clip{pad,pad+header,inner_w,inner_h,0}},
+                    .size=font,.max_width=inner_w,.max_lines=3});
             };
-            const auto can=[&](Action action){return open&&card.interactive&&item.allows(action);};
-            S::ButtonProps props{
-                .id="plugin-popup/"+card.uid+"/"+item.id,.color="bg2",
-                .place={.x=pad,.y=ypos},.depth=1,.width=row_width,.height=row_h,
-                .hover_style=open&&card.interactive&&item.actions!=0};
-            if(can(Action::click)) props.on_click=[dispatch]{dispatch(Action::click);};
-            if(can(Action::right_click)) props.on_right_click=[dispatch]{dispatch(Action::right_click);};
-            if(can(Action::middle_click)) props.on_middle_click=[dispatch]{dispatch(Action::middle_click);};
-            if(can(Action::scroll)) props.on_scroll=[dispatch](const vw::ScrollEvent& e){
-                if(!std::isfinite(e.delta)||e.delta==0)return;
-                const int amount=static_cast<int>(std::lround(std::clamp(double(e.delta),-1200.,1200.)));
-                dispatch(Action::scroll,amount!=0?amount:(e.delta>0?1:-1));
-            };
-            const facet::Children label([&](vw::Ui& local) {
-                std::vector<vw::Widget> out;
-                const float art=std::min(16.f,row_h-4.f);
-                float left=6.f;
-                constexpr auto start=vw::anchor::left|vw::anchor::top;
-                if(item.bitmap) {
-                    out.push_back(JES::plugin_popup_icon::paint(local,*item.bitmap,art,{.x=left,.y=(row_h-art)*.5f,.anchor=start}));
-                    left+=art+5;
-                } else if(!item.icon.empty()) {
-                    out.push_back(S::Text(local,{.text=item.icon,.place={.x=left,.y=(row_h-line)*.5f,.anchor=start},
-                        .color="accent",.size=font,.icon_font=true,.width=art,.max_width=art,.max_lines=1,.align="center"}));
-                    left+=art+5;
+            if(!session->failure.empty()||session->generation==0) {
+                message(session->failure.empty()?"Loading plugin…":session->failure);
+            } else {
+                try {
+                    vw::Scene scratch;
+                    scratch.width=inner_w;scratch.height=inner_h;
+                    vw::Ui inner(scratch);
+                    mvp_facet::Dispatch dispatch;
+                    if(open&&card.interactive) {
+                        dispatch=[this,uid=card.uid,revision=card.revision,
+                                  generation=session->generation](nlohmann::json event) {
+                            if(popup_visible())bar_carousel.facet_popup_action(uid,revision,generation,std::move(event));
+                        };
+                    }
+                    const auto result=card.sandbox->replay->render(inner,session->nodes,inner_w,inner_h,dispatch);
+                    JES::CenterPlugins::check(scratch,result);
+                    sandbox_popup_renderer.insert(ui,scratch,pad,pad+header,inner_w,inner_h);
+                } catch(...) {
+                    session->block("Invalid plugin UI scene");
+                    message(session->failure);
                 }
-                const float text_width=std::max(1.f,row_width-left-6.f);
-                out.push_back(S::Text(local,{.text=item.label,.place={.x=left,.y=(row_h-line)*.5f,.anchor=start,
-                    .clip=vw::Clip{left,0,text_width,row_h,0}},.color="font",.size=font,
-                    .max_width=text_width,.max_lines=1}));
-                return out;
-            },ui);
-            S::Button(ui,props,label);
+            }
+        } else {
+            ink(content.title,pad,width-2*pad-line,"accent");
+            for(std::size_t row=0;row<count;++row)
+                ink(content.lines[row],pad+header+line*row,width-2*pad,"font");
+            for(std::size_t row=0;row<rows;++row) {
+                const auto& item=content.items[row];
+                const float ypos=pad+header+line*count+(row_h+row_gap)*row+row_gap;
+                const float row_width=width-2*pad;
+                using Action=JES::plugin_popup::Action;
+                const auto dispatch=[this,uid=card.uid,revision=card.revision,id=item.id](Action action,int delta=0) {
+                    if(popup_visible())bar_carousel.popup_action(uid,revision,id,action,delta);
+                };
+                const auto can=[&](Action action){return open&&card.interactive&&item.allows(action);};
+                S::ButtonProps props{
+                    .id="plugin-popup/"+card.uid+"/"+item.id,.color="bg2",
+                    .place={.x=pad,.y=ypos},.depth=1,.width=row_width,.height=row_h,
+                    .hover_style=open&&card.interactive&&item.actions!=0};
+                if(can(Action::click)) props.on_click=[dispatch]{dispatch(Action::click);};
+                if(can(Action::right_click)) props.on_right_click=[dispatch]{dispatch(Action::right_click);};
+                if(can(Action::middle_click)) props.on_middle_click=[dispatch]{dispatch(Action::middle_click);};
+                if(can(Action::scroll)) props.on_scroll=[dispatch](const vw::ScrollEvent& e){
+                    if(!std::isfinite(e.delta)||e.delta==0)return;
+                    const int amount=static_cast<int>(std::lround(std::clamp(double(e.delta),-1200.,1200.)));
+                    dispatch(Action::scroll,amount!=0?amount:(e.delta>0?1:-1));
+                };
+                const facet::Children label([&](vw::Ui& local) {
+                    std::vector<vw::Widget> out;
+                    const float art=std::min(16.f,row_h-4.f);
+                    float left=6.f;
+                    constexpr auto start=vw::anchor::left|vw::anchor::top;
+                    if(item.bitmap) {
+                        out.push_back(JES::plugin_popup_icon::paint(local,*item.bitmap,art,{.x=left,.y=(row_h-art)*.5f,.anchor=start}));
+                        left+=art+5;
+                    } else if(!item.icon.empty()) {
+                        out.push_back(S::Text(local,{.text=item.icon,.place={.x=left,.y=(row_h-line)*.5f,.anchor=start},
+                            .color="accent",.size=font,.icon_font=true,.width=art,.max_width=art,.max_lines=1,.align="center"}));
+                        left+=art+5;
+                    }
+                    const float text_width=std::max(1.f,row_width-left-6.f);
+                    out.push_back(S::Text(local,{.text=item.label,.place={.x=left,.y=(row_h-line)*.5f,.anchor=start,
+                        .clip=vw::Clip{left,0,text_width,row_h,0}},.color="font",.size=font,
+                        .max_width=text_width,.max_lines=1}));
+                    return out;
+                },ui);
+                S::Button(ui,props,label);
+            }
         }
         const facet::Children empty([](vw::Ui&){return std::vector<vw::Widget>{};},ui);
         S::ButtonProps close{.id="plugin-popup.close",.label="×",.variant="transparent",

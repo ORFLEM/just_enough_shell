@@ -1,0 +1,11 @@
+{
+  "name": "Facet Surfaces Test",
+  "uuid": "f57e36ae-4a05-4d4a-81eb-b45bd45215b0",
+  "api_version": "1.3.0-beta.1",
+  "plugin_version": "0.1.0",
+  "api_request": [
+    "bar",
+    "osd"
+  ],
+  "main_source": "entry.facet"
+}

@@ -48,6 +48,7 @@ public:
     bool update_spectrum(const AppState& state);
     void reload_plugins() { bar_carousel.reload(); }
     bool refresh_plugin_bar() { return bar_carousel.refresh_live(); }
+    bool tick_plugin_popup() { return popup_visible()&&bar_carousel.tick_popup(); }
 
     bool side_bar() const;
     bool right_bar() const;
@@ -81,6 +82,7 @@ private:
     float painted_rail_length = 0.f;
     JES::adaptive_bar::Carousel bar_carousel;
     JES::spectralium::ButtonFrame::States plugin_popup_buttons;
+    JES::CenterPlugins sandbox_popup_renderer;
     // Keep only the last painted data, never its input handlers, for close.
     std::optional<JES::adaptive_bar::Carousel::Popup> painted_plugin_popup;
     std::string painted_popup_output;

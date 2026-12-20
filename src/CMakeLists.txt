@@ -1,3 +1,10 @@
+set(JES_BWRAP_EXECUTABLE "/usr/bin/bwrap" CACHE FILEPATH "Trusted Bubblewrap executable")
+if(NOT IS_ABSOLUTE "${JES_BWRAP_EXECUTABLE}")
+    message(FATAL_ERROR "JES_BWRAP_EXECUTABLE must be absolute")
+endif()
+# Set on each consumer of the header-only Jwindow plugin runtime.
+add_compile_definitions(JES_PACKAGED_BWRAP="${JES_BWRAP_EXECUTABLE}")
+
 set(JES_ASSET_DIR "${CMAKE_INSTALL_DATADIR}/my-widget")
 set(JES_LICENSE_DIR "${CMAKE_INSTALL_DATADIR}/licenses/jes-shell")
 # A raw checkout can run the build using the same relative resource layout.
@@ -301,13 +308,16 @@ target_link_libraries(jes-theme-index PRIVATE jes_tengine nlohmann_json::nlohman
 
 # The native worker is deliberately a separate executable, with no VW or JES library.
 add_executable(jes-plugin-host plugin_host/main.cpp)
+add_executable(jes-facet-runner plugin_host/mvp_facet.cpp)
+target_include_directories(jes-facet-runner PRIVATE .)
+target_link_libraries(jes-facet-runner PRIVATE jes_lib vw::facet nlohmann_json::nlohmann_json)
 target_link_libraries(jes-plugin-host PRIVATE ${CMAKE_DL_LIBS})
 configure_file(plugin_host/jes-native-build "${PROJECT_BINARY_DIR}/jes-native-build" COPYONLY)
 configure_file(plugin_host/jes-native-panel.h "${PROJECT_BINARY_DIR}/jes-native-panel.h" COPYONLY)
 install(PROGRAMS plugin_host/jes-native-build DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES plugin_host/jes-native-panel.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/jes")
 
-install(TARGETS jes-daemon jes-ipc jes-theme-index jes-plugin-host
+install(TARGETS jes-daemon jes-ipc jes-theme-index jes-plugin-host jes-facet-runner
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
 

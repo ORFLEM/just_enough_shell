@@ -26,7 +26,7 @@ view Launcher(state, actions) {
             } else {
                 S.DyconIcon(previous: 40, kind: 41, toggleSlot: "launcher.search", active: state.dycon_search_kind() == 41, size: 18, color: "font", place: { x: 9, y: 16 })
             }
-            S.Input(id: "jes.launch.query", text: state.query, placeholder: state.placeholder, width: tabPanelWidth - 36 - 2 * tabInset, height: 46, flat: true, autofocus: true, depth: 1, place: { x: 36, y: 3 }, on_text_changed: actions.search, on_submit: actions.submit)
+            S.Input(id: "jes.launch.query", text: state.query, placeholder: state.placeholder, width: tabPanelWidth - 36 - 2 * tabInset, height: 46, flat: true, autofocus: !state.sandbox_active(), depth: 1, place: { x: 36, y: 3 }, on_text_changed: actions.search, on_submit: actions.submit)
         }
         S.Rectangle(width: tabPanelWidth, height: tabPanelHeight, color: "bg1", depth: 1, place: { x: tabInset, y: 513 - tabPanelHeight - tabInset }) {
             S.Row(spacing: tabGap, height: tabHeight, place: { x: tabInset, y: tabInset }) {
@@ -39,50 +39,52 @@ view Launcher(state, actions) {
                 }
             }
         }
-        S.Clip(width: listWidth, height: listHeight, depth: 1, place: { x: leftWidth + listInset, y: listInset }) {
-            S.Rectangle(width: listWidth, height: listHeight, color: "transparent", on_scroll: (event) => state.scroll(event.delta, listHeight)) {
-                for visible in state.visible_rows(listHeight) key visible.index {
-                let app = state.rows[visible.index]
-                let rowHeight = state.row_height(visible.index)
-                S.Rectangle(width: listWidth, height: rowHeight, color: "bg2", depth: 1, place: { x: 0, y: visible.y }) {
-                    if app.color == "accent" {
-                        S.Rectangle(width: listWidth - 4, height: rowHeight - 4, color: "selection", depth: 1.2, place: { x: 2, y: 2 })
-                    }
-                    if app.is_image {
-                        let thumb = state.clipboard_preview(app)
-                        if thumb.ready {
-                            let heightScale = thumb.height > app.preview_height ? app.preview_height / thumb.height : 1
-                            let widthScale = thumb.width > previewWidth ? previewWidth / thumb.width : 1
-                            let scale = heightScale < widthScale ? heightScale : widthScale
-                            let imageWidth = thumb.width * scale
-                            let imageHeight = thumb.height * scale
-                            // Theme mix goes from 52% to 65% (+25% relative).
-                            S.PickerImage(bitmap: thumb.blur, width: previewWidth, height: app.preview_height, opacity: 0.35,
-                                radius: S.rad(2), place: { x: 8, y: 8 })
-                            S.PickerImage(bitmap: thumb.bitmap, width: imageWidth, height: imageHeight, radius: S.rad(2),
-                                place: { x: 8 + (previewWidth - imageWidth) / 2, y: 8 + (app.preview_height - imageHeight) / 2 })
-                        } else {
-                            S.Rectangle(width: previewWidth, height: app.preview_height, radius: S.rad(2), color: "backgroundAlt2", opacity: 0.45, place: { x: 8, y: 8 })
+        if !state.sandbox_active() {
+            S.Clip(width: listWidth, height: listHeight, depth: 1, place: { x: leftWidth + listInset, y: listInset }) {
+                S.Rectangle(width: listWidth, height: listHeight, color: "transparent", on_scroll: (event) => state.scroll(event.delta, listHeight)) {
+                    for visible in state.visible_rows(listHeight) key visible.index {
+                    let app = state.rows[visible.index]
+                    let rowHeight = state.row_height(visible.index)
+                    S.Rectangle(width: listWidth, height: rowHeight, color: "bg2", depth: 1, place: { x: 0, y: visible.y }) {
+                        if app.color == "accent" {
+                            S.Rectangle(width: listWidth - 4, height: rowHeight - 4, color: "selection", depth: 1.2, place: { x: 2, y: 2 })
                         }
-                    } else if app.symbolic {
-                        S.Image(path: app.icon, width: 24, height: 24, fit: "contain", radius: 0,
-                            tint_role: app.color == "accent" ? "selectionInk" : "accent", place: { x: 12, y: 12 })
-                    } else if app.icon != "" {
-                        S.Image(path: app.icon, width: 32, height: 32, fit: "contain", place: { x: 8, y: 8 })
-                    } else {
-                        S.DyconIcon(kind: state.dycon_app_fallback_kind(), size: 20, color: app.color == "accent" ? "selectionInk" : "accent", place: { x: 14, y: 14 })
-                    }
-                    S.Text(text: app.name, role: "body", color: app.color == "accent" ? "selectionInk" : "font", max_width: app.is_image ? previewWidth : listWidth - 63, max_lines: 1, ellipsize: "end", place: { x: app.is_image ? 8 : 55, y: app.is_image ? app.preview_height + 8 : 14 })
-                    S.Button(id: app.id, variant: "transparent", hover_style: false, depth: 1, width: listWidth, height: rowHeight,
-                        place: { x: 0, y: 0 }, on_click: () => actions.click(visible.index)) { S.Text(text: "") }
-                    if app.color == "accent" {
-                        S.Rectangle(width: 3, height: 22, color: light ? "accent" : "selectionInk",
-                            opacity: 1.0, radius: 1, place: { x: 4, y: 13 })
+                        if app.is_image {
+                            let thumb = state.clipboard_preview(app)
+                            if thumb.ready {
+                                let heightScale = thumb.height > app.preview_height ? app.preview_height / thumb.height : 1
+                                let widthScale = thumb.width > previewWidth ? previewWidth / thumb.width : 1
+                                let scale = heightScale < widthScale ? heightScale : widthScale
+                                let imageWidth = thumb.width * scale
+                                let imageHeight = thumb.height * scale
+                                // Theme mix goes from 52% to 65% (+25% relative).
+                                S.PickerImage(bitmap: thumb.blur, width: previewWidth, height: app.preview_height, opacity: 0.35,
+                                    radius: S.rad(2), place: { x: 8, y: 8 })
+                                S.PickerImage(bitmap: thumb.bitmap, width: imageWidth, height: imageHeight, radius: S.rad(2),
+                                    place: { x: 8 + (previewWidth - imageWidth) / 2, y: 8 + (app.preview_height - imageHeight) / 2 })
+                            } else {
+                                S.Rectangle(width: previewWidth, height: app.preview_height, radius: S.rad(2), color: "backgroundAlt2", opacity: 0.45, place: { x: 8, y: 8 })
+                            }
+                        } else if app.symbolic {
+                            S.Image(path: app.icon, width: 24, height: 24, fit: "contain", radius: 0,
+                                tint_role: app.color == "accent" ? "selectionInk" : "accent", place: { x: 12, y: 12 })
+                        } else if app.icon != "" {
+                            S.Image(path: app.icon, width: 32, height: 32, fit: "contain", place: { x: 8, y: 8 })
+                        } else {
+                            S.DyconIcon(kind: state.dycon_app_fallback_kind(), size: 20, color: app.color == "accent" ? "selectionInk" : "accent", place: { x: 14, y: 14 })
+                        }
+                        S.Text(text: app.name, role: "body", color: app.color == "accent" ? "selectionInk" : "font", max_width: app.is_image ? previewWidth : listWidth - 63, max_lines: 1, ellipsize: "end", place: { x: app.is_image ? 8 : 55, y: app.is_image ? app.preview_height + 8 : 14 })
+                        S.Button(id: app.id, variant: "transparent", hover_style: false, depth: 1, width: listWidth, height: rowHeight,
+                            place: { x: 0, y: 0 }, on_click: () => actions.click(visible.index)) { S.Text(text: "") }
+                        if app.color == "accent" {
+                            S.Rectangle(width: 3, height: 22, color: light ? "accent" : "selectionInk",
+                                opacity: 1.0, radius: 1, place: { x: 4, y: 13 })
+                        }
                     }
                 }
+                }
+                if state.rows.length == 0 { S.Text(text: "No matches", place: { x: 16, y: 16 }) }
             }
-            }
-            if state.rows.length == 0 { S.Text(text: "No matches", place: { x: 16, y: 16 }) }
         }
         if state.error != "" { S.Text(text: state.error, color: "dangerText", place: { x: 16, y: 440 }) }
     }

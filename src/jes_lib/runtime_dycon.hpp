@@ -18,7 +18,8 @@ struct Runtime {
         return dycon::draw(ui,visual,Props::num(v["size"],18.f,8.f,96.f),
             spectralium::text_color(Props::color(v["color"],"accent")),Props::place(v),false);
     }
-    static void attach(facet::Plugin& plugin,const std::string& prefix) {
+    template<class Registry>
+    static void attach(Registry& plugin,const std::string& prefix) {
         attach_preview(plugin,prefix);
         plugin.component("JES.dycon.Icon",[](vw::Ui& ui,const facet::Value& v,const facet::Children&) {
             const auto to=lookup(Props::str(v["name"],"app"));

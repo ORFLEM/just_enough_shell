@@ -96,8 +96,59 @@ inline std::optional<Card> parse(const nlohmann::json& j) {
     return card;
 }
 
+// Only the package manifest may describe this viewport. Live feeds are not
+// allowed to redirect it to another file or to change its surface geometry.
+struct FacetSpec {
+    std::string source,view,title;
+    float width=300,height=190;
+};
+inline std::optional<FacetSpec> facet_spec(const nlohmann::json& j) {
+    if(!j.is_object() || !j.contains("source") || !j.contains("view")) return {};
+    for(auto at=j.begin();at!=j.end();++at)
+        if(at.key()!="source" && at.key()!="view" && at.key()!="title" &&
+           at.key()!="width" && at.key()!="height") return {};
+    const auto text=[&](const char* key)->std::string {
+        const auto at=j.find(key);
+        return at!=j.end() && at->is_string()?at->get<std::string>():std::string{};
+    };
+    const auto file_token=[](std::string_view value) {
+        return !value.empty() && value.size()<=80 && value!="." && value!=".." &&
+            value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")==value.npos;
+    };
+    FacetSpec spec{.source=text("source"),.view=text("view"),.title=text("title")};
+    if(!file_token(spec.source)||!spec.source.ends_with(".facet")||
+       !file_token(spec.view)||(j.contains("title")&&!safe_text(spec.title,96)))return {};
+    const auto size=[&](const char* key,float& value,int low,int high) {
+        const auto at=j.find(key);
+        if(at==j.end())return true;
+        if(!at->is_number_integer()||at->get<double>()<low||at->get<double>()>high)return false;
+        value=at->get<float>();
+        return true;
+    };
+    if(!size("width",spec.width,144,480)||!size("height",spec.height,96,400))return {};
+    return spec;
+}
+
 struct Rect { float x=0,y=0,w=0,h=0; };
 enum class Edge {top,bottom,left,right};
+
+// Clamp to the available side of the anchor rather than letting an
+// oversized panel overlap the bar itself. Coordinates remain host-owned.
+inline std::optional<Rect> facet_viewport(Rect anchor,Edge edge,float sw,float sh,float gap,
+                                          const FacetSpec& spec) {
+    if(!std::isfinite(sw)||!std::isfinite(sh)||!std::isfinite(gap)||gap<0) return {};
+    float w=sw-2*gap,h=sh-2*gap;
+    switch(edge) {
+    case Edge::left:   w=std::min(w,sw-anchor.x-anchor.w-gap);break;
+    case Edge::right:  w=std::min(w,anchor.x-gap);break;
+    case Edge::top:    h=std::min(h,sh-anchor.y-anchor.h-gap);break;
+    case Edge::bottom: h=std::min(h,anchor.y-gap);break;
+    }
+    w=std::floor(std::min(w,spec.width));h=std::floor(std::min(h,spec.height));
+    if(w<1||h<1)return {};
+    return Rect{0,0,w,h};
+}
+
 
 // Preserve the clicked widget center along the rail. Along the perpendicular
 // axis, the popup must clear the full rail plate, not just its inset button.

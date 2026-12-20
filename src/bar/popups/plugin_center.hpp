@@ -77,17 +77,41 @@ struct PluginCenter {
         return output;
     }
 
+    std::vector<std::shared_ptr<mvp::Session>> visible_sandboxes() const {
+        std::vector<std::shared_ptr<mvp::Session>> result;
+        if(open&&!pages.empty())
+            for(const auto& tile:pages[page]) if(tile.isolated) result.push_back(tile.isolated);
+        return result;
+    }
+    void cancel_hidden(const std::vector<std::shared_ptr<mvp::Session>>& previous) const {
+        if(previous.empty())return;
+        const auto now=visible_sandboxes();
+        for(const auto& session:previous)
+            if(std::ranges::find(now,session)==now.end()) session->canceled->store(true);
+    }
+
     void reload(bool force=false) {
         const auto now=std::chrono::steady_clock::now();
         if (!force && now-scanned<std::chrono::seconds(1)) return;
         scanned=now;
+        const auto previous=visible_sandboxes();
         pages=pack(plugins.scan());
         page=std::clamp(page,0,std::max(0,int(pages.size())-1));
+        cancel_hidden(previous);
     }
     void set_visible(bool visible) {
         if (open == visible) return;
+        const auto previous=visible_sandboxes();
         open = visible;
         if (open) { wheel=0; reload(true); sample(true); }
+        else cancel_hidden(previous);
+    }
+    bool tick() {
+        if(!open || pages.empty())return false;
+        bool changed=false;
+        for(const auto& tile:pages[page])
+            if(tile.isolated) changed=tile.isolated->tick()||changed;
+        return changed;
     }
     void scroll(double delta) {
         if (!std::isfinite(delta) || pages.size()<2) return;
@@ -95,7 +119,14 @@ struct PluginCenter {
         if (std::abs(wheel) < 20.) return;
         turn(wheel > 0 ? 1 : -1); wheel = 0.;
     }
-    void turn(int n) { page=std::clamp(page+n,0,std::max(0,int(pages.size())-1)); }
+    void select_page(int n) {
+        const auto next=std::clamp(n,0,std::max(0,int(pages.size())-1));
+        if(page==next)return;
+        const auto previous=visible_sandboxes();
+        page=next;
+        cancel_hidden(previous);
+    }
+    void turn(int n) { select_page(page+n); }
 
     void sample(bool force = false) {
         const auto now = std::chrono::steady_clock::now();
@@ -203,10 +234,11 @@ struct PluginCenter {
             const float x=pad+t.x*(tw+gap), y=pad+t.y*(th+gap);
             const float w=t.w*tw+(t.w-1)*gap, h=t.h*th+(t.h-1)*gap;
             try {
-                data(t);
+                if(t.plugin) data(t);
                 vw::Scene scratch; scratch.width=static_cast<int>(std::ceil(w)); scratch.height=static_cast<int>(std::ceil(h));
                 vw::Ui tile_ui(scratch);
-                const auto widget=CenterPlugins::build(t,tile_ui,w,h,pad,gap,font);
+                const auto widget=CenterPlugins::build(t,tile_ui,w,h,pad,gap,font,
+                    [this,shown=page]{return open&&page==shown;});
                 CenterPlugins::check(scratch,widget);
                 plugins.insert(ui,scratch,x,y,w,h);
             } catch (const std::exception& e) {
@@ -228,7 +260,7 @@ struct PluginCenter {
                 S::Button(ui,{.id="jes.plugin.center.page."+std::to_string(next),
                     .variant=next==page?(theme.light_mode?"selection-accent-hover":"ibasic"):"basic",
                     .color=next==page&&theme.light_mode?"selection":"",.place={.x=start+i*(cell+gap),.y=height-pad-13},
-                    .depth=1,.width=cell,.height=12,.on_click=[this,next]{page=next;}},empty);
+                    .depth=1,.width=cell,.height=12,.on_click=[this,next]{select_page(next);}},empty);
             }
         }
         auto group=frame;

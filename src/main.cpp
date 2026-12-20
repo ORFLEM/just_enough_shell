@@ -452,10 +452,13 @@ int main(int argc, char** argv) {
         const bool btime_changed = btime.tick();
         osd.reload_plugins();
         const bool native_changed = actions.jwindow.addons.tick();
+        const bool launcher_changed = launcher.tick_sandbox();
+        const bool center_changed = actions.plugin_center.tick();
+        const bool sandbox_popup_changed = bar.tick_plugin_popup();
         const bool map_changed = actions.minimap.poll();
         const bool changed = actions.wallpaper.poll();
         if (changed) settings.refresh_wallpaper_theme();
-        return (ui_update_fd < 0 && producer_changed()) || changed || map_changed || native_changed || btime_changed;
+        return (ui_update_fd < 0 && producer_changed()) || changed || map_changed || native_changed || launcher_changed || center_changed || sandbox_popup_changed || btime_changed;
     });
 
     if (settings.inotify_fd >= 0) {

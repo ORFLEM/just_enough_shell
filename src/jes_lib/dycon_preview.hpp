@@ -59,7 +59,8 @@ struct IconPreviewState {
 };
 
 // A view-only control: it changes neither host state nor plugin settings.
-inline void attach_preview(facet::Plugin& plugin,const std::string& prefix) {
+template<class Registry>
+void attach_preview(Registry& plugin,const std::string& prefix) {
     using Props=RuntimeSpectralium;
     using States=std::unordered_map<std::string,std::shared_ptr<IconPreviewState>>;
     plugin.component("JES.dycon.Preview",[prefix,states=std::make_shared<States>()]

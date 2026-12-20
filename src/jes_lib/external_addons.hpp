@@ -2,6 +2,8 @@
 #include "bar/popups/center_plugins.hpp"
 #include "plugin_host/client.hpp"
 #include "jwindow/isolated_panel_view.hpp"
+#include "jes_lib/mvp_session.hpp"
+#include "jes_lib/mvp_facet.hpp"
 #include <cctype>
 #include <set>
 #include <thread>
@@ -13,7 +15,7 @@ struct ExternalAddons {
     using Json = nlohmann::json;
     using Path = std::filesystem::path;
     struct Manifest { Path dir; std::string name, raw; Json json; };
-    static std::vector<Manifest> discover(const Path& root=plugin_config.root()) {
+    static std::vector<Manifest> discover(const Path& root=plugin_config.root(),bool include_sandbox=false) {
         std::vector<Manifest> result;
         if (root.empty()) return result;
         for (auto dir:plugin_sources::paths(root,plugin_config.folders)) {
@@ -24,7 +26,8 @@ struct ExternalAddons {
             try {
                 auto raw=CenterPlugins::read(dir/"addon.plugin.json",16*1024);
                 auto j=Json::parse(raw);
-                if (plugin_api::facet_manifest(j) && plugin_config.authorized(id,j)) result.push_back({std::move(dir),std::move(id),std::move(raw),std::move(j)});
+                if ((plugin_api::facet_manifest(j) || (include_sandbox && plugin_api::sandbox_manifest(j)))
+                    && plugin_config.authorized(id,j)) result.push_back({std::move(dir),std::move(id),std::move(raw),std::move(j)});
             } catch (const std::exception&) {}
         }
         std::ranges::sort(result,{},&Manifest::name);
@@ -54,15 +57,26 @@ struct ExternalAddons {
         pattern.replace(mark,7,encoded);
         return https(pattern)?pattern:std::string{};
     }
-    struct Launcher { std::string key,title,placeholder,search; Json rows; std::string icon; };
+    struct Launcher { std::string key,title,placeholder,search; Json rows; std::string icon; std::shared_ptr<mvp::Session> isolated; };
     static std::vector<Launcher> launcher(const Path& root=plugin_config.root()) {
         std::vector<Launcher> out;
-        for (const auto& m:discover(root)) try {
+        for (const auto& m:discover(root,true)) try {
             if (!m.json.value("enabled",false)) continue;
             const auto v=m.json.find("launcher");
             if (v==m.json.end()) continue;
+            const bool sandbox=plugin_api::sandbox_manifest(m.json);
+            if(!sandbox && CenterPlugins::public_sandbox_package(m.dir)) continue;
             Launcher tab{"runtime."+m.name,CenterPlugins::string(*v,"title",80),
-                CenterPlugins::string(*v,"placeholder",120),v->value("search_url",std::string{}),Json::array()};
+                sandbox ? std::string{} : CenterPlugins::string(*v,"placeholder",120),
+                sandbox ? std::string{} : v->value("search_url",std::string{}),Json::array()};
+            if(sandbox) {
+                const auto uuid=PluginConfig::field(m.json,"uuid");
+                const auto* consent=plugin_config.find_exact(uuid);
+                if(!consent||v->contains("search_url")||v->contains("rows")) continue;
+                tab.isolated=CenterPlugins::sandbox_session(m.dir,m.json,m.raw,*consent,*v,"launcher."+uuid+"/"+m.name);
+                if(out.size()<8) out.push_back(std::move(tab));
+                continue;
+            }
             if (!tab.search.empty() && url_for(tab.search,"probe").empty()) continue;
             // An optional glyph in the configured icon font, not a file or command.
             if (const auto i = v->find("icon"); i != v->end() && i->is_string()) {
@@ -217,15 +231,20 @@ struct JwindowAddons {
         Path source_dir;
     };
     std::shared_ptr<Worker> visible_worker;
+    std::shared_ptr<mvp::Session> visible_isolated;
     void visible(int tab) {
         const auto* t=at(tab);
+        const auto next=t?t->isolated:nullptr;
+        if(visible_isolated && visible_isolated!=next)visible_isolated->canceled->store(true);
+        visible_isolated=next;
         auto worker=t?t->worker:nullptr;
         if(worker==visible_worker)return;
         visible_worker=worker;
         if(visible_worker)visible_worker->request();
     }
     bool tick() {
-        return visible_worker && visible_worker->tick();
+        const bool changed=visible_worker && visible_worker->tick();
+        return (visible_isolated && visible_isolated->tick()) || changed;
     }
     Path root;
     std::vector<int> pages{0,1};
@@ -237,15 +256,35 @@ struct JwindowAddons {
         std::unordered_map<std::string,Tab> previous;
         for (auto& t:tabs) previous.emplace(t.key,std::move(t));
         tabs.clear();
-        for (const auto& m:ExternalAddons::discover(root.empty()?plugin_config.root():root)) {
+        for (const auto& m:ExternalAddons::discover(root.empty()?plugin_config.root():root,true)) {
             if (int(tabs.size())>=limit) break;
+            bool sandbox=plugin_api::sandbox_manifest(m.json);
             try {
+                if(!sandbox && CenterPlugins::public_sandbox_package(m.dir)) {
+                    sandbox=true;
+                    throw std::runtime_error("sandbox package requires a sandbox Jwindow manifest");
+                }
                 if (!m.json.value("enabled",false)) continue;
                 const auto v=m.json.find("jwindow");
                 if (v==m.json.end()) continue;
                 const auto* entry=plugin_config.authorized(m.name,m.json);
                 if (!entry) continue;
                 auto config=PluginConfig::settings(*entry,m.json);
+                if(sandbox) {
+                    const auto uuid=PluginConfig::field(m.json,"uuid");
+                    auto session=CenterPlugins::sandbox_session(m.dir,m.json,m.raw,*entry,*v,
+                        "jwindow.sandbox."+uuid);
+                    if(const auto old=previous.find(m.name);old!=previous.end()&&
+                       CenterPlugins::same_sandbox(old->second.isolated,session)) {
+                        tabs.push_back(std::move(old->second)); continue;
+                    }
+                    CenterPlugins::Tile tile{.key=m.name,.title=CenterPlugins::string(*v,"title",120)};
+                    tabs.push_back({std::move(tile),m.raw,{},config});
+                    tabs.back().source_dir=m.dir;
+                    tabs.back().isolated_view=std::make_shared<mvp_facet::Replay>(session->key);
+                    tabs.back().isolated=std::move(session);
+                    continue;
+                }
                 if (v->contains("native_library")||v->contains("native_src")) {
                     const bool source=v->contains("native_src");
                     if(source && v->contains("native_library"))continue;
@@ -318,7 +357,7 @@ struct JwindowAddons {
                 tabs.back().source_dir=m.dir;
             } catch (const std::exception& e) {
                 renderer.report(m.name,e.what());
-                if (auto old=previous.find(m.name);old!=previous.end()&&old->second.source_dir==m.dir)
+                if (auto old=previous.find(m.name);!sandbox&&old!=previous.end()&&old->second.source_dir==m.dir)
                     tabs.push_back(std::move(old->second));
             }
         }
@@ -339,7 +378,10 @@ struct JwindowAddons {
             vw::Scene s; s.width=std::max(1.f,width); s.height=std::max(1.f,height);
             vw::Ui plugin(s);
             vw::Widget result;
-            if(t->blocked_legacy) {
+            if(t->isolated) {
+                result=CenterPlugins::build(*t,plugin,width,height,pad,gap,font,
+                    [this,weak=std::weak_ptr(t->isolated)]{return visible_isolated&&visible_isolated==weak.lock();});
+            } else if(t->blocked_legacy) {
                 result=spectralium::Text(plugin,{.text="Legacy native ABI: migration required",
                     .place={.x=pad,.y=pad},.size=font,.max_width=std::max(1.f,width-2.f*pad),.max_lines=1});
             } else if(auto worker=t->worker) {

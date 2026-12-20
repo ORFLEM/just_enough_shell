@@ -1,0 +1,20 @@
+let [ JES.spectralium as S, JES.dycon as D ] in
+
+view Panel(width, height, pad, gap, font) {
+  S.Rectangle(width: width, height: height, color: "bg2") {
+    S.Text(text: "Counter: " + state.count, size: font, place: { x: pad, y: pad })
+    D.Icon(name: "add", size: 18, place: { x: width - pad - 18, y: pad })
+    S.Scroll(tag: "history", width: width - pad * 2, height: height - pad * 2 - 76,
+             gap: gap, place: { x: pad, y: pad + 26 }) {
+      for item in state.history {
+        S.Text(text: item, size: font, max_width: width - pad * 2)
+      }
+    }
+    S.Input(tag: "value", width: width - pad * 2 - 88, height: 36, reset: state.count,
+            place: { x: pad, y: height - pad - 36 },
+            on_submit: (text) => actions.call("submit", { value: text }))
+    S.Button(tag: "plus", label: "+1", width: 80, height: 36,
+             place: { x: width - pad - 80, y: height - pad - 36 },
+             on_click: () => actions.call("increment", { by: 1 }))
+  }
+}

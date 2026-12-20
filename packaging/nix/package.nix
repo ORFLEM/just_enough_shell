@@ -5,6 +5,7 @@
   ninja,
   pkg-config,
   makeWrapper,
+  bubblewrap,
   fontconfig,
   mesa,
   shaderc,
@@ -66,7 +67,11 @@ clangStdenv.mkDerivation {
     (lib.getLib networkmanager)
   ];
 
-  cmakeFlags = [ "-DJES_BUILD_LOCKSCREEN=ON" "-DJES_SYSTEMD_LIBRARY=${lib.getLib systemd}/lib/libsystemd.so.0" ];
+  cmakeFlags = [
+    "-DJES_BUILD_LOCKSCREEN=ON"
+    "-DJES_SYSTEMD_LIBRARY=${lib.getLib systemd}/lib/libsystemd.so.0"
+    "-DJES_BWRAP_EXECUTABLE=${lib.getBin bubblewrap}/bin/bwrap"
+  ];
 
   postFixup = ''
     wrapProgram "$out/bin/jes-cli" --prefix PATH : ${
@@ -74,8 +79,17 @@ clangStdenv.mkDerivation {
     }
     wrapProgram "$out/bin/jes-lock" --prefix PATH : ${lib.makeBinPath [ ffmpeg ]} --run 'if [ ! -r /run/opengl-driver/share/vulkan/icd.d/lvp_icd.x86_64.json ]; then export VK_ADD_DRIVER_FILES="''${VK_ADD_DRIVER_FILES:+$VK_ADD_DRIVER_FILES:}${mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json"; fi'
     wrapProgram "$out/bin/jes-theme-index" --prefix PATH : ${lib.makeBinPath [ ffmpeg ]}
+    # Capture only the immutable runtime store outputs this trusted runner links.
+    facetRoots="$("${lib.getBin clangStdenv.cc.libc}/bin/ldd" "$out/bin/jes-facet-runner" |
+      awk '{ for(i=1;i<=NF;i++) if(index($i,"/nix/store/")==1) print $i }' |
+      while IFS= read -r library; do
+        printf '%s\n' "$library" "$(readlink -f "$library")"
+      done |
+      awk -F/ 'NF>=4 && $2=="nix" && $3=="store" { print "/nix/store/" $4 }' |
+      sort -u | paste -sd: -)"
     wrapProgram "$out/bin/jes-daemon" \
       --run 'if [ ! -r /run/opengl-driver/share/vulkan/icd.d/lvp_icd.x86_64.json ]; then export VK_ADD_DRIVER_FILES="''${VK_ADD_DRIVER_FILES:+$VK_ADD_DRIVER_FILES:}${mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json"; fi' \
+      --set JES_FACET_RUNTIME_ROOTS "$facetRoots" \
       --set VW_GLSLC "${lib.getBin shaderc}/bin/glslc" \
       --prefix PATH : ${
         lib.makeBinPath [

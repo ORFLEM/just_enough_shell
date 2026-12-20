@@ -16,7 +16,7 @@ NAME = re.compile(r"[A-Za-z0-9_.-]{1,80}\Z")
 UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\Z")
 LIMIT = 16 * 1024 * 1024
 MANIFEST_LIMIT = 16 * 1024
-FORMAT = b"jes-runtime-bundle-v1\0"
+FORMAT = b"mvp-exec-2-jes-runtime-bundle-v1\0"
 
 
 def read_archive(path):
@@ -72,6 +72,15 @@ def identity(z, prefix, entries):
     uuid, name = public.get("uuid"), public.get("name")
     if not isinstance(uuid, str) or not UUID.fullmatch(uuid) or not isinstance(name, str) or not name.strip():
         raise ValueError("package requires a name and a UUID")
+    executable = None
+    if public.get("api_version") in ("1.3.0-beta.1", "1.3.0") and "backend" in public:
+        backend = public["backend"]
+        entry = backend.get("entry") if isinstance(backend, dict) else None
+        if not isinstance(entry, str) or not NAME.fullmatch(entry) or entry in (".", ".."):
+            raise ValueError("invalid backend entry")
+        executable = prefix + (entry,)
+        if executable not in entries or entries[executable].is_dir():
+            raise ValueError("missing backend entry")
     for entry in ("addon.plugin.json", "center.plugin.json"):
         if prefix + (entry,) not in entries:
             continue
@@ -79,6 +88,7 @@ def identity(z, prefix, entries):
         if (addon.get("uuid"), addon.get("name"), addon.get("api_version")) != (
                 uuid, name, public.get("api_version")):
             raise ValueError(f"{entry} identity differs from manifest.json")
+    return executable
 
 
 def private_dir(path, create=True):
@@ -104,7 +114,7 @@ def stage(path, cache):
         return dest
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         prefix, entries = members(z, name)
-        identity(z, prefix, entries)
+        executable = identity(z, prefix, entries)
         with tempfile.TemporaryDirectory(prefix=".prepare-", dir=directory) as tmp:
             work = Path(tmp) / name
             work.mkdir(mode=0o700)
@@ -116,6 +126,8 @@ def stage(path, cache):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with z.open(i) as source, target.open("xb") as out:
                     shutil.copyfileobj(source, out, length=65536)
+                if parts == executable:
+                    target.chmod(0o700)
             try:
                 work.rename(dest)
             except OSError:

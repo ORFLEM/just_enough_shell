@@ -1,5 +1,6 @@
 #include "osd/osd.hpp"
 #include "osd/plugin_events.hpp"
+#include "osd/sandbox_events.hpp"
 #include "osd/osd.facet.hpp"
 
 #include "jes_theme.hpp"
@@ -49,6 +50,7 @@ struct Entry {
     int dycon_icon = -1;
     std::string body;
     bool compact_event = false;
+    std::shared_ptr<sandbox_osd::Frame> facet_event;
 };
 
 struct Input {
@@ -74,6 +76,7 @@ struct Osd::State {
     std::vector<Demo> demos;
     Clock::time_point addon_scan{};
     plugin_events::Inbox events;
+    sandbox_osd::Registry facet_events;
     bool quiet=false;
 
     bool refresh_events() {
@@ -96,6 +99,7 @@ struct Osd::State {
                 } else {
                     row.label=event.text.empty()?event.title+" · "+event.body:event.text;
                 }
+                row.facet_event=sandbox_osd::start(facet_events,owner,event);
                 put(std::move(row));
             });
         if (changed) arm();
@@ -103,10 +107,24 @@ struct Osd::State {
     }
 
     void reload_events() {
-        events.sync(ExternalAddons::event_osd(),plugin_bar::read_payload);
+        auto owners=ExternalAddons::event_osd();
+        auto updated=sandbox_osd::discover(owners);
+        for(const auto& [uuid,view]:updated)owners.insert(uuid);
+        events.sync(owners,plugin_bar::read_payload);
+        bool changed=false;
+        for(auto& row:entries) if(row.facet_event) {
+            const auto view=updated.find(std::string_view(row.id).substr(6));
+            const auto old=facet_events.find(std::string_view(row.id).substr(6));
+            if(view==updated.end()||old==facet_events.end()||!view->second->failure.empty()||
+               !CenterPlugins::same_sandbox(view->second,old->second)) {
+                row.facet_event.reset();
+                changed=true;
+            }
+        }
+        facet_events=std::move(updated);
         if (std::erase_if(entries,[&](const Entry& e){
                 return e.id.starts_with("event.") && !events.owns(std::string_view(e.id).substr(6));
-            })) {
+            }) || changed) {
             arm();
             wake_ui(update_fd);
         }
@@ -154,7 +172,10 @@ struct Osd::State {
             }
             queued=true;
         }
-        if (queued) wake_ui(update_fd);
+        bool rendered=false;
+        for(auto& row:entries)
+            if(row.facet_event&&row.expires>now&&row.facet_event->tick()) rendered=true;
+        if (queued||rendered) wake_ui(update_fd);
     }
 
     State(int fd, const std::string& scripts, fs::path config) : update_fd(fd), plugins_path(std::move(config)) {
@@ -349,7 +370,14 @@ void Osd::draw(vw::Ui& ui, const vw::Output& output, float bottom_inset) {
         if (bottom + height + row_gap + row_height > output.height) break;
         const float amount = entry.percent ? vw::animate(key + ".fill", (progress - 4) * entry.amount / 100.f,
             {.duration = duration, .easing = vw::Easing::out_cubic}) : 0.f;
-        const auto item = views::OsdRow(ui, entry, width, row_height, full_height, amount, progress);
+        auto art=entry.facet_event?entry.facet_event->draw():std::nullopt;
+        auto item = vw::Widget{};
+        if(art) {
+            item=views::OsdBackdrop(ui,width,row_height,full_height);
+            auto ink=std::move(*art);
+            sandbox_osd::ink(ui,ink,width,row_height);
+            item.end=ui.scene().rectangles.size();
+        } else item=views::OsdRow(ui,entry,width,row_height,full_height,amount,progress);
         height += row_gap;
         widgets.emplace_back(item, height);
         height += row_height;

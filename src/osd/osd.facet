@@ -26,3 +26,9 @@ view OsdRow(item, width, height, fullHeight, fill, progress) {
         }
     }
 }
+
+view OsdBackdrop(width, height, fullHeight) {
+    S.Clip(width: width, height: height, radius: 8, depth: 0) {
+        S.Rectangle(width: width, height: fullHeight, gradient: "popup", opacity: 0.85, radius: 8, depth: 0)
+    }
+}

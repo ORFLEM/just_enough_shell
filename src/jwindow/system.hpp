@@ -97,7 +97,7 @@ struct Jwindow {
         return "JES version:     Rolling Release [" JES_INSTALLED_CALVER "]";
     }
     std::string jes_plugin_api() const {
-        return "JES Plugin API:  " + std::string(plugin_api::version);
+        return "JES Plugin API:  " + std::string(plugin_api::sandbox_version);
     }
     struct Row { std::string label, value; };
     std::array<Row, 8> rows{{{"System", "—"}, {"Kernel", "—"}, {"WM", "—"},

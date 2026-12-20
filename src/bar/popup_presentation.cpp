@@ -124,11 +124,13 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
         }
         launcher.previews.begin();
         ui.fade(views::Launcher(ui,launcher,launcher_actions),float(reveal));
+        if(launcher.sandbox_active()) ui.fade(launcher.draw_sandbox(ui),float(reveal));
         launcher.previews.end();
         ui.keyboard([&](const vw::KeyEvent& key) {
             if (key.name == "Escape") launcher.close();
             else if (key.shift && key.name == "Left") launcher.switch_tab(-1);
             else if (key.shift && key.name == "Right") launcher.switch_tab(1);
+            else if (launcher.sandbox_active()) return false;
             else if (key.name == "Down" || (key.ctrl && key.name == "n")) launcher.move(1);
             else if (key.name == "Up" || (key.ctrl && key.name == "p")) launcher.move(-1);
             else if (key.name == "Return" || key.name == "KP_Enter") launcher.submit();

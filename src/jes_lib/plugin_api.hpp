@@ -7,6 +7,8 @@ namespace JES::plugin_api {
 inline constexpr std::string_view project_id = "Just Enough Shell";
 inline constexpr std::string_view version = "1.2.0";
 inline constexpr std::string_view live_bar_version = "1.1.0";
+inline constexpr std::string_view sandbox_version = "1.3.0-beta.1";
+inline constexpr std::string_view sandbox_preview_version = "1.3.0";
 inline constexpr std::string_view legacy_version = "1.0.0";
 
 inline bool declares(const nlohmann::json& manifest, std::string_view expected) {
@@ -30,5 +32,18 @@ inline bool matches(const nlohmann::json& manifest) {
 inline bool facet_manifest(const nlohmann::json& manifest) {
     const auto schema = manifest.find("api");
     return schema != manifest.end() && schema->is_number_integer() && *schema == 1 && matches(manifest);
+}
+inline bool sandbox_declared(const nlohmann::json& manifest) {
+    return declares(manifest, sandbox_version) || declares(manifest, sandbox_preview_version);
+}
+
+inline bool same_sandbox_api(const nlohmann::json& first, const nlohmann::json& second) {
+    return sandbox_declared(first) && declares(second, first.at("api_version").get_ref<const std::string&>());
+}
+
+inline bool sandbox_manifest(const nlohmann::json& manifest) {
+    const auto schema=manifest.find("api");
+    return schema!=manifest.end() && schema->is_number_integer() && *schema==1
+        && sandbox_declared(manifest);
 }
 } // namespace JES::plugin_api

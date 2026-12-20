@@ -3,6 +3,8 @@
 #include "jes_lib/runtime_dycon.hpp"
 #include "jes_lib/dycon_catalog_runtime.hpp"
 #include "jes_lib/plugin_sources.hpp"
+#include "jes_lib/mvp_facet.hpp"
+#include "jes_lib/mvp_session.hpp"
 #include <nlohmann/json.hpp>
 #include <cerrno>
 #include <cstdio>
@@ -25,6 +27,8 @@ struct CenterPlugins {
         int w=1,h=1,x=0,y=0,order=0;
         bool clipboard=false,jwindow=false;
         std::shared_ptr<facet::Plugin> plugin;
+        std::shared_ptr<mvp::Session> isolated;
+        std::shared_ptr<mvp_facet::Replay> isolated_view;
     };
     struct Folder { Path path; std::string manifest; Json identity, config; std::map<std::string,std::string> files; std::vector<Tile> tiles; };
     Path root;
@@ -91,7 +95,88 @@ struct CenterPlugins {
             throw std::runtime_error(std::string("некорректный размер или порядок: ")+key);
         return i->get<int>();
     }
-    static vw::Widget build(const Tile& t,vw::Ui& ui,float w,float h,float pad,float gap,float font) {
+    static bool public_sandbox_package(const Path& dir) {
+        if(!regular(dir/"manifest.json"))return false;
+        try {
+            return plugin_api::sandbox_declared(mvp_facet::parse_wire(read(dir/"manifest.json",16*1024)));
+        } catch(...) {return false;}
+    }
+    // The sandbox manifest, public identity and local grant are checked once
+    // through the same gate for Jwindow, Plugin Center, and bar popups.
+    static std::shared_ptr<mvp::Session> sandbox_session(const Path& dir,const Json& surface_manifest,
+            std::string_view surface_raw,const PluginConfig::Entry& consent,const Json& view_spec,std::string scope) {
+        const auto uuid=PluginConfig::field(surface_manifest,"uuid");
+        const auto name=PluginConfig::field(surface_manifest,"name");
+        if(!plugin_api::sandbox_manifest(surface_manifest)||!consent.active||
+           !PluginConfig::valid_uuid(uuid)||uuid!=consent.uuid||name.empty()||!regular(dir/"manifest.json"))
+            throw std::runtime_error("invalid sandbox plugin identity");
+        const auto raw=read(dir/"manifest.json",16*1024);
+        const auto pub=mvp_facet::parse_wire(raw);
+        if(!plugin_api::same_sandbox_api(pub,surface_manifest)||
+           PluginConfig::field(pub,"uuid")!=uuid||PluginConfig::field(pub,"name")!=name)
+            throw std::runtime_error("sandbox manifest identity mismatch");
+        const auto source=string(view_spec,"source",80);
+        if(!token(source)||!source.ends_with(".facet")||!regular(dir/source))
+            throw std::runtime_error("invalid sandbox Facet source");
+        auto session=std::make_shared<mvp::Session>();
+        session->package=dir;
+        session->source=read(dir/source,48*1024);
+        session->view=string(view_spec,"view",80);
+        session->settings=PluginConfig::settings(consent,surface_manifest);
+        // Local broker settings are never request payload or UI state.
+        session->settings.erase("mvp_read_file");
+        session->settings.erase("mvp_model_port");
+        session->key=std::move(scope);
+        std::string stamp=raw+std::string(surface_raw)+session->source+session->view;
+        if(const auto backend=pub.find("backend");backend!=pub.end()) {
+            session->entry=string(*backend,"entry",80);
+            if(!token(session->entry)||!regular(dir/session->entry))
+                throw std::runtime_error("invalid sandbox backend entry");
+            // Duplicate crash suppression; not a signature or authenticity proof.
+            stamp+=std::to_string(std::filesystem::file_size(dir/session->entry));
+            stamp+=std::to_string(std::filesystem::last_write_time(dir/session->entry).time_since_epoch().count());
+        }
+        const auto caps=pub.value("api_request",Json::array());
+        if(!caps.is_array()||caps.size()>24) throw std::runtime_error("invalid sandbox permission list");
+        for(const auto& cap:caps)
+            if(cap.is_string() && token(cap.get_ref<const std::string&>(),48))
+                session->policy.requested.push_back(cap.get<std::string>());
+            else throw std::runtime_error("invalid sandbox permission");
+        session->grant_read(consent.values);
+        session->grant_model(consent.values);
+        session->disabled=mvp::Session::quarantine(uuid,std::to_string(std::hash<std::string>{}(stamp)));
+        std::error_code e;
+        if(!session->disabled.empty()&&std::filesystem::exists(session->disabled,e))
+            session->failure="Plugin disabled after a previous runtime failure";
+        return session;
+    }
+    static bool same_sandbox(const std::shared_ptr<mvp::Session>& a,const std::shared_ptr<mvp::Session>& b) {
+        if(!a||!b||a->package!=b->package||a->key!=b->key||a->source!=b->source||a->view!=b->view||
+           a->entry!=b->entry||a->settings!=b->settings||a->disabled!=b->disabled||
+           a->policy.requested!=b->policy.requested||a->model_port!=b->model_port||
+           bool(a->chosen_file)!=bool(b->chosen_file)) return false;
+        if(!a->chosen_file) return true;
+        struct stat x{},y{};
+        return ::fstat(*a->chosen_file,&x)==0 && ::fstat(*b->chosen_file,&y)==0 &&
+            x.st_dev==y.st_dev && x.st_ino==y.st_ino;
+    }
+
+    static vw::Widget build(const Tile& t,vw::Ui& ui,float w,float h,float pad,float gap,float font,
+                            const std::function<bool()>& visible={}) {
+        if(t.isolated) {
+            const auto& session=t.isolated;
+            if(!visible||visible()) session->resize({w,h,pad,gap,font});
+            if(!session->failure.empty()||session->generation==0)
+                return spectralium::Text(ui,{.text=session->failure.empty()?"Loading plugin…":session->failure,
+                    .place={.x=pad,.y=pad},.size=font,.max_width=std::max(1.f,w-2.f*pad),.max_lines=3});
+            try {
+                return t.isolated_view->render(ui,session->nodes,w,h,
+                    [visible,weak=std::weak_ptr(session),generation=session->generation](Json event) {
+                        if(visible && !visible())return;
+                        if(auto live=weak.lock()) live->queue(std::move(event),generation);
+                    });
+            } catch(...) {session->block("Invalid plugin UI scene");throw;}
+        }
         const std::array<facet::Value,5> args{w,h,pad,gap,font};
         return t.plugin->view(ui,t.view,args);
     }
@@ -127,12 +212,18 @@ struct CenterPlugins {
             seen.insert(name);
             if(const auto old=active.find(name);old!=active.end() && old->second.path!=dir)
                 active.erase(old);
+            bool sandbox=false;
             try {
                 Folder f;
                 f.path=dir;
                 f.manifest=read(dir/"center.plugin.json",16*1024);
                 const auto j=Json::parse(f.manifest);
-                if (!plugin_api::facet_manifest(j)) {
+                sandbox=plugin_api::sandbox_manifest(j);
+                if(!sandbox && public_sandbox_package(dir)) {
+                    sandbox=true;
+                    throw std::runtime_error("sandbox package requires a sandbox tile manifest");
+                }
+                if (!sandbox && !plugin_api::facet_manifest(j)) {
                     // An explicit version mismatch must not keep old code active.
                     active.erase(name);
                     throw std::runtime_error("неподдерживаемая версия манифеста");
@@ -147,23 +238,37 @@ struct CenterPlugins {
                 for (const auto& t:declared) {
                     const auto src=string(t,"source",80);
                     if (!token(src) || !src.ends_with(".facet")) throw std::runtime_error("source должен быть именем .facet в папке плагина");
-                    if (!f.files.contains(src)) f.files.emplace(src,read(dir/src,64*1024));
+                    if (!sandbox && !f.files.contains(src)) f.files.emplace(src,read(dir/src,64*1024));
                 }
                 const auto old=active.find(name);
-                if (old!=active.end() && old->second.manifest==f.manifest && old->second.files==f.files && old->second.config==f.config) continue;
+                if (!sandbox && old!=active.end() && old->second.manifest==f.manifest &&
+                    old->second.files==f.files && old->second.config==f.config) continue;
                 const auto capabilities=j.value("permissions",Json::array());
                 std::set<std::string> ids;
                 for (const auto& t:declared) {
                     const auto src=string(t,"source",80);
                     const auto id=string(t,"id",80);
                     if (!token(id) || !ids.insert(id).second) throw std::runtime_error("дублирующийся или некорректный id");
-                    auto plugin=std::make_shared<facet::Plugin>(facet::Plugin::parse(f.files.at(src),(dir/src).string()));
                     Tile tile{.key=name+"."+id,.title=string(t,"title",120),.view=string(t,"view",80),.owner=name,
                        .w=small_int(t,"colSpan",1,1,cols),.h=small_int(t,"rowSpan",1,1,rows),
                        .order=small_int(t,"order",0,-100000,100000),
-                       .clipboard=permission(capabilities,"clipboard.palette"),
-                       .jwindow=permission(capabilities,"jwindow.open"),
-                       .plugin=std::move(plugin)};
+                       .clipboard=!sandbox&&permission(capabilities,"clipboard.palette"),
+                       .jwindow=!sandbox&&permission(capabilities,"jwindow.open")};
+                    if(sandbox) {
+                        const auto scope="center.sandbox."+PluginConfig::field(j,"uuid")+"."+id;
+                        tile.isolated=sandbox_session(dir,j,f.manifest,*entry,t,scope);
+                        if(old!=active.end()) {
+                            const auto previous=std::ranges::find(old->second.tiles,tile.key,&Tile::key);
+                            if(previous!=old->second.tiles.end()&&same_sandbox(previous->isolated,tile.isolated)) {
+                                tile.isolated=previous->isolated;
+                                tile.isolated_view=previous->isolated_view;
+                            }
+                        }
+                        if(!tile.isolated_view) tile.isolated_view=std::make_shared<mvp_facet::Replay>(scope);
+                        f.tiles.push_back(std::move(tile));
+                        continue;
+                    }
+                    tile.plugin=std::make_shared<facet::Plugin>(facet::Plugin::parse(f.files.at(src),(dir/src).string()));
                     attach_ui(*tile.plugin,"center."+tile.key+".");
                     placeholder_data(*tile.plugin);
                     tile.plugin->set("settings",RuntimeSpectralium::settings(f.config));
@@ -175,7 +280,10 @@ struct CenterPlugins {
                 }
                 active.insert_or_assign(name,std::move(f));
                 errors.erase(name);
-            } catch (const std::exception& err) {report(name,err.what());}
+            } catch (const std::exception& err) {
+                if(sandbox) active.erase(name);
+                report(name,err.what());
+            }
         }
         std::erase_if(active,[&](const auto& e){return !seen.contains(e.first);});
         std::vector<Tile> tiles;
