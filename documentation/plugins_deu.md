@@ -1,5 +1,7 @@
 # Anleitung zur Plugin-Erstellung
 
+Für neue Facet-Plugins in der Sandbox verwende mit einem aktuellen JES-Build die [Plugin-API 1.3.0-beta.2](plugin-sandbox-mvp.md). Sie beschreibt Jwindow-Größen, Scrollleisten, das isolierte Backend und den [lokalen Broker mit Streaming](plugin-local-service-beta.md). Der folgende Leitfaden beschreibt die älteren Plugin-Formate.
+
 Verwende für neue Plugins die **Plugin-API 1.1.0**. Sie unterstützt Live-Bar-Widgets und kann einen Tab desselben Add-ons öffnen. Plugins für **1.0.0** bleiben kompatibel; die Jwindow-Worker-ABI bleibt unverändert. [Live-Bar 1.1](plugin-bar-1.1.md) · [Aufgaben von Host und Add-on](plugin-api-architecture.md).
 
 Der [API-Entwurf 1.2](plugin-bar-1.2-draft.md) ist experimentell und für 1.1-Plugins nicht nötig.

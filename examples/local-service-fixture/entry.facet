@@ -1,0 +1,14 @@
+let [ JES.spectralium as S ] in
+
+view Panel(width, height, pad, gap, font) {
+    S.Rectangle(width: width, height: height, color: "bg2") {
+        S.Text(text: service.status + ": " + service.events.length,
+               size: font, place: { x: pad, y: pad })
+        S.Button(tag: "start", label: "Start", width: 90, height: 32,
+                 place: { x: pad, y: pad + 26 },
+                 on_click: () => actions.call("start", null))
+        S.Button(tag: "cancel", label: "Stop", width: 90, height: 32,
+                 place: { x: pad + 90 + gap, y: pad + 26 },
+                 on_click: () => actions.call("service.cancel", null))
+    }
+}

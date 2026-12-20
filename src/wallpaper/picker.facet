@@ -308,24 +308,12 @@ view WallpaperPicker(state, actions, width, height, previewHeight, shellRadius, 
                 }
             }
             if viewport.maximum > 0 {
-                let trackInset = gridHeight > 8 ? subInset : 0.0
-                let trackLength = gridHeight - 2 * trackInset
-                let thumbHeight = viewport.thumb_height * trackLength / gridHeight
-                let thumbY = viewport.thumb_y * trackLength / gridHeight
-                S.Rectangle(width: 10, height: trackLength, depth: 1, color: "backgroundAlt2",
-                    opacity: 0.45, place: { x: gridWidth + gap, y: trackInset },
-                    on_drag_start: (event) => state.begin_track_drag(event.y - surfaceY - gridY - trackInset, thumbY, thumbHeight, trackLength, viewport.maximum, viewport.offset),
-                    on_drag: (event) => state.drag_scroll(event.dy, viewport.maximum, trackLength - thumbHeight),
-                    on_drag_end: (event) => state.end_scroll_drag()) {
-                    S.Rectangle(width: 10, height: thumbHeight, depth: 1.2, color: "transparent", place: { x: 0, y: thumbY }) {
-                        S.Rectangle(width: 10 - 2 * subInset, height: thumbHeight, depth: 1.2, color: "accent", opacity: 1.0,
-                            place: { x: subInset, y: 0 })
-                        if !state.scroll_thumb_pressed() {
-                            S.Rectangle(width: 10 - 2 * subInset, height: thumbHeight, depth: 1.2, color: "lockBlack", opacity: 0.23,
-                                place: { x: subInset, y: 0 })
-                        }
-                    }
-                }
+                S.ScrollBar(width: 10, height: gridHeight, vertical: true, viewport: gridHeight,
+                    maximum: viewport.maximum, value: viewport.offset, pressed: state.scroll_thumb_pressed(),
+                    place: { x: gridWidth + gap, y: 0 },
+                    on_drag_start: (event) => state.begin_track_drag(event.y - surfaceY - gridY, gridHeight, viewport.maximum, viewport.offset),
+                    on_drag: (event) => state.drag_scroll(event.dy, gridHeight, viewport.maximum),
+                    on_drag_end: (event) => state.end_scroll_drag())
             }
         }
         if state.rows.length == 0 {

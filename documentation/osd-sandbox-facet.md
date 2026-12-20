@@ -1,4 +1,4 @@
-# Passive Facet content for event OSD (Plugin API 1.3.0-beta.1)
+# Passive Facet content for event OSD (Plugin API 1.3.0-beta.2)
 
 This extends the [event OSD format](plugin-event-osd-1.2.md); it does not
 replace the 1.2 JSON rendering path. The validated event still owns the
@@ -7,10 +7,10 @@ fallback text or percentage. JES owns position, width, the existing
 priority of volume/brightness. The viewer cannot capture mouse/keyboard
 or open its own surface.
 
-The package requests `osd` in its public 1.3.0-beta.1 `manifest.json`.
+The package requests `osd` in its public 1.3.0-beta.2 `manifest.json`.
 Both manifests use the same name/UUID; the local plugin record must
 activate that exact UUID and set `osd = true`. The add-on manifest
-uses `api: 1` and `api_version: "1.3.0-beta.1"`:
+uses `api: 1` and `api_version: "1.3.0-beta.2"`:
 
 ```json
 "osd": {"events": true, "source": "notify.facet", "view": "Notice"}

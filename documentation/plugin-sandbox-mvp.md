@@ -1,8 +1,8 @@
-# JES Plugin API 1.3.0-beta.1
+# JES Plugin API 1.3.0-beta.2
 
 This API will stay in beta while the sandbox contract is tested. Use
-`1.3.0-beta.1` for new manifests. The local MVP packages already issued as
-`1.3.0` still use the same sandbox path; versions must match across each
+`1.3.0-beta.2` for new manifests. Existing `1.3.0-beta.1` and local MVP
+`1.3.0` packages still use the sandbox; versions must match across each
 package’s manifests. The JES CalVer is independent.
 
 This is a test API, not a change to the installed profile or the legacy 1.0–1.2 loader.
@@ -11,7 +11,7 @@ Jwindow's left navigation is unchanged.
 
 ## Package and UI
 
-`manifest.json` declares the package identity, `api_version: "1.3.0-beta.1"`,
+`manifest.json` declares the package identity, `api_version: "1.3.0-beta.2"`,
 optional `backend: {"entry":"backend"}` and an `api_request` array. The
 backend is a packaged executable, not a shell command. `addon.plugin.json`
 declares the same identity/API and `jwindow: {"source":"entry.facet","view":"Panel"}`.
@@ -70,6 +70,9 @@ calls; results are returned as data. The plugin itself gets no network socket.
 This path is non-streaming and an abandoned request is stopped on the client
 side; it does not promise to cancel computation inside the model server.
 
+The separate [local service broker](plugin-local-service-beta.md) supports
+bounded streaming with an explicitly approved local operation.
+
 ## Rendering surfaces
 
 The same experimental package can define `source` and `view` for a Jwindow
@@ -78,7 +81,40 @@ tab, `center.plugin.json → tiles[]`, a bar widget's `popup`, or
 `toggle_popup` to open the bar popup. In Launcher the Facet view fills only
 the addon's results pane; the host retains the chrome and navigation.
 Facet and the optional backend use the same sandbox and permission model,
-with separate view state on each surface. Plugin
+with separate view state on each surface.
+
+### Jwindow size and Scroll
+
+For sandbox Jwindow views, optional `width` and `height` in the
+`jwindow` object are preferred **outer window** dimensions in logical pixels.
+Missing dimensions use the available monitor space. The shell clamps the
+size to the work area after its active bar and screen insets. Navigation stays
+on the left; `view Panel(width, height, pad, gap, font)` receives the actual
+available **content** size, excluding the tabs and chrome. Old non-sandbox
+views and the other surfaces retain their existing placement and sizes.
+
+```facet
+S.Scroll(tag: "history", width: width, height: height,
+         scrollbar: true, follow_end: true, scroll_to_end: state.jump_to_latest) {
+    // Render history rows here.
+}
+```
+
+- `follow_end: true` starts at the end and follows new content only when the
+  user was at or near the previous bottom. If they scroll up, their offset is
+  kept until they return to the bottom.
+- `scroll_to_end` is an optional non-negative integer revision (start it at
+  zero, increment on an explicit “jump to latest” action). A new revision
+  moves only that Scroll to its bottom once. Leaving both properties out keeps
+  ordinary wheel scrolling. Use a stable, unique `tag` per view.
+
+The scroll API does not expose offsets in other plugins or other surfaces.
+Set `scrollbar: true` to reserve a narrow draggable vertical rail. It shares
+the Wallpaper Picker thumb and its 3-pixel end insets. For custom layouts
+`S.ScrollBar(width, height, vertical, viewport, value, maximum)` supports
+either axis (`vertical: false` for horizontal); use `on_change` to receive
+the new value after a thumb drag. `S.Slider` is a separate 0–100 control:
+horizontal increases to the right, vertical increases upward. Plugin
 Center still has seven rows and three columns. The shell positions and clips
 each pane, tile or popup; plugins cannot create additional shell surfaces.
 

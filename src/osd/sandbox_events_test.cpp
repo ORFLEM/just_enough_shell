@@ -41,7 +41,7 @@ int main(int argc,char**) {
             {"name",name},{"uuid",id},{"osd",{{"events",true},{"source","panel.facet"},{"view","Panel"}}}};
         Json pub{{"api_version",version},{"name",name},{"uuid",id},
             {"api_request",grant?Json::array({"osd","fs.read","model.chat","media.capture.audio"}):Json::array()}};
-        if(version=="1.3.0-beta.1")pub["backend"]={{"entry","unused"}};
+        if(version=="1.3.0-beta.2")pub["backend"]={{"entry","unused"}};
         std::ofstream(dir/"manifest.json")<<pub;
         std::ofstream(dir/"unused")<<"not an executable; OSD must not even attempt it";
         std::ofstream(dir/"panel.facet")<<R"(
@@ -55,9 +55,9 @@ int main(int argc,char**) {
           }
         )";
     };
-    manifest(modern,uuid,"1.3.0-beta.1",true);
+    manifest(modern,uuid,"1.3.0-beta.2",true);
     manifest(legacy,old_uuid,"1.2.0",true);
-    manifest(denied,denied_uuid,"1.3.0-beta.1",false);
+    manifest(denied,denied_uuid,"1.3.0-beta.2",false);
     const auto data=temp/"chosen";
     std::ofstream(data)<<"synthetic";
     JES::plugin_config.folders=true;

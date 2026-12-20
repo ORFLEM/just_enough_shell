@@ -6,6 +6,7 @@
 #include "bar/popups/calendar.facet.hpp"
 #include "bar/popups/weather.facet.hpp"
 #include "jwindow/window.facet.hpp"
+#include "jwindow/sandbox_geometry.hpp"
 #include "launch/launcher.facet.hpp"
 #include "lock/preview.facet.hpp"
 #include "minimap/minimap.facet.hpp"
@@ -225,33 +226,43 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
         const float inset=std::max(0.f,JES::theme.wtw);
         const bool side=in_jwindow&&rails.side_bar();
         const float bar_extent=JES::theme.panelHeight()+inset;
-        const float max_w=std::max(1.f,std::min(sw-24.f,sw-2.f*inset-(side?bar_extent:0.f)));
-        const float target_w=in_jwindow ? std::max(1.f,std::min(max_w,lock_tab?1160.f:addon_tab?float(addon->width):std::min(about_width,1240.f)))
-                                       : std::clamp(sw-24.f,510.f,950.f);
+        const bool sandbox=addon && addon->isolated;
+        using jwindow_geometry::Edge;
+        const auto free=jwindow_geometry::available(sw,sh,inset,bar_extent,
+            side?(rails.right_bar()?Edge::right:Edge::left):(JES::theme.barOnTop?Edge::top:Edge::bottom));
+        if(sandbox && (free.width<1.f||free.height<1.f)) {
+            rails.jwindow_corner.observe(0.f,0.f,0.f);
+            return;
+        }
+        const float max_w=sandbox?free.width:std::max(1.f,std::min(sw-24.f,sw-2.f*inset-(side?bar_extent:0.f)));
+        const float target_w=sandbox?jwindow_geometry::target(max_w,addon->width,mvp_facet::viewport_limit)
+            :in_jwindow ? std::max(1.f,std::min(max_w,lock_tab?1160.f:addon_tab?float(addon->width):std::min(about_width,1240.f)))
+                        : std::clamp(sw-24.f,510.f,950.f);
         const float blocked_bottom=in_jwindow&&!side&&!JES::theme.barOnTop?bar_extent:0.f;
         const float bottom=std::max(0.f,sh-blocked_bottom);
         const float about_height=std::ceil(font*1.5f+2.f*gap+3.f+13.f*(font+gap)+2.f*pad+4.f);
-        const float max_h=std::max(1.f,side?sh-2*inset:std::min(sh-24.f-JES::theme.panelHeight(),bottom-2*inset));
-        const float target_h=in_jwindow?std::max(1.f,std::min(max_h,lock_tab?570.f:addon_tab?float(addon->height):about_height))
-                                      :std::clamp(sh-24.f,425.f,555.f);
-        const float w=in_jwindow?std::min(max_w,float(vw::animate("jwindow.width",target_w,
-            {.duration=.14*JES::theme.animations,.initial=target_w,.easing=vw::Easing::out_cubic}))):target_w;
-        const float h=in_jwindow?std::min(max_h,float(vw::animate("jwindow.height",target_h,
-            {.duration=.14*JES::theme.animations,.initial=target_h,.easing=vw::Easing::out_cubic}))):target_h;
-        const auto viewport=rails.lower_left_bounds(screen,sw,in_jwindow?bottom:sh,std::max(h,target_h),"jwindow",side);
-        const float x=in_jwindow?viewport.x+inset:std::max(0.f,(sw-w)*.5f);
-        const float rest_y=std::max(0.f,bottom-h-inset);
+        const float max_h=sandbox?free.height:std::max(1.f,side?sh-2*inset:std::min(sh-24.f-JES::theme.panelHeight(),bottom-2*inset));
+        const float target_h=sandbox?jwindow_geometry::target(max_h,addon->height,mvp_facet::viewport_limit)
+            :in_jwindow?std::max(1.f,std::min(max_h,lock_tab?570.f:addon_tab?float(addon->height):about_height))
+                       :std::clamp(sh-24.f,425.f,555.f);
+        const float w=in_jwindow?std::clamp(float(vw::animate("jwindow.width",target_w,
+            {.duration=.14*JES::theme.animations,.initial=target_w,.easing=vw::Easing::out_cubic})),1.f,max_w):target_w;
+        const float h=in_jwindow?std::clamp(float(vw::animate("jwindow.height",target_h,
+            {.duration=.14*JES::theme.animations,.initial=target_h,.easing=vw::Easing::out_cubic})),1.f,max_h):target_h;
+        const auto viewport=sandbox?vw::Clip{.x=free.x,.y=free.y,.width=free.width,.height=free.height}
+            :rails.lower_left_bounds(screen,sw,in_jwindow?bottom:sh,std::max(h,target_h),"jwindow",side);
+        const float x=sandbox?free.x:in_jwindow?viewport.x+inset:std::max(0.f,(sw-w)*.5f);
+        const float rest_y=sandbox?free.y+free.height-h:std::max(0.f,bottom-h-inset);
         const float y=in_jwindow?std::lerp(bottom,rest_y,std::clamp(slide,0.f,1.f))
                                :std::max(0.f,(sh-h)*.5f);
         if(in_jwindow&&!side&&!JES::theme.barOnTop)
             rails.jwindow_corner.observe(bottom-y-h,std::min(h,bottom-y),inset);
-        else rails.jwindow_corner.observe(0.f,0.f,0.f);
         const float radius=JES::theme.rad(0);
         const auto place_popup=[&](vw::Widget panel,float dx,float dy){
             ui.move(panel,dx,dy);
             if(in_jwindow)ui.clip(panel,viewport);
         };
-        const float nav = std::clamp(w * .28f, 140.f, 200.f);
+        const float nav = sandbox?jwindow_geometry::nav_width(w,pad,gap):std::clamp(w*.28f,140.f,200.f);
         const float content_x = in_jwindow ? nav + pad + gap : 0.f;
         const float content_y = in_jwindow ? pad : 0.f;
         const float content_w = in_jwindow ? std::max(1.f, w - content_x - pad) : w;
@@ -314,7 +325,9 @@ void PopupPresentation::mount(vw::App& app, AppActions& actions, AppState& state
         std::vector<std::array<std::int32_t, 4>> regions;
         if(interactive){
             const float ox=std::max(x,viewport.x);
-            rails.popup_input(regions,ox,y,std::min(x+w,viewport.x+viewport.width)-ox,h,sw,viewport.height);
+            const float oy=std::max(y,viewport.y), last_y=viewport.y+viewport.height;
+            rails.popup_input(regions,ox,oy,std::min(x+w,viewport.x+viewport.width)-ox,
+                std::min(y+h,last_y)-oy,sw,last_y);
         }
         ui.surface({.width = 0, .height = 0, .anchor = vw::anchor::fill, .layer = in_jwindow ? vw::Layer::top : vw::Layer::overlay,
                     .exclusive_zone = -1, .surface_namespace = in_jwindow ? "jes-jwindow" : "jes-lock-preview",

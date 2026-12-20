@@ -53,7 +53,7 @@ int main(int argc,char**) {
             {"enabled",true},{"bar",{{"widgets",Json::array({Json{{"id","main"},{"text","Demo"},
                 {"on_click",{{"action","toggle_popup"}}},{"popup",popup}}})}}}};
     };
-    write(addon,uuid,"1.3.0-beta.1",{{"source","panel.facet"},{"view","Panel"}});
+    write(addon,uuid,"1.3.0-beta.2",{{"source","panel.facet"},{"view","Panel"}});
     write(legacy,old_uuid,"1.2.0",{{"title","Legacy"},{"lines",Json::array({"Legacy card"})}});
     std::ofstream(addon/"panel.facet")<<R"(
       let [ JES.spectralium as S, JES.dycon as D ] in

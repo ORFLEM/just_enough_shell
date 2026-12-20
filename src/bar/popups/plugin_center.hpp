@@ -87,7 +87,7 @@ struct PluginCenter {
         if(previous.empty())return;
         const auto now=visible_sandboxes();
         for(const auto& session:previous)
-            if(std::ranges::find(now,session)==now.end()) session->canceled->store(true);
+            if(std::ranges::find(now,session)==now.end()) session->stop();
     }
 
     void reload(bool force=false) {

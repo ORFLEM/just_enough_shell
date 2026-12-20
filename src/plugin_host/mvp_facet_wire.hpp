@@ -9,10 +9,11 @@
 
 namespace JES::mvp_facet {
 using Json=nlohmann::json;
+inline constexpr int viewport_limit=8192;
 inline constexpr size_t wire_limit=256*1024, source_limit=64*1024, max_widgets=120, max_events=192;
 inline constexpr std::string_view primitive_names[]={
     "JES.spectralium.Rectangle","JES.spectralium.Text","JES.spectralium.Button","JES.spectralium.Clip",
-    "JES.spectralium.Input","JES.spectralium.Scroll","JES.dycon.Icon","JES.dycon.Volume","JES.dycon.Preview"
+    "JES.spectralium.Input","JES.spectralium.Scroll","JES.dycon.Icon","JES.dycon.Volume","JES.dycon.Preview","JES.spectralium.ScrollBar","JES.spectralium.Slider"
 };
 inline bool one_of(std::string_view allowed,std::string_view key) {
     for(std::size_t start=0; start<allowed.size();) {
@@ -28,7 +29,7 @@ inline bool bounded_string(const Json& value,size_t limit) {
     const auto& text=value.get_ref<const std::string&>();
     return text.size()<=limit && text.find(char(0))==text.npos;
 }
-inline bool valid_number(const Json& value,double bound=8192.) {
+inline bool valid_number(const Json& value,double bound=viewport_limit) {
     if(!value.is_number()) return false;
     const double n=value.get<double>();
     return std::isfinite(n) && std::abs(n)<=bound;
@@ -72,10 +73,12 @@ inline const Primitive* primitive(std::string_view name) {
             "on_click on_right_click on_middle_click on_scroll on_hover",true},
         {"width height radius depth","","","",true},
         {"width height radius depth max_length reset","tag text placeholder","flat multiline autofocus password","on_change on_submit",false},
-        {"width height padding gap scroll_step radius","tag","","",true},
+        {"width height padding gap scroll_step radius","tag","follow_end scrollbar","",true},
         {"size progress motion","name color previous time","","",false},
         {"size level","tag color","muted","",false},
-        {"size width height icon_y","name tag color partner","","",false}
+        {"size width height icon_y","name tag color partner","","",false},
+        {"width height viewport value maximum","","vertical pressed","on_change",false},
+        {"width height value radius depth","tag icon","vertical show_percent interactive read_only","on_change",false}
     };
     for(size_t i=0;i<std::size(primitive_names);++i) if(primitive_names[i]==name) return &rules[i];
     return nullptr;
@@ -103,6 +106,9 @@ inline bool nodes_ok(const Json& nodes,unsigned depth,size_t& count,std::set<siz
             const auto& key=i.key();
             const auto& value=i.value();
             if(one_of(rule->numbers,key) && valid_number(value)) continue;
+            if(key=="scroll_to_end" && node["type"]=="JES.spectralium.Scroll" &&
+               valid_number(value,4294967295.) && value.get<double>()>=0. &&
+               std::floor(value.get<double>())==value.get<double>()) continue;
             if(one_of(rule->strings,key) && bounded_string(value,
                 one_of("text value label placeholder",key)?4096:96)) continue;
             if(one_of(rule->flags,key) && value.is_boolean()) continue;

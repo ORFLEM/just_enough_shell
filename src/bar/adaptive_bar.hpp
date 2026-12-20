@@ -137,7 +137,7 @@ private:
     void cancel_popup() {
         if(popup_uid_.empty())return;
         const auto w=std::ranges::find(items_,popup_uid_,&Widget::key);
-        if(w!=items_.end()&&w->sandbox_popup)w->sandbox_popup->session->canceled->store(true);
+        if(w!=items_.end()&&w->sandbox_popup)w->sandbox_popup->session->stop();
     }
     std::size_t cursor_=0;
     double scroll_=0;

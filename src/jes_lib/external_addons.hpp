@@ -2,6 +2,7 @@
 #include "bar/popups/center_plugins.hpp"
 #include "plugin_host/client.hpp"
 #include "jwindow/isolated_panel_view.hpp"
+#include "jwindow/sandbox_geometry.hpp"
 #include "jes_lib/mvp_session.hpp"
 #include "jes_lib/mvp_facet.hpp"
 #include <cctype>
@@ -235,7 +236,7 @@ struct JwindowAddons {
     void visible(int tab) {
         const auto* t=at(tab);
         const auto next=t?t->isolated:nullptr;
-        if(visible_isolated && visible_isolated!=next)visible_isolated->canceled->store(true);
+        if(visible_isolated && visible_isolated!=next)visible_isolated->stop();
         visible_isolated=next;
         auto worker=t?t->worker:nullptr;
         if(worker==visible_worker)return;
@@ -279,7 +280,8 @@ struct JwindowAddons {
                         tabs.push_back(std::move(old->second)); continue;
                     }
                     CenterPlugins::Tile tile{.key=m.name,.title=CenterPlugins::string(*v,"title",120)};
-                    tabs.push_back({std::move(tile),m.raw,{},config});
+                    tabs.push_back({std::move(tile),m.raw,{},config,{},
+                        jwindow_geometry::size_hint(*v,"width"),jwindow_geometry::size_hint(*v,"height")});
                     tabs.back().source_dir=m.dir;
                     tabs.back().isolated_view=std::make_shared<mvp_facet::Replay>(session->key);
                     tabs.back().isolated=std::move(session);

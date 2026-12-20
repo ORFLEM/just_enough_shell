@@ -38,9 +38,9 @@ static void fixture(const fs::path& root,const char* key,const char* uuid,bool b
     const auto dir=root/key;
     fs::create_directories(dir);
     plugin_config.entries[uuid]={.active=true,.uuid=uuid};
-    write(dir/"manifest.json",Json{{"api_version","1.3.0-beta.1"},{"uuid",uuid},{"name",key},
+    write(dir/"manifest.json",Json{{"api_version","1.3.0-beta.2"},{"uuid",uuid},{"name",key},
         {"api_request",Json::array()}}.dump());
-    write(dir/"center.plugin.json",Json{{"api",1},{"api_version","1.3.0-beta.1"},{"uuid",uuid},
+    write(dir/"center.plugin.json",Json{{"api",1},{"api_version","1.3.0-beta.2"},{"uuid",uuid},
         {"name",key},{"enabled",true},{"tiles",Json::array({{{"id","main"},{"title",key},
         {"view","Panel"},{"source","entry.facet"},{"colSpan",1},{"rowSpan",1},{"order",broken?1:0}}})}}.dump());
     write(dir/"entry.facet",broken?"view broken(":std::string(pure));

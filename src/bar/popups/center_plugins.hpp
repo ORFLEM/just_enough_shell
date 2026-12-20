@@ -126,6 +126,7 @@ struct CenterPlugins {
         // Local broker settings are never request payload or UI state.
         session->settings.erase("mvp_read_file");
         session->settings.erase("mvp_model_port");
+        session->settings.erase("mvp_services");
         session->key=std::move(scope);
         std::string stamp=raw+std::string(surface_raw)+session->source+session->view;
         if(const auto backend=pub.find("backend");backend!=pub.end()) {
@@ -144,6 +145,7 @@ struct CenterPlugins {
             else throw std::runtime_error("invalid sandbox permission");
         session->grant_read(consent.values);
         session->grant_model(consent.values);
+        session->services=mvp::service_grants(session->policy.requested,pub,consent.values);
         session->disabled=mvp::Session::quarantine(uuid,std::to_string(std::hash<std::string>{}(stamp)));
         std::error_code e;
         if(!session->disabled.empty()&&std::filesystem::exists(session->disabled,e))
@@ -153,7 +155,7 @@ struct CenterPlugins {
     static bool same_sandbox(const std::shared_ptr<mvp::Session>& a,const std::shared_ptr<mvp::Session>& b) {
         if(!a||!b||a->package!=b->package||a->key!=b->key||a->source!=b->source||a->view!=b->view||
            a->entry!=b->entry||a->settings!=b->settings||a->disabled!=b->disabled||
-           a->policy.requested!=b->policy.requested||a->model_port!=b->model_port||
+           a->policy.requested!=b->policy.requested||a->model_port!=b->model_port||a->services!=b->services||
            bool(a->chosen_file)!=bool(b->chosen_file)) return false;
         if(!a->chosen_file) return true;
         struct stat x{},y{};

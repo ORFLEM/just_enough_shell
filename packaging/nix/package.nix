@@ -6,6 +6,7 @@
   pkg-config,
   makeWrapper,
   bubblewrap,
+  curl,
   fontconfig,
   mesa,
   shaderc,
@@ -71,6 +72,7 @@ clangStdenv.mkDerivation {
     "-DJES_BUILD_LOCKSCREEN=ON"
     "-DJES_SYSTEMD_LIBRARY=${lib.getLib systemd}/lib/libsystemd.so.0"
     "-DJES_BWRAP_EXECUTABLE=${lib.getBin bubblewrap}/bin/bwrap"
+    "-DJES_CURL_EXECUTABLE=${lib.getBin curl}/bin/curl"
   ];
 
   postFixup = ''

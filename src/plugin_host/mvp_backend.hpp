@@ -59,12 +59,13 @@ struct BackendPolicy {
     std::vector<BackendReadGrant> read_files;
     std::vector<std::filesystem::path> runtime_roots; // Trusted package closure only.
     std::filesystem::path bubblewrap; // Trusted configured executable, never from manifest.
+    std::size_t max_request_bytes=65536; // Only the trusted evaluator may raise this.
     std::size_t max_response_bytes=65536; // Trusted cap; hard upper bound 256 KiB.
 };
 
 namespace backend_detail {
 
-inline constexpr std::size_t max_message=65536, max_grant=1<<20, max_grants=8;
+inline constexpr std::size_t max_grant=1<<20, max_grants=8;
 inline constexpr int pass_fds_begin=64;
 struct Fd {
     int value=-1;
@@ -208,7 +209,7 @@ inline BackendResult run(const std::filesystem::path& package,std::string_view e
     std::string input;
     try { input=request.dump(-1,' ',false,nlohmann::json::error_handler_t::strict); }
     catch(...) {return {BackendStatus::invalid_request,{}};}
-    if(input.size()>max_message) return {BackendStatus::invalid_request,{}};
+    if(input.size()>std::clamp<std::size_t>(policy.max_request_bytes,1,262144)) return {BackendStatus::invalid_request,{}};
     const auto bwrap=policy.bubblewrap.empty()?std::filesystem::path("/usr/bin/bwrap"):policy.bubblewrap;
     if(!bwrap.is_absolute() || bwrap.string().find('\0')!=std::string::npos || access(bwrap.c_str(),X_OK)!=0)
         return {BackendStatus::unavailable,{}};

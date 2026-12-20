@@ -56,9 +56,9 @@ struct RuntimeSpectralium {
         return buffer.data();
     }
     static bool flag(const facet::Value& v, bool def = false) { return v.is_null() ? def : v.boolean(); }
-    static vw::Placement place(const facet::Value& p) {
+    static vw::Placement place(const facet::Value& p,float limit=4096.f) {
         const auto& v = p["place"];
-        return {.x = num(v["x"], 0), .y = num(v["y"], 0)};
+        return {.x = num(v["x"],0,-limit,limit), .y = num(v["y"],0,-limit,limit)};
     }
     static bool callback(const facet::Value& value) {
         if (value.is_null()) return false;
@@ -80,12 +80,12 @@ struct RuntimeSpectralium {
         if (!callback(fn)) return {};
         return [fn](bool in) { const std::array<facet::Value, 1> args{in}; fn(args); };
     }
-    template<class Registry>
+    template<int Limit=4096,class Registry>
     static void attach(Registry& p, std::string prefix) {
         p.component("JES.spectralium.Rectangle", [](vw::Ui& ui, const facet::Value& v, const facet::Children& children) {
             spectralium::RectangleProps p;
-            p.place = place(v); p.color = color(v["color"], "bg2");
-            p.width = num(v["width"], 100, 1); p.height = num(v["height"], 100, 1);
+            p.place = place(v,Limit); p.color = color(v["color"], "bg2");
+            p.width = num(v["width"],100,1,Limit); p.height = num(v["height"],100,1,Limit);
             p.opacity = num(v["opacity"], -1, -1, 1); p.radius = num(v["radius"], -1,-1,256);
             p.depth = num(v["depth"], -1,-1,12); p.center_children = flag(v["center_children"]);
             p.on_scroll = scroll(v["on_scroll"]); p.on_scroll_x = scroll(v["on_scroll_x"]);
@@ -94,20 +94,20 @@ struct RuntimeSpectralium {
         });
         p.component("JES.spectralium.Text", [](vw::Ui& ui, const facet::Value& v, const facet::Children&) {
             spectralium::TextProps p;
-            p.place = place(v); p.text = str(v["text"], str(v["value"]));
+            p.place = place(v,Limit); p.text = str(v["text"], str(v["value"]));
             p.color = color(v["color"], "font"); p.role = str(v["role"], "body");
             p.size = num(v["size"], -1, -1, 128); p.bold = flag(v["bold"]); p.icon_font = flag(v["icon_font"]);
-            p.width = num(v["width"], 0,0); p.max_width = num(v["max_width"], 0,0);
+            p.width = num(v["width"],0,0,Limit); p.max_width = num(v["max_width"],0,0,Limit);
             p.max_lines = static_cast<int>(num(v["max_lines"], 0,0,100));
             p.align = str(v["align"], "start"); p.font = str(v["font"]);
             return spectralium::Text(ui, p);
         });
         p.component("JES.spectralium.Button", [prefix](vw::Ui& ui, const facet::Value& v, const facet::Children& children) {
             spectralium::ButtonProps p;
-            p.place = place(v); p.label = str(v["label"]); p.id = str(v["tag"], str(v["key"]));
+            p.place = place(v,Limit); p.label = str(v["label"]); p.id = str(v["tag"], str(v["key"]));
             if (!p.id.empty()) p.id = prefix + p.id;
             p.color = color(v["color"], ""); p.variant = str(v["variant"], "basic");
-            p.width = num(v["width"], 120, 1); p.height = num(v["height"], 24, 1);
+            p.width = num(v["width"],120,1,Limit); p.height = num(v["height"],24,1,Limit);
             p.radius = num(v["radius"], -1,-1,256); p.depth = num(v["depth"], -1,-1,12);
             p.on_click = click(v["on_click"]); p.on_right_click = click(v["on_right_click"]);
             p.on_middle_click = click(v["on_middle_click"]); p.on_scroll = scroll(v["on_scroll"]);
@@ -118,7 +118,7 @@ struct RuntimeSpectralium {
         });
         p.component("JES.spectralium.Clip", [](vw::Ui& ui, const facet::Value& v, const facet::Children& children) {
             spectralium::ClipProps p;
-            p.place = place(v); p.width = num(v["width"],100,1); p.height = num(v["height"],100,1);
+            p.place = place(v,Limit); p.width = num(v["width"],100,1,Limit); p.height = num(v["height"],100,1,Limit);
             p.radius = num(v["radius"],-1,-1,256); p.depth = num(v["depth"],-1,-1,12);
             return spectralium::Clip(ui, p, children);
         });

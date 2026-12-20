@@ -143,7 +143,7 @@ void LauncherState::select_tab(const std::string& id){auto it=std::find_if(tabs.
 void LauncherState::switch_tab(int delta){if(tabs.empty())return;auto n=static_cast<int>(tabs.size());select_tab(tabs[(static_cast<int>(active)+delta+n)%n].id);}
 void LauncherState::cancel_sandbox() {
     ++sandbox_epoch;
-    if(sandbox_active()) tabs[active].sandbox->tile.isolated->canceled->store(true);
+    if(sandbox_active()) tabs[active].sandbox->tile.isolated->stop();
 }
 bool LauncherState::tick_sandbox() {
     return sandbox_active() && tabs[active].sandbox->tile.isolated->tick();

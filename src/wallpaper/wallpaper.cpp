@@ -1,3 +1,4 @@
+#include "jes_lib/jes_slider.hpp"
 #include "CoreAura/perimeter.hpp"
 #include "wallpaper/wallpaper.hpp"
 #include "jes_lib/spectralium_tengine.hpp"
@@ -433,10 +434,6 @@ WallpaperViewport Wallpaper::viewport(float height, float stride, float row_gap)
     const auto first = static_cast<std::size_t>(result.offset / stride);
     const auto end = std::min(rows.size(), static_cast<std::size_t>(std::ceil((result.offset + height) / stride)));
     for (auto index = first; index < end; ++index) result.indices.push_back(index);
-    if (result.maximum > 0) {
-        result.thumb_height = std::min(height, std::max(24.f, height * height / content));
-        result.thumb_y = (height - result.thumb_height) * result.offset / result.maximum;
-    }
     return result;
 }
 
@@ -710,17 +707,14 @@ void Wallpaper::begin_scroll_drag(float offset) {
     scroll_dragging_ = true;
 }
 
-void Wallpaper::begin_track_drag(double pointer_y, float thumb_y, float thumb_height, float track_length,
-                                 float maximum, float offset) {
-    const auto travel=track_length-thumb_height;
-    if (travel<=0 || maximum<=0) return;
-    if(pointer_y>=thumb_y && pointer_y<=thumb_y+thumb_height)
-        begin_scroll_drag(offset);
-    else begin_scroll_drag(std::clamp(float(pointer_y)-thumb_height*.5f,0.f,travel)*maximum/travel);
+void Wallpaper::begin_track_drag(double pointer_y, float height, float maximum, float offset) {
+    const auto geometry=spectralium::scroll_bar_geometry(height,height,offset,maximum);
+    if(geometry.travel>0.f)begin_scroll_drag(geometry.value_at(float(pointer_y),offset,maximum));
 }
-void Wallpaper::drag_scroll(double dy, float maximum, float travel) {
-    if (scroll_dragging_ && travel > 0)
-        scroll_target_ = std::clamp(scroll_drag_origin_ + static_cast<float>(dy) * maximum / travel, 0.f, maximum);
+void Wallpaper::drag_scroll(double dy, float height, float maximum) {
+    const auto travel=spectralium::scroll_bar_geometry(height,height,0.f,maximum).travel;
+    if(scroll_dragging_ && travel>0.f)
+        scroll_target_=std::clamp(scroll_drag_origin_+float(dy)*maximum/travel,0.f,maximum);
 }
 
 void Wallpaper::end_scroll_drag() { scroll_dragging_ = false; }

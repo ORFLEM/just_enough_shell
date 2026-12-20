@@ -5,6 +5,12 @@ endif()
 # Set on each consumer of the header-only Jwindow plugin runtime.
 add_compile_definitions(JES_PACKAGED_BWRAP="${JES_BWRAP_EXECUTABLE}")
 
+set(JES_CURL_EXECUTABLE "/usr/bin/curl" CACHE FILEPATH "Trusted curl executable for the localhost brokers")
+if(NOT IS_ABSOLUTE "${JES_CURL_EXECUTABLE}")
+    message(FATAL_ERROR "JES_CURL_EXECUTABLE must be absolute")
+endif()
+add_compile_definitions(JES_PACKAGED_CURL="${JES_CURL_EXECUTABLE}")
+
 set(JES_ASSET_DIR "${CMAKE_INSTALL_DATADIR}/my-widget")
 set(JES_LICENSE_DIR "${CMAKE_INSTALL_DATADIR}/licenses/jes-shell")
 # A raw checkout can run the build using the same relative resource layout.
@@ -491,7 +497,10 @@ add_custom_target(check-runtime-dycon
     VERBATIM
     DEPENDS jes-runtime-dycon-test
 )
-add_dependencies(verify-plugin-center check-runtime-dycon)
+add_executable(jes-facet-layout-test EXCLUDE_FROM_ALL jes_lib/mvp_facet_layout_test.cpp)
+target_link_libraries(jes-facet-layout-test PRIVATE jes_lib vw::facet)
+add_custom_target(check-facet-layout COMMAND jes-facet-layout-test DEPENDS jes-facet-layout-test)
+add_dependencies(verify-plugin-center check-runtime-dycon check-facet-layout)
 
 
 add_executable(jes-external-addons-test EXCLUDE_FROM_ALL jes_lib/external_addons_test.cpp)

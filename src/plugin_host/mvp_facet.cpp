@@ -57,7 +57,8 @@ Json evaluate(const Json& request) {
         throw std::runtime_error("invalid Facet request");
     auto plugin=facet::Plugin::parse(request["source"].get<std::string>(),"plugin.facet");
     const auto state=request.value("state",Json::object()), settings=request.value("settings",Json::object());
-    if(!valid_data(state) || !valid_data(settings)) throw std::runtime_error("invalid Facet data");
+    const auto service=request.value("service",Json{{"status","idle"},{"operation",""},{"events",Json::array()}});
+    if(!valid_data(state) || !valid_data(settings) || !valid_data(service)) throw std::runtime_error("invalid Facet data");
     auto nodes=Json::array(), actions=Json::array();
     std::vector<facet::Value> callbacks;
     size_t count=0;
@@ -66,7 +67,7 @@ Json evaluate(const Json& request) {
     Json* current=&nodes;
     std::string event_error;
     plugin.on_error([&](const std::exception& e){event_error=e.what();});
-    plugin.set("projectId","Just Enough Shell").set("state",as_facet(state)).set("settings",as_facet(settings));
+    plugin.set("projectId","Just Enough Shell").set("state",as_facet(state)).set("settings",as_facet(settings)).set("service",as_facet(service));
     plugin.set("actions",facet::Value::Object{{"call",[&](facet::Arguments args)->facet::Value {
         if(!dispatching || args.empty() || args.size()>2 || !args.front().is_text() ||
            !action_name(args.front().text()) || actions.size()>=8)
@@ -106,7 +107,7 @@ Json evaluate(const Json& request) {
         if(n<minimum || n>maximum) throw std::runtime_error("invalid Facet viewport");
         return n;
     };
-    const std::array<facet::Value,5> args{dimension("width",1,4096),dimension("height",1,4096),
+    const std::array<facet::Value,5> args{dimension("width",1,viewport_limit),dimension("height",1,viewport_limit),
         dimension("pad",0,256),dimension("gap",0,256),dimension("font",1,128)};
     vw::Scene scratch;
     vw::Ui ui(scratch);

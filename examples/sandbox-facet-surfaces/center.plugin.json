@@ -1,7 +1,7 @@
 {
   "name": "Facet Surfaces Test",
   "uuid": "f57e36ae-4a05-4d4a-81eb-b45bd45215b0",
-  "api_version": "1.3.0-beta.1",
+  "api_version": "1.3.0-beta.2",
   "api": 1,
   "enabled": true,
   "tiles": [{"id":"test","title":"Facet surface","source":"entry.facet","view":"Panel","rowSpan":1,"colSpan":1}]

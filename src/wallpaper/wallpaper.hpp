@@ -27,7 +27,7 @@ struct WallEntry {
 };
 
 struct WallpaperViewport {
-    float offset = 0, maximum = 0, thumb_height = 0, thumb_y = 0;
+    float offset = 0, maximum = 0;
     std::vector<std::size_t> indices;
 };
 
@@ -142,8 +142,8 @@ struct Wallpaper {
     int picker_update_fd() const { return picker_fd_; }
     void scroll(double delta, float maximum);
     void begin_scroll_drag(float offset);
-    void begin_track_drag(double pointer_y, float thumb_y, float thumb_height, float track_length, float maximum, float offset);
-    void drag_scroll(double dy, float maximum, float travel);
+    void begin_track_drag(double pointer_y, float height, float maximum, float offset);
+    void drag_scroll(double dy, float height, float maximum);
     void end_scroll_drag();
     bool scroll_thumb_pressed() const { return scroll_dragging_; }
     void apply(WallEntry entry);

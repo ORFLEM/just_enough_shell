@@ -1,5 +1,7 @@
 # Plugin creation guide
 
+For new sandboxed Facet plugins use [Plugin API 1.3.0-beta.2](plugin-sandbox-mvp.md) with a current JES build. It covers viewport sizing, scrollbars, the isolated backend, and the [streaming local service broker](plugin-local-service-beta.md). This guide below documents the legacy 1.x paths; it is not the sandbox contract.
+
 Use **Plugin API 1.1.0** for new plugins. It supports live bar widgets and can open a tab in the same add-on. **1.0.0** plugins still load; the Jwindow worker ABI is unchanged. [Live bar 1.1](plugin-bar-1.1.md) · [Host and add-on responsibilities](plugin-api-architecture.md).
 
 [API 1.2 draft](plugin-bar-1.2-draft.md) is experimental and not required for 1.1 plugins.

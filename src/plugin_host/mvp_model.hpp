@@ -3,6 +3,7 @@
 // A narrow transport for the host, never called inside the plugin sandbox.
 // Only use owner_port from the locally approved plugin record.
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -43,20 +44,29 @@ struct Child {
     }
 };
 
-inline Json exchange(unsigned port,const std::string& body,const std::atomic_bool* canceled) {
+using StreamSink=std::function<bool(std::string_view)>;
+inline Json exchange(unsigned port,std::string_view path,const std::string& body,
+    const std::atomic_bool* canceled,const StreamSink& stream={}) {
     using namespace std::chrono;
     const auto stopped=[canceled]{return canceled && canceled->load(std::memory_order_relaxed);};
-    const char* exe="/run/current-system/sw/bin/curl";
-    if(access(exe,X_OK)<0)exe="/usr/bin/curl";
+#ifdef JES_PACKAGED_CURL
+    const char* exe=JES_PACKAGED_CURL;
+#else
+    const char* exe="/usr/bin/curl";
+#endif
     if(access(exe,X_OK)<0)return error("Trusted curl executable unavailable");
-    // -q must be first: never load .curlrc. Use one literal endpoint, no
+    // -q must be first: never load .curlrc. Use the owner-approved literal endpoint, no
     // redirects, proxy, shell, config files, authentication or inherited env.
+    if(stopped())return error("Local request canceled");
     std::vector<std::string> args{exe,"-q","--silent","--ipv4","--http1.1",
         "--proto","=http","--proxy","","--noproxy","*","--max-redirs","0",
-        "--connect-timeout","1.5","--max-time","25","--max-filesize","262144",
-        "--header","Content-Type: application/json","--request","POST",
-        "--data-binary","@-","--write-out","\n%{http_code}","--",
-        "http://127.0.0.1:"+std::to_string(port)+"/v1/chat/completions"};
+        "--connect-timeout","1.5","--max-time",stream?"60":"25","--max-filesize","262144",
+        "--header","Content-Type: application/json","--header","Expect:","--request","POST",
+        "--data-binary","@-"};
+    if(stream) args.insert(args.end(),{"--no-buffer","--include","--header","Accept: application/x-ndjson"});
+    else args.insert(args.end(),{"--write-out","\n%{http_code}"});
+    args.push_back("--");
+    args.push_back("http://127.0.0.1:"+std::to_string(port)+std::string(path));
     std::vector<char*> argv;
     for(auto& arg:args)argv.push_back(arg.data());
     argv.push_back(nullptr);
@@ -86,7 +96,7 @@ inline Json exchange(unsigned port,const std::string& body,const std::atomic_boo
     }
     child.close_now();
     io.close_now();
-    const auto deadline=steady_clock::now()+seconds(26);
+    const auto deadline=steady_clock::now()+seconds(stream?61:26);
     const auto wait_for=[&](short flags) {
         while(!stopped() && steady_clock::now()<deadline) {
             pollfd p{host.value,flags,0};
@@ -106,15 +116,21 @@ inline Json exchange(unsigned port,const std::string& body,const std::atomic_boo
     }
     shutdown(host.value,SHUT_WR);
     std::string output;
+    std::size_t received=0;
     for(;;) {
         if(!wait_for(POLLIN))return interrupted();
         std::array<char,4096> buf{};
         const auto n=recv(host.value,buf.data(),buf.size(),0);
         if(n<0&&(errno==EINTR||errno==EAGAIN))continue;
-        if(n<0 || output.size()+static_cast<std::size_t>(n)>256*1024+4)
-            return error("Local model response limit exceeded");
+        if(n<0 || received+static_cast<std::size_t>(n)>256*1024+4)
+            return error("Local response limit exceeded");
         if(!n)break;
-        output.append(buf.data(),static_cast<std::size_t>(n));
+        received+=static_cast<std::size_t>(n);
+        if(stream) {
+            if(stopped())return interrupted();
+            if(!stream(std::string_view(buf.data(),static_cast<std::size_t>(n))))
+                return error("Invalid local service response");
+        } else output.append(buf.data(),static_cast<std::size_t>(n));
     }
     int status=0;
     for(;;) {
@@ -128,6 +144,7 @@ inline Json exchange(unsigned port,const std::string& body,const std::atomic_boo
         }
         poll(nullptr,0,5);
     }
+    if(stream)return {{"ok",true}};
     if(!output.ends_with("\n200"))return error("Local model returned a non-success status");
     output.resize(output.size()-4);
     return {{"ok",true},{"body",std::move(output)}};
@@ -168,7 +185,7 @@ inline nlohmann::json request_local_model(bool manifest_requested,unsigned owner
     catch(const Json::exception&) {return error("Model messages are not valid UTF-8");}
     if(body.size()>32768)return error("Oversized model request");
 
-    const auto transfer=exchange(owner_port,body,canceled);
+    const auto transfer=exchange(owner_port,"/v1/chat/completions",body,canceled);
     if(!transfer["ok"].get<bool>())return transfer;
     bool excessive_depth=false;
     const auto response=Json::parse(transfer["body"].get_ref<const std::string&>(),[&](int depth,Json::parse_event_t,Json&) {

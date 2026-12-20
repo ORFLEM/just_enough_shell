@@ -16,7 +16,7 @@ NAME = re.compile(r"[A-Za-z0-9_.-]{1,80}\Z")
 UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\Z")
 LIMIT = 16 * 1024 * 1024
 MANIFEST_LIMIT = 16 * 1024
-FORMAT = b"mvp-exec-2-jes-runtime-bundle-v1\0"
+FORMAT = b"mvp-exec-3-jes-runtime-bundle-v1\0"
 
 
 def read_archive(path):
@@ -73,7 +73,7 @@ def identity(z, prefix, entries):
     if not isinstance(uuid, str) or not UUID.fullmatch(uuid) or not isinstance(name, str) or not name.strip():
         raise ValueError("package requires a name and a UUID")
     executable = None
-    if public.get("api_version") in ("1.3.0-beta.1", "1.3.0") and "backend" in public:
+    if public.get("api_version") in ("1.3.0-beta.2", "1.3.0-beta.1", "1.3.0") and "backend" in public:
         backend = public["backend"]
         entry = backend.get("entry") if isinstance(backend, dict) else None
         if not isinstance(entry, str) or not NAME.fullmatch(entry) or entry in (".", ".."):
